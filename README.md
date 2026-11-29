@@ -1,8 +1,12 @@
 ## Respo: A virtual DOM library in Calcit-js
 
-### 0.20.2 候选 / Calcit 0.51.0
+### 0.20.3 候选 / Calcit 0.52.0
 
-使用者需配对正式 Calcit 和 `@calcit/procs` 0.51.0、JS-FFI 0.2.27，重新安装依赖并生成 JavaScript。组件、事件、状态的原公开输入与页面 HUD 保持；受检边界会拒绝不符合合同的数据。旧异构状态和 DOM 等开放边界仍需继续收敛，正式 tag 发布后再用于下游。
+使用者需配对正式 Calcit 和 `@calcit/procs` 0.52.0、JS-FFI 0.2.27，重新安装依赖并生成 JavaScript。借助 Calcit 0.52.0 的组合式泛型回调推导移除了 `respo.util.list/checked-pairs` 的冗余 `hint-fn`，公开 API、类型合同与渲染行为保持稳定。
+
+### 已发布：0.20.2 / Calcit 0.51.0
+
+使用者需配对正式 Calcit 和 `@calcit/procs` 0.51.0、JS-FFI 0.2.27，重新安装依赖并生成 JavaScript。组件、事件、状态的原公开输入与页面 HUD 保持；受检边界会拒绝不符合合同的数据。旧异构状态和 DOM 等开放边界仍需继续收敛。
 
 ### 已发布：0.20.1 / Calcit 0.47.0
 
