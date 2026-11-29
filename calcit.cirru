@@ -8879,10 +8879,6 @@
               (:ok items)
                 foldl items ([])
                   fn (acc item)
-                    hint-fn $ Fn
-                      List $ List Dynamic
-                      , Dynamic $ ->
-                        List $ List Dynamic
                     match
                       try-decode-map-as item $ List Dynamic
                       (:ok pair) (append acc pair)
