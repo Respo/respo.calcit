@@ -12,7 +12,7 @@ category: "ecosystem"
 内部的 `respo.schema/DomPatch` Enum 增加 `:move-element`。直接匹配所有 variant 的代码需要增加该分支，编译器会检查穷尽性。应用的事件 dispatch 和 keyed 子节点写法保持原有接口。
 
 ```cirru
-respo.schema/DomPatch :move-element ([] 0) 3 (%:: Option :some 1)
+respo.schema/DomPatch :move-element ([] 0) 3 (Some 1)
 ```
 
 三个 payload 分别为父节点的数字 DOM 坐标、源节点索引、可选的锚点索引。两个索引都引用同一份子节点快照：在父节点当前连续 move 批次的第一次移动前捕获。`:none` 表示移到末尾。该 variant 不携带虚拟坐标，因为移动后节点的 keyed 事件坐标不变。

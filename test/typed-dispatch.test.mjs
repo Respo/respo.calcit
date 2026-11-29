@@ -73,7 +73,7 @@ for (const [name, body, diagnostic] of [
 }
 
 test('dispatch-fn accepts a tuple naming an Op variant', () => {
-  const result = checkDispatchFn('when (string? value) (d! $ :: :toggle value)');
+  const result = checkDispatchFn('match (try-decode-map-as value String) ((:ok text) (d! $ :: :toggle text)) ((:err _) &unit)');
   assert.equal(result.status, 0, result.output);
 });
 
