@@ -1,8 +1,12 @@
 ## Respo: A virtual DOM library in Calcit-js
 
-### 0.20.1 候选 / Calcit 0.47.0
+### 0.20.2 候选 / Calcit 0.51.0
 
-当前候选配对正式 Calcit 和 `@calcit/procs` 0.47.0 及 JS-FFI 0.2.26；下游应在统一依赖图后重新生成 JS。本次清理了遗留 `keys-non-nil` 与冗余运行时类型谓词，收紧了 `defeffect`、`run-effect-ops!`、`element-children` 与事件键收集的类型表达，并保持公开 API 与渲染行为稳定。
+使用者需配对正式 Calcit 和 `@calcit/procs` 0.51.0、JS-FFI 0.2.27，重新安装依赖并生成 JavaScript。组件、事件、状态的原公开输入与页面 HUD 保持；受检边界会拒绝不符合合同的数据。旧异构状态和 DOM 等开放边界仍需继续收敛，正式 tag 发布后再用于下游。
+
+### 已发布：0.20.1 / Calcit 0.47.0
+
+已发布版本配对正式 Calcit 和 `@calcit/procs` 0.47.0 及 JS-FFI 0.2.26；下游应在统一依赖图后重新生成 JS。本次清理了遗留 `keys-non-nil` 与冗余运行时类型谓词，收紧了 `defeffect`、`run-effect-ops!`、`element-children` 与事件键收集的类型表达，并保持公开 API 与渲染行为稳定。
 
 ### 已发布：0.20.0 / Calcit 0.46.0
 
