@@ -1,8 +1,12 @@
 ## Respo: A virtual DOM library in Calcit-js
 
-### 0.20.4 候选 / Calcit 0.52.0
+### 0.20.5 候选 / Calcit 0.53.0
 
-使用者需配对正式 Calcit 和 `@calcit/procs` 0.52.0、JS-FFI 0.2.30，统一依赖图后重新安装依赖并生成 JavaScript。公开组件、事件、状态合同与渲染行为保持不变；正式 tag 发布前为候选。
+使用者需配对正式 Calcit 和 `@calcit/procs` 0.53.0、JS-FFI 0.2.31，统一依赖图后重新安装依赖并生成 JavaScript。公开组件、事件、状态合同与渲染行为保持不变；正式 tag 发布前为候选，下游项目仍需分别验证。
+
+### 已发布：0.20.4 / Calcit 0.52.0
+
+使用者需配对正式 Calcit 和 `@calcit/procs` 0.52.0、JS-FFI 0.2.30，统一依赖图后重新安装依赖并生成 JavaScript。
 
 ### 已发布：0.20.3 / Calcit 0.52.0
 
