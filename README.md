@@ -1,8 +1,12 @@
 ## Respo: A virtual DOM library in Calcit-js
 
-### 0.20.7 候选 / Calcit 0.57.0
+### 0.20.8 候选 / Calcit 0.58.0
 
-使用者需配对正式 Calcit 和 `@calcit/procs` 0.57.0、JS-FFI 0.2.34，统一依赖图后重新安装依赖并生成 JavaScript。公开组件、事件、状态合同与渲染行为保持不变；正式 tag 发布前为候选，下游项目仍需分别验证。
+升级后需将 Calcit 与 `@calcit/procs` 同步到 0.58.0、JS-FFI 更新到 0.2.35，统一依赖图并重新生成 JavaScript。`respo.schema/States` 和 `EventHandler` 仍是原结构的类型别名，但不再分别充当运行时空 Map 和空回调；若代码读取了这些值，请改为显式创建空 Map 或回调。组件、事件和状态的既有运行行为不变，正式标签发布前请勿将候选版本当作已发布版本。
+
+### 已发布：0.20.7 / Calcit 0.57.0
+
+使用者需配对正式 Calcit 和 `@calcit/procs` 0.57.0、JS-FFI 0.2.34，统一依赖图后重新安装依赖并生成 JavaScript。公开组件、事件、状态合同与渲染行为保持不变；下游项目仍需分别验证。
 
 ### 已发布：0.20.4 / Calcit 0.52.0
 
@@ -338,7 +342,8 @@ let
     dispatch! $ fn (op)
       reset! *store $ updater @*store op
     mount-point nil
-    comp-container $ fn (state) state
+    comp-container $ fn (_state)
+      respo.schema/Component :name :demo :effects ([]) :listeners ([]) :tree (Option :none)
   dispatch! $ :: :TODO 1 2
 
   ; 在受管理的 memo 帧内构建组件树，再渲染到 DOM
