@@ -2,11 +2,11 @@
 
 ### 0.20.9 候选 / Calcit 0.58.1
 
-升级后需将 Calcit 与 `@calcit/procs` 同步到 0.58.1、JS-FFI 更新到 0.2.36，统一依赖图并重新生成 JavaScript。`respo.schema/States` 和 `EventHandler` 仍是原结构的类型别名，但不再分别充当运行时空 Map 和空回调；若代码读取了这些值，请改为显式创建空 Map 或回调。组件、事件和状态的既有运行行为不变，正式标签发布前请勿将候选版本当作已发布版本。
+升级后需将 Calcit 与 `@calcit/procs` 同步到 0.58.1、JS-FFI 更新到 0.2.36，统一依赖图并重新生成 JavaScript。组件、事件和状态的既有运行行为不变，正式标签发布前请勿将候选版本当作已发布版本。
 
 ### 已发布：0.20.8 / Calcit 0.58.0
 
-0.20.8 配对 Calcit 0.58.0 和 JS-FFI 0.2.35。
+0.20.8 配对 Calcit 0.58.0 和 JS-FFI 0.2.35。`respo.schema/States` 和 `EventHandler` 仍是原结构的类型别名，但不再分别充当运行时空 Map 和空回调；若代码读取了这些值，请改为显式创建空 Map 或回调。
 
 ### 已发布：0.20.7 / Calcit 0.57.0
 
