@@ -7392,14 +7392,13 @@
           :examples $ []
           :schema $ quote StructDef
         'EventHandler $ %{} 'CodeEntry
-          :doc "|Event callback signature. Respo delivers the respo.schema/RespoEvent produced by event->edn together with the application dispatch function, which accepts exactly one value of the entry's :dispatch-op type. The exported value is a no-op callback, matching the declared callable type rather than a Unit placeholder."
-          :code $ quote $ def EventHandler
-            fn (_event _dispatch!) &unit
+          :doc "|Event callback type. Respo delivers a RespoEvent and the application dispatch function for the entry's :dispatch-op type. This is a type alias, not a runtime callback value."
+          :code $ quote $ deftype EventHandler
+            Fn RespoEvent
+              Fn *dispatch-op (-> Unit) (:features :io :state)
+              -> Unit
+              :features :io :state
           :examples $ []
-          :schema $ quote $ Fn RespoEvent
-            Fn *dispatch-op (-> Unit) (:features :io :state)
-            -> Unit
-            :features :io :state
         'KeyboardInfo $ %{} 'CodeEntry
           :doc "|Keyboard fields of a :keydown, :keyup or :keypress event, read with respo.core/keyboard-info."
           :code $ quote $ defstruct KeyboardInfo (:key String) (:code String) (:ctrl? Bool) (:meta? Bool) (:alt? Bool) (:shift? Bool)
@@ -7446,10 +7445,9 @@
           :examples $ []
           :schema $ quote StructDef
         'States $ %{} 'CodeEntry
-          :doc "|组件 states 树的类型名，运行时是普通 Map（`Map Dynamic Dynamic`）。`:cursor` 存当前分支的路径，`:data` 存组件自己的状态，其余键是子分支。`>>` 和 `as-states-map` 返回这个类型；它是别名，不会校验内部结构。"
-          :code $ quote $ def States ({})
+          :doc "|组件 states 树的类型别名 Map Dynamic Dynamic；:cursor 存当前路径，:data 存组件状态，其余键是子分支。此名称仅用于类型，不是运行时空 Map。"
+          :code $ quote $ deftype States (Map Dynamic Dynamic)
           :examples $ []
-          :schema $ quote $ Map Dynamic Dynamic
         'StyleKey $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion StyleKey Tag String
           :examples $ []
