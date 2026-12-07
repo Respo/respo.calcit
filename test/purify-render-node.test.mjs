@@ -27,13 +27,14 @@ test('nominal helpers preserve the original element, component, ref and child id
   assert.equal(field(coerce_element(live), tags.ref), ref);
   assert.equal(element_ref(live), ref);
   assert.equal(field(coerce_element(live), tags.children), field(live, tags.children));
-  assert.equal(element_name(live).value, 'span');
+  assert.equal(element_name(live), c.turn_tag('span'));
+  assert.equal(c.to_string(element_name(live)), 'span');
 });
 
 test('event name purification drops nil and retains the existing undefined behavior', () => {
   const events = c._$n__$M_(c.turn_tag('click'), () => 42,
     c.turn_tag('gone'), null, c.turn_tag('missing'), undefined, c.turn_tag('zero'), 0);
-  assert.deepEqual(new Set(c.listToArray(purify_events(events)).map(key => key.value)), new Set(['click', 'missing', 'zero']));
+  assert.deepEqual(new Set(c.listToArray(purify_events(events)).map(key => typeof key === 'symbol' ? Symbol.keyFor(key).slice(1) : key.value)), new Set(['click', 'missing', 'zero']));
   assert.throws(() => purify_events(c._$n__$M_('click', () => {})), /expected a Tag key/);
   assert.equal(c.count(purify_events(c._$n__$M_('ignored', null))), 0);
 });
@@ -51,7 +52,7 @@ test('purification unwraps nested components, clears refs/events and preserves c
   const child = child_pair_value(children[0]);
   assert.equal(field(children[0], tags.key), 7);
   assert.equal(field(children[1], tags.key), 'empty');
-  assert.equal(field(children[1], tags.node).tag.value, 'none');
+  assert.equal(field(children[1], tags.node).tag, 'none');
   assert.equal(field(child, tags.ref), null);
   assert.equal(c.count(field(child, tags.event)), 0);
   assert.equal(c.count(field(liveLeaf, tags.event)), 1);

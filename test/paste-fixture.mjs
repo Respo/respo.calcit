@@ -8,15 +8,16 @@ import { optionStruct } from './dom-props.mjs';
 
 const tags = c.init_tags(['type', 'original-event', 'event', 'clear']);
 const props = handler => optionStruct(c._$n__PCT__$M_, DomProps, ...DomProps.fields.flatMap(field =>
-  [field, field.value === 'on-paste' ? handler : undefined]));
+  [field, (typeof field === "string" ? field : field.value) === 'on-paste' ? handler : undefined]));
 
 export function verifyPasteEvents(mount, prepareSSR, firePaste) {
   const delivered = [];
   const dispatched = [];
   const handler = name => (event, dispatch) => {
     const original = c.option_$o_unwrap(c.get(event, tags['original-event']));
+    const eventType = c.option_$o_unwrap(c.get(event, tags.type));
     if (c.option_$o_unwrap(c.get(event, tags.event)) !== original ||
-        c.option_$o_unwrap(c.get(event, tags.type)).value !== 'paste') {
+        (typeof eventType === 'symbol' ? Symbol.keyFor(eventType).slice(1) : eventType?.value) !== 'paste') {
       throw new Error('Paste event lost its original event or existing event type');
     }
     delivered.push([name, original.clipboardData.getData('text/plain')]);

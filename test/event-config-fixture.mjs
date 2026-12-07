@@ -15,7 +15,7 @@ const makeConfig = (stop, mode) => c._$n__PCT__$M_(EventConfig,
   tags['stop-propagation?'], stop, tags['listener-mode'], c._PCT__$o__$o_(ListenerMode, tags[mode]));
 function tree(handler) {
   const props = optionStruct(c._$n__PCT__$M_, DomProps, ...DomProps.fields.flatMap(field => [field,
-    field.value === 'on-click' ? handler : field.value === 'inner-text' ? 'event button' : null]));
+    (typeof field === "string" ? field : field.value) === 'on-click' ? handler : (typeof field === "string" ? field : field.value) === 'inner-text' ? 'event button' : null]));
   return c._$n__PCT__$M_(Component, tags.name, tags.root,
     tags.effects, list, tags.listeners, list, tags.tree, optionSome(as_render_node(button(props))));
 }

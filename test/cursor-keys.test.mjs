@@ -21,12 +21,12 @@ test('>> preserves String and Number branches alongside Tag cursor metadata', ()
   assert.equal(c.option_$o_unwrap(c._$n_map_$o_get(selected, tags.data)), 'draft');
   assert.ok(c._$n__$e_(c.option_$o_unwrap(c._$n_map_$o_get(selected, c.turn_tag('cursor'))), path(tags.panel, 'task-1')));
   assert.equal(c.option_$o_unwrap(c._$n_map_$o_get(selected, 7)), nested);
-  assert.equal(c.get(selected, '7').tag.value, 'none');
+  assert.equal(c.get(selected, '7').tag, 'none');
   assert.equal(c.option_$o_unwrap(c._$n_map_$o_get(leaf, tags.data)), 'nested');
   assert.ok(c._$n__$e_(c.option_$o_unwrap(c._$n_map_$o_get(leaf, c.turn_tag('cursor'))), path(tags.panel, 'task-1', 7)));
   assert.equal(c.option_$o_unwrap(c._$n_map_$o_get(child_states(root, 7), tags.data)), 'number');
   assert.ok(c._$n__$e_(c.option_$o_unwrap(c._$n_map_$o_get(root, c.turn_tag('cursor'))), path(tags.panel)));
-  assert.equal(c.get(branch, c.turn_tag('cursor')).tag.value, 'none');
+  assert.equal(c.get(branch, c.turn_tag('cursor')).tag, 'none');
 });
 
 test('>> retains nil seeds and rejects malformed map or cursor boundaries', () => {
@@ -42,8 +42,8 @@ test('mixed Tag/String cursor keys keep their types through writes, reads and pa
   const original = update_state_tree(c._$n__$M_(), cursor,
     c._$n__$M_(tags.draft, 'old', tags['locked?'], false));
   const branch = stateAt(original, path(tags.panel));
-  assert.equal(c.get(branch, 'task-1').tag.value, 'some');
-  assert.equal(c.get(branch, c.turn_tag('task-1')).tag.value, 'none');
+  assert.equal(c.get(branch, 'task-1').tag, 'some');
+  assert.equal(c.get(branch, c.turn_tag('task-1')).tag, 'none');
   const changed = update_state_tree_kv(original, cursor, tags.draft, 'new');
   const merged = update_state_tree_merge(changed, cursor, c._$n__$M_(),
     c._$n__$M_(tags['locked?'], true));
@@ -65,8 +65,8 @@ test('typed state root retains Boolean keys within EDN paths', () => {
 
 test('existing Number cursor keys remain Number keys', () => {
   const states = update_state_tree(c._$n__$M_(), path(1), 'ready');
-  assert.equal(c.get(states, 1).tag.value, 'some');
-  assert.equal(c.get(states, '1').tag.value, 'none');
+  assert.equal(c.get(states, 1).tag, 'some');
+  assert.equal(c.get(states, '1').tag, 'none');
   assert.equal(stateAt(states, path(1, tags.data)), 'ready');
 });
 
@@ -89,7 +89,7 @@ test('partial Map update retains a Number key without converting it to a Tag', (
   const changed = update_state_tree_kv(original, cursor, 4, 'new');
   const value = stateAt(changed, path(tags.panel, 7, tags.data));
   assert.equal(c.option_$o_unwrap_or(c.get(value, 4), null), 'new');
-  assert.equal(c.get(value, '4').tag.value, 'none');
+  assert.equal(c.get(value, '4').tag, 'none');
   assert.equal(stateAt(original, path(tags.panel, 7, tags.data, 4)), 'old');
 });
 

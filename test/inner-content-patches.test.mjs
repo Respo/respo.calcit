@@ -13,7 +13,7 @@ const { find_element_diffs } = await import('../js-out/respo.render.diff.mjs');
 const { apply_dom_changes } = await import('../js-out/respo.render.patch.mjs');
 
 const props = (overrides = {}) => optionStruct(c._$n__PCT__$M_, DomProps, ...DomProps.fields.flatMap(field =>
-  [field, overrides[field.value]]));
+  [field, overrides[(typeof field === "string" ? field : field.value)]]));
 const paragraph = () => div(props(), span(props({ 'inner-text': 'a' })), span(props({ 'inner-text': 'b' })));
 
 function renderSequence(trees) {

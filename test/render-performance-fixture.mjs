@@ -1,3 +1,4 @@
+import { listToArray } from '../js-out/calcit.core.mjs';
 import { ElementHost } from './dom-host.mjs';
 
 /** Build equivalent workloads around either compiled revision. Setup is outside timing. */
@@ -62,11 +63,11 @@ export async function createPerformanceFixture(baseURL = new URL('../', import.m
   const event = new c.CalcitEnumValue(tag('keydown'), []);
   const collectHandlers = element => {
     if (detect.component_$q_(element)) {
-      const handlers = detect.component_listeners(element).toArray().map(listener => detect.listener_handler(listener));
+      const handlers = listToArray(detect.component_listeners(element)).map(listener => detect.listener_handler(listener));
       const child = detect.component_tree(element);
-      return child.tag.value === 'some' ? [...handlers, ...collectHandlers(child.extra[0])] : handlers;
+      return child.tag === 'some' ? [...handlers, ...collectHandlers(child.fields[0])] : handlers;
     }
-    return detect.element_children(element).toArray().flatMap(pair => collectHandlers(detect.child_pair_value(pair)));
+    return listToArray(detect.element_children(element)).flatMap(pair => collectHandlers(detect.child_pair_value(pair)));
   };
   const broadcast = indexed => {
     callbacks = 0; dispatches = 0;

@@ -59,27 +59,50 @@
                 div
                   {} $ :class-name style-task
                   comp-inspect |Task task $ {} $ :left 200
-                  button $ {} (:class-name style-done)
-                    :style $ {} $ :background-color
-                      if done? (hsl 200 20 80) (hsl 200 80 70)
-                    :on-click $ fn (e d!)
-                      d! $ :: :toggle task-id
+                  button $ {}
+                    :class-name $ respo.schema/state-value style-done
+                    :style $ respo.schema/state-value $ {}
+                      :background-color $ if done? (hsl 200 20 80) (hsl 200 80 70)
+                    :on-click $ respo.schema/state-value $ fn (e d!)
+                      hint-fn $ Fn respo.schema/RespoEvent
+                        Fn Op (-> Unit) (:features :io :state)
+                        -> Unit
+                        :features :io :state
+                      d! $ Op :toggle task-id
                   space-x 8
-                  input $ {} (:value task-text) (:class-name widget/style-input)
-                    :on-input $ fn (e d!)
+                  input $ {}
+                    :value $ respo.schema/state-value task-text
+                    :class-name $ respo.schema/state-value widget/style-input
+                    :on-input $ respo.schema/state-value $ fn (e d!)
+                      hint-fn $ Fn respo.schema/RespoEvent
+                        Fn Op (-> Unit) (:features :io :state)
+                        -> Unit
+                        :features :io :state
                       d! $ Op :update task-id $ event-value e
                   space-x 8
-                  input $ {} (:value state) (:class-name widget/style-input)
-                    :on-input $ fn (e d!)
+                  input $ {}
+                    :value $ respo.schema/state-value state
+                    :class-name $ respo.schema/state-value widget/style-input
+                    :on-input $ respo.schema/state-value $ fn (e d!)
+                      hint-fn $ Fn respo.schema/RespoEvent
+                        Fn Op (-> Unit) (:features :io :state)
+                        -> Unit
+                        :features :io :state
                       d! $ Op :states cursor $ event-value e
                   space-x 8
                   div
-                    {} (:class-name widget/style-button)
-                      :on-click $ fn (e d!)
+                    {}
+                      :class-name $ respo.schema/state-value widget/style-button
+                      :on-click $ respo.schema/state-value $ fn (e d!)
+                        hint-fn $ Fn respo.schema/RespoEvent
+                          Fn Op (-> Unit) (:features :io :state)
+                          -> Unit
+                          :features :io :state
                         d! $ Op :remove task-id
                     <> |Remove
                   space-x 8
-                  div ({})
+                  div
+                    assert-type ({}) (Map Tag respo.schema/StateValue)
                     <> $ str state
           :examples $ []
           :schema $ quote $ Fn respo.schema/States respo.app.schema/Task (-> respo.schema/Component)
@@ -131,31 +154,57 @@
                   comp-inspect |States state $ {} $ :left |80px
                   div
                     {} $ :style style-panel
-                    input $ {} (:placeholder |Text) (:id |draft-input) (:value draft) (:class-name widget/style-input)
-                      :style $ {} $ :width
-                        &max 200 $ + 24 $ text-width draft 16 |BlinkMacSystemFont
-                      :on-input $ fn (e d!)
+                    input $ {}
+                      :placeholder $ respo.schema/state-value |Text
+                      :id $ respo.schema/state-value |draft-input
+                      :value $ respo.schema/state-value draft
+                      :class-name $ respo.schema/state-value widget/style-input
+                      :style $ respo.schema/state-value $ {}
+                        :width $ &max 200 $ + 24 (text-width draft 16 |BlinkMacSystemFont)
+                      :on-input $ respo.schema/state-value $ fn (e d!)
+                        hint-fn $ Fn respo.schema/RespoEvent
+                          Fn Op (-> Unit) (:features :io :state)
+                          -> Unit
+                          :features :io :state
                         d! $ Op :states-merge cursor state $ {}
                           :draft $ event-value e
-                      :on-focus on-focus
+                      :on-focus $ respo.schema/state-value on-focus
                     space-x 8
                     span
-                      {} (:class-name widget/style-button)
-                        :on-click $ fn (e d!)
+                      {}
+                        :class-name $ respo.schema/state-value widget/style-button
+                        :on-click $ respo.schema/state-value $ fn (e d!)
+                          hint-fn $ Fn respo.schema/RespoEvent
+                            Fn Op (-> Unit) (:features :io :state)
+                            -> Unit
+                            :features :io :state
                           d! $ Op :add draft
                           d! $ Op :states cursor $ .assoc state :draft |
-                      span $ {} (:on-click None) (:inner-text |Add)
+                      span $ {}
+                        :on-click $ respo.schema/state-value $ assert-type None (Option respo.schema/StateValue)
+                        :inner-text $ respo.schema/state-value |Add
                     space-x 8
-                    span $ {} (:inner-text |Clear) (:class-name widget/style-button)
-                      :on-click $ fn (e d!)
+                    span $ {}
+                      :inner-text $ respo.schema/state-value |Clear
+                      :class-name $ respo.schema/state-value widget/style-button
+                      :on-click $ respo.schema/state-value $ fn (e d!)
+                        hint-fn $ Fn respo.schema/RespoEvent
+                          Fn Op (-> Unit) (:features :io :state)
+                          -> Unit
+                          :features :io :state
                         d! $ Op :clear
                     space-x 8
-                    div ({})
+                    div
+                      assert-type ({}) (Map Tag respo.schema/StateValue)
                       div
-                        {} (:class-name widget/style-button) (:on-click on-test)
+                        {}
+                          :class-name $ respo.schema/state-value widget/style-button
+                          :on-click $ respo.schema/state-value on-test
                         <> "|heavy tasks" style-bold!
                   respo.core/keyed->
-                    {} (:class-name |task-list) (:style style-list)
+                    {}
+                      :class-name $ respo.schema/state-value |task-list
+                      :style $ respo.schema/state-value style-list
                     map (reverse tasks)
                       fn (task)
                         let
@@ -164,18 +213,30 @@
                   if
                     > (count tasks) 0
                     Some $ div
-                      {} (:spell-check true) (:class-name style-toolbar)
+                      {}
+                        :spell-check $ respo.schema/state-value true
+                        :class-name $ respo.schema/state-value style-toolbar
                       div
-                        {} (:class-name widget/style-button)
+                        {}
+                          :class-name $ respo.schema/state-value widget/style-button
                           :on-click $ if (not locked?)
-                            Some $ fn (e d!)
+                            respo.schema/state-value $ Some $ fn (e d!)
+                              hint-fn $ Fn respo.schema/RespoEvent
+                                Fn Op (-> Unit) (:features :io :state)
+                                -> Unit
+                                :features :io :state
                               d! $ Op :clear
-                            , None
+                            respo.schema/state-value $ assert-type None $ Option respo.schema/StateValue
                         <> |Clear2
                       space-x 8
                       div
-                        {} (:class-name widget/style-button)
-                          :on-click $ fn (e d!)
+                        {}
+                          :class-name $ respo.schema/state-value widget/style-button
+                          :on-click $ respo.schema/state-value $ fn (e d!)
+                            hint-fn $ Fn respo.schema/RespoEvent
+                              Fn Op (-> Unit) (:features :io :state)
+                              -> Unit
+                              :features :io :state
                             d! $ Op :states cursor $ .assoc state :locked?
                               not $ :locked? state
                         <> (str-spaced |Lock? locked?)
@@ -185,7 +246,9 @@
                     , None
                   comp-inspect |Tasks tasks $ {} (:left 500) (:top 20)
                   div
-                    {} $ :style $ {} (:padding |8px) (:font-size 12) (:color |#999) (:margin-top |16px)
+                    {} $ :style $ assert-type
+                      {} (:padding |8px) (:font-size 12) (:color |#999) (:margin-top |16px)
+                      Map Tag respo.schema/CssValue
                     <> message
           :examples $ []
           :schema $ quote $ Fn respo.schema/States (List respo.app.schema/Task) (-> respo.schema/Component) (:features :io :state)
@@ -214,23 +277,28 @@
           :doc "|Creates a keyboard listener for Ctrl+M shortcut. This function demonstrates how to create component-local listeners that can access component state through closures. Returns a RespoListener that updates the message state when Ctrl+M is pressed."
           :code $ quote $ defn on-keydown (cursor state)
             respo.schema/RespoListener :name :on-keydown :handler $ fn (event dispatch!)
-              match event $
-                :keydown info
-                let
-                    info $ decode-map-as info $ Map Tag Dynamic
-                  when
-                    and
-                      &= |m $ .unwrap-or (calcit.core/get info :key) |
-                      identical? true $ .unwrap-or (calcit.core/get info :ctrl) false
-                    do
-                      dispatch! $ Op :states cursor $ .assoc state :message "|Message changed by Ctrl+M!"
-                      js/window.setTimeout
-                        fn () $ dispatch! $ Op :states cursor (.assoc state :message "|Press Ctrl+M to change message")
-                        , 2000
+              match event
+                (:keydown info)
+                  let
+                      _checked-map $ decode-map-as info $ Map Tag Dynamic
+                      payload $ decode-map-as info respo.app.schema/KeydownPayload
+                    if
+                      and
+                        &= |m $ .unwrap-or (:key payload) |
+                        identical? true $ .unwrap-or (:ctrl payload) false
+                      do
+                        dispatch! $ Op :states cursor $ .assoc state :message "|Message changed by Ctrl+M!"
+                        js/window.setTimeout
+                          fn ()
+                            dispatch! $ Op :states cursor $ .assoc state :message "|Press Ctrl+M to change message"
+                            , &unit
+                          , 2000
+                        , &unit
+                      , &unit
+                _ &unit
           :examples $ [] $ quote
-            on-keydown ([] :todolist)
-              %{} respo.app.schema/TodoState (:draft |task) (:locked? false) (:message |)
-          :schema $ quote $ Fn (List respo.schema/CoordKey) respo.app.schema/TodoState (-> respo.schema/RespoListener) (:features :io :js-ffi :state)
+            on-keydown ([]) (respo.app.schema/TodoState :draft | :locked? false :message |ready)
+          :schema $ quote $ Fn (List respo.schema/CoordKey) respo.app.schema/TodoState (-> respo.schema/RespoListener) (:features :io :js-ffi :state) (:open :decode)
         'on-test $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-test (e dispatch!) (println "|trigger test!")
             try-test! dispatch! $ []
@@ -280,25 +348,32 @@
                 dispatch! $ Op :add |empty
                 if (> x 0)
                   recur $ dec x
+                  , &unit
               loop
                   x 20
                 dispatch! $ Op :hit-first $ str (js/Math.random)
                 if (> x 0)
                   recur $ dec x
+                  , &unit
               dispatch! $ Op :clear
               loop
                   x 10
                 dispatch! $ Op :add "|only 10 items"
                 if (> x 0)
                   recur $ dec x
+                  , &unit
               shared/queue-microtask! $ fn ()
                 let
                     cost $ - (shared/now-ms) started
                   if
                     < (count acc) 40
-                    js/setTimeout
-                      fn () $ try-test! dispatch! $ conj acc cost
-                      , 0
+                    do
+                      js/setTimeout
+                        fn ()
+                          try-test! dispatch! $ conj acc cost
+                          , &unit
+                        , 0
+                      , &unit
                     println |result: $ sort acc number-order
                 , &unit
           :examples $ []
@@ -352,7 +427,9 @@
           :schema $ quote $ Ref schema/Store
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (op)
-            if dev? $ js/console.log op
+            if dev?
+              do (js/console.log op) &unit
+              , &unit
             let
                 store $ updater @*store op $ generate-id!
               reset! *store store
@@ -432,11 +509,21 @@
             respo.core :refer $ make-render-scheduler
     'respo.app.schema $ %{} 'FileEntry
       :defs $ {}
+        'AppState $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion AppState respo.app.schema/TodoState respo.schema/StateValue
+          :examples $ []
+          :schema $ quote UnionDef
+        'KeydownPayload $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct KeydownPayload
+            :key $ Option String
+            :ctrl $ Option Bool
+          :examples $ []
+          :schema $ quote StructDef
         'Op $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defenum Op
-            :states (List respo.schema/CoordKey) Dynamic
-            :states-kv (List respo.schema/CoordKey) Dynamic Dynamic
-            :states-merge (List respo.schema/CoordKey) respo.app.schema/TodoState Dynamic
+            :states (List respo.schema/CoordKey) respo.app.schema/AppState
+            :states-kv (List respo.schema/CoordKey) respo.schema/StateValue respo.schema/StateValue
+            :states-merge (List respo.schema/CoordKey) respo.app.schema/TodoState respo.schema/StateValue
             :add String
             :remove String
             :clear
@@ -505,6 +592,19 @@
             respo.css :refer $ defstyle
     'respo.app.task $ %{} 'FileEntry
       :defs $ {}
+        'decode-saved-tasks $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn decode-saved-tasks (raw)
+            let
+                decoded $ parse-cirru-edn raw
+              match
+                try-decode-map-as decoded $ List Dynamic
+                (:ok tasks) (normalize-tasks tasks)
+                (:err _msg) (raise |[Respo/main!]-expected-saved-tasks-as-a-list)
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ List Task
+            :features :js-ffi
+            :open :decode
         'normalize-task $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-task (data)
             cond
@@ -591,6 +691,7 @@
           :examples $ []
           :schema $ quote $ Fn (List Dynamic)
             -> $ List Task
+            :open :decode
         'restore-tasks $ %{} 'CodeEntry
           :doc "|把已完成受检 normalization 的 Task 列表写入 Store；不接收原始开放输入。"
           :code $ quote $ defn restore-tasks (store tasks) (store.assoc :tasks tasks)
@@ -719,10 +820,10 @@
                           key $ contract/expect-string |KeyboardEvent.key $ .-key event
                           ctrl-key? $ contract/expect-bool |KeyboardEvent.ctrlKey $ .-ctrlKey event
                           meta-key? $ contract/expect-bool |KeyboardEvent.metaKey $ .-metaKey event
-                        if
+                        when
                           and (contains? disabled-commands key) (or ctrl-key? meta-key?)
                           .!preventDefault event
-                          , None
+                          , &unit
                         .dispatch-event! el $ new js/KeyboardEvent (.-type event) event
                         , &unit
                   remove-stored-listener! el $ str event-name
@@ -745,7 +846,7 @@
               js-delete el dirty-field
               , &unit
           :examples $ []
-          :schema $ quote $ Fn Dynamic String (-> Unit) (:features :js-ffi)
+          :schema $ quote $ Fn respo.dom/DomElement String (-> Unit) (:features :js-ffi)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.comp.global-keydown
           :require
@@ -768,16 +869,19 @@
                   _ style-data
                 style-map $ match style
                   (Map m) m
-                  _ $ {}
-              pre $ {} (:class-name class-name)
-                :inner-text $ str tip "|: " $ grab-info data
-                :style style-map
-                :on-click $ fn (e d!)
-                  if (js-present? js/window.devtoolsFormatters) (js/console.log data)
-                    js/console.log $ to-js-data data
-                  , &unit
+                  _ $ assert-type ({}) (Map Tag respo.schema/CssValue)
+              pre $ {}
+                :class-name $ respo.schema/state-value class-name
+                :inner-text $ respo.schema/state-value $ str tip "|: " (grab-info data)
+                :style $ respo.schema/state-value style-map
+                :on-click $ respo.schema/state-value $ fn (e d!)
+                  if (js-present? js/window.devtoolsFormatters)
+                    do (js/console.log data) &unit
+                    do
+                      js/console.log $ to-js-data data
+                      , &unit
           :examples $ []
-          :schema $ quote $ Fn Dynamic Dynamic InspectStyle (-> respo.schema/Component) (:features :js-ffi)
+          :schema $ quote $ Fn String DataInput InspectStyle (-> respo.schema/Component) (:generics DataInput) (:features :js-ffi)
         'grab-info $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn grab-info (data)
             cond
@@ -794,7 +898,7 @@
               (fn? data) |Fn
               true $ to-lispy-string data
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> String) (:open :reflect)
+          :schema $ quote $ Fn Dynamic (-> String) (:open :decode)
         'highlight-defcomp $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle highlight-defcomp
             {} $ "|& *" $ {}
@@ -821,7 +925,7 @@
             quote $ =< 8 nil
             quote $ =< nil 16
             quote $ =< 12 nil
-          :schema $ quote $ Fn Dynamic Dynamic (-> respo.schema/Component)
+          :schema $ quote $ Fn Dynamic Dynamic (-> respo.schema/Component) (:open :decode)
           :tags $ #{} :deprecated
         'comp-space $ %{} 'CodeEntry
           :doc "|Deprecated: use `space-x` or `space-y`. A tiny spacer component that renders an empty styled `<div>` with either width or height.\n\nUse it for explicit horizontal or vertical gaps when you want spacing as a component, although plain CSS margin is often cheaper."
@@ -836,8 +940,10 @@
         'space-x $ %{} 'CodeEntry
           :doc "|Horizontal gap of width `w`, renders the same element as `=< w nil`. A Number is a pixel width; a String or Tag such as `|1em` is used as written."
           :code $ quote $ defcomp space-x (w)
-            div $ {} (:class-name style-space)
-              :style $ &{} :width w
+            div $ assert-type
+              {} (:class-name style-space)
+                :style $ &{} :width w
+              Map Tag respo.schema/StateValue
           :examples $ []
             quote $ space-x 8
             quote $ space-x |1em
@@ -949,9 +1055,10 @@
             %{} 'TestEntry
               :name |tolerates-none-subtree-and-keeps-component-listener
               :code $ quote $ let
-                  log $ ref $ assert-type ([]) (List Dynamic)
+                  log $ ref $ assert-type ([]) (List AnyEnum)
                   listener $ respo.schema/RespoListener :name :watch :handler $ fn (event _dispatch!)
                     reset! log $ [] event
+                    , &unit
                   component $ respo.schema/Component :name :empty :effects ([]) :listeners ([] listener) :tree None
                 traverse-and-call component (:: :changed)
                   fn (_op) &unit
@@ -1163,44 +1270,63 @@
           :doc "|Read one field from a RespoEvent (or a plain event map); raises when the field is missing or nil. Internal helper for event-value, event-checked? and keyboard-info."
           :code $ quote $ defn &event-field (e field)
             let
+                lookup-field $ fn (k)
+                  hint-fn $ {}
+                    :args $ [] $ quote Tag
+                    :return $ :: (quote Option) (quote Dynamic)
+                  if (struct? e)
+                    &map:get (&struct:to-map e) k
+                    if (map? e) (&map:get e k) None
                 missing! $ fn () $ raise
-                  str "|[Respo] event has no " field "|, got type: " $ .unwrap-or (calcit.core/get e :type) |unknown
-              match (calcit.core/get e field)
+                  str "|[Respo] event has no " field "|, got type: " $ match (lookup-field :type)
+                    (:some t)
+                      if (string? t) t $ if (tag? t) (to-string t) (to-lispy-string t)
+                    (:none) |unknown
+              match (lookup-field field)
                 (:some value)
-                  if (nil? value) (missing!) value
+                  if (nil? value) (missing!) (unsafe-coerce value respo.schema/StateValue)
                 (:none) (missing!)
           :examples $ []
-          :schema $ quote $ Fn Dynamic Tag (-> Dynamic) (:open :decode)
+          :schema $ quote $ Fn Dynamic Tag (-> schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
         '&state-plain $ %{} 'CodeEntry
           :doc "|Internal helper of `pick-state`: turns Structs inside a stored state into Maps, recursively through Maps and Lists. Used only when decoding the shallow form fails, for states whose typed fields hold nested Structs."
           :code $ quote $ defn &state-plain (value)
             if (struct? value)
               &state-plain $ &struct:to-map value
               if (map? value)
-                filter-map-kv value $ fn (k v)
-                  hint-fn $ Fn Dynamic Dynamic $ -> (MapEntryDecision Dynamic Dynamic)
-                  MapEntryDecision :keep k $ &state-plain v
-                if (list? value) (map value &state-plain) value
+                unsafe-coerce
+                  filter-map-kv value $ fn (k v)
+                    hint-fn $ Fn Dynamic Dynamic $ -> (MapEntryDecision Dynamic schema/StateValue)
+                    MapEntryDecision :keep k $ &state-plain v
+                  , respo.schema/StateValue
+                if (list? value)
+                  unsafe-coerce (map value &state-plain) respo.schema/StateValue
+                  unsafe-coerce value respo.schema/StateValue
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> Dynamic) (:open :decode)
+          :schema $ quote $ Fn Dynamic (-> schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
         '&state-raw $ %{} 'CodeEntry
           :doc "|Internal helper of `pick-state`: the branch's `:data` as an Option; nil counts as missing."
           :code $ quote $ defn &state-raw (states)
             match
               get (as-states-map states) :data
               (:some raw)
-                if (nil? raw) None $ Some raw
+                if
+                  nil? $ unsafe-coerce raw Dynamic
+                  , None $ Some raw
               (:none) None
           :examples $ []
           :schema $ quote $ Fn Dynamic
-            -> $ Option Dynamic
+            -> $ Option schema/StateValue
+            :features :erased-cache :js-ffi
             :open :decode
         '&state-shallow $ %{} 'CodeEntry
           :doc "|Internal helper of `pick-state`: turns a stored top-level Struct into a Map for decoding and leaves nested values as they are, so Structs under Dynamic fields keep their type."
           :code $ quote $ defn &state-shallow (value)
-            if (struct? value) (&struct:to-map value) value
+            if (struct? value)
+              unsafe-coerce (&struct:to-map value) respo.schema/StateValue
+              unsafe-coerce value respo.schema/StateValue
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> Dynamic) (:open :decode)
+          :schema $ quote $ Fn Dynamic (-> schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
         '*changes-logger $ %{} 'CodeEntry
           :doc "|Atom to hold a logging function for observing changes during rerenders. Function signature: (old-tree new-tree changes)."
           :code $ quote $ defref *changes-logger None
@@ -1233,7 +1359,9 @@
                   (String class-name)
                     span $ {} (:inner-text content) (:class-name class-name)
                   (Map style-map)
-                    span $ {} (:inner-text content) (:style style-map)
+                    span $ assert-type
+                      {} (:inner-text content) (:style style-map)
+                      Map Tag schema/StateValue
           :examples $ []
             quote $ <> |plain
             quote $ <> |label |text-label
@@ -1244,7 +1372,7 @@
           :code $ quote $ defn >> (states k) (data-states states k)
           :examples $ [] $ quote
             >> ({}) :task-a
-          :schema $ quote $ Fn Dynamic schema/CoordKey (-> schema/States) (:features :js-ffi)
+          :schema $ quote $ Fn StateInput schema/CoordKey (-> schema/States) (:generics StateInput) (:features :js-ffi)
           :tests $ []
             %{} 'TestEntry (:name |mixed-state-keys)
               :code $ quote $ let
@@ -1321,7 +1449,10 @@
           :code $ quote $ defn a (props & children) (create-element :a props & children)
           :examples $ [] $ quote
             a $ {} (:href |https://example.com) (:inner-text "|Visit Example")
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'append-dynamic! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn append-dynamic! (target value)
             reset! target $ .append @target value
@@ -1348,14 +1479,24 @@
               :tags $ #{} :unit
         'as-states-map $ %{} 'CodeEntry (:doc "|在状态树开放边界校验 states map，nil 视为空。")
           :code $ quote $ defn as-states-map (value)
-            if (nil? value) ({})
-              if (map? value) value $ raise $ str "|[Respo] expected states as a map, got: " (type-of value)
+            if (nil? value)
+              assert-type ({}) schema/States
+              if (map? value) (unsafe-coerce value respo.schema/States)
+                raise $ str "|[Respo] expected states as a map, got: " $ type-of value
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> schema/States) (:open :decode)
+          :schema $ quote $ Fn Dynamic (-> schema/States) (:features :erased-cache :js-ffi) (:open :decode)
+        'attr-pair $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn attr-pair (k v) ([] k v)
+          :examples $ []
+          :schema $ quote $ Fn Tag schema/AttrValue
+            -> $ Tuple Tag schema/AttrValue
         'blockquote $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn blockquote (props & children) (create-element :blockquote props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'body $ %{} 'CodeEntry
           :doc "|create a body element with properties and children. first argument is a hashmap for properties, rest arguments are children elements."
           :code $ quote $ defn body (props & children) (create-element :body props & children)
@@ -1364,13 +1505,16 @@
               div ({}) (<> |Content)
             quote $ body $ {}
               :style $ {} $ :margin |0
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'build-effect $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn build-effect (name deps method)
             schema/Effect :name name :coord ([]) :args deps :method method
           :examples $ []
-          :schema $ quote $ Fn Tag (List Dynamic)
-            Fn (List Dynamic) schema/EffectParams $ -> Unit
+          :schema $ quote $ Fn Tag (List schema/StateValue)
+            Fn (List schema/StateValue) schema/EffectParams $ -> Unit
             -> schema/Effect
           :tags $ #{} :internal
         'button $ %{} 'CodeEntry
@@ -1379,10 +1523,17 @@
             create-element :button props & $ map children confirm-child
           :examples $ [] $ quote
             button
-              {} $ :on-click $ fn (e d!)
-                d! $ :: :click
+              {} $ :on-click $ fn (_e d!)
+                hint-fn $ Fn schema/RespoEvent
+                  Fn *dispatch-op (-> Unit) (:features :io :state)
+                  -> Unit
+                  :features :io :state
+                d! $ :: :clear
               <> "|Click me"
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'clear-cache! $ %{} 'CodeEntry
           :doc "|Clear memoized render caches used by Respo.\n\nThis is mainly useful during hot reloading or code swapping, where mounted DOM may stay in place but cached render results must be dropped before the next render."
           :code $ quote $ defn clear-cache! () (memo/reset-component-caches!)
@@ -1391,7 +1542,10 @@
         'code $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn code (props & children) (create-element :code props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'collect-patches $ %{} 'CodeEntry
           :doc "|Runs f with a collect! callback and returns the DomPatch list it collected, in order."
           :code $ quote $ defn collect-patches (f)
@@ -1446,17 +1600,22 @@
             :tags $ #{} :unit
         'confirm-child-pair $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn confirm-child-pair (pair)
-            assert "|expected pair" $ &= 2 $ count pair
-            assert "|[Respo] keyed child requires a non-nil key" $ calcit.core/non-nil? $ .unwrap (calcit.core/first pair)
-            match
-              resolve-prop-value $ &list:nth pair 1
-              (:some child)
-                do (confirm-child child) &unit
-              (:none) &unit
-            , pair
+            let
+                raw-pair $ decode-map-as pair $ List Dynamic
+              assert "|expected pair" $ &= 2 $ count raw-pair
+              assert "|[Respo] keyed child requires a non-nil key" $ calcit.core/non-nil? $ .unwrap (calcit.core/first raw-pair)
+              let
+                  k $ respo.util.list/read-coord-key $ &list:nth raw-pair 0
+                match
+                  resolve-prop-value $ &list:nth raw-pair 1
+                  (:some child)
+                    do (confirm-child child)
+                      Some $ respo.util.detect/make-child-pair k child
+                  (:none) None
           :examples $ []
-          :schema $ quote $ Fn (List Dynamic)
-            -> $ List Dynamic
+          :schema $ quote $ Fn Pair
+            -> $ Option schema/ChildPair
+            :generics Pair
             :open :decode
         'create-element $ %{} 'CodeEntry
           :doc "|Low-level helper for creating a virtual DOM element.\n\nPass a tag name, an optional props map, and child nodes; a child can also be an Option, and none is left out like nil. Public helpers such as `div`, `span`, `button`, and `input` are thin wrappers around this function."
@@ -1471,7 +1630,9 @@
                     acc $ []
                     xs children
                     idx 0
-                  hint-fn $ Fn (List schema/ChildPair) (List Dynamic) Number $ -> (List schema/ChildPair)
+                  hint-fn $ Fn (List schema/ChildPair)
+                    List $ JsNullish schema/ChildNode
+                    , Number $ -> (List schema/ChildPair)
                   if (empty? xs) acc $ match
                     resolve-prop-value $ .unwrap $ calcit.core/first xs
                     (:some item)
@@ -1489,7 +1650,10 @@
             quote $ create-element :a
               {} $ :href |/home
               <> |Home
-          :schema $ quote $ Fn Tag PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn Tag PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
           :tests $ [] $ %{} 'TestEntry (:name |option-children)
             :code $ quote $ assert=
               create-element :div ({})
@@ -1524,22 +1688,19 @@
         'create-list-element $ %{} 'CodeEntry
           :doc "|Creates an element for ordered keyed children. Validates each [key child] pair and non-nil key before omitting absent children. Child values can be Option: some keeps the original key and child; none is omitted directly without erasing it to nil. Bare nil children remain omitted."
           :code $ quote $ defn create-list-element (tag-name props child-pairs)
-            make-keyed-element |create-list-element tag-name props $ foldl (map child-pairs confirm-child-pair) ([])
-              fn (acc pair)
-                &let
-                  k $ respo.util.list/read-coord-key $ respo.util.list/pair-key pair
-                  match
-                    resolve-prop-value $ respo.util.list/pair-value pair
-                    (:some child)
-                      append acc $ respo.util.detect/make-child-pair k child
-                    (:none) acc
+            make-keyed-element |create-list-element tag-name props $ foldl (map child-pairs confirm-child-pair)
+              assert-type ([]) (List schema/ChildPair)
+              fn (acc item)
+                hint-fn $ Fn (List schema/ChildPair) (Option schema/ChildPair)
+                  -> $ List schema/ChildPair
+                match item
+                  (:some child-pair) (append acc child-pair)
+                  (:none) acc
           :examples $ [] $ quote
             create-list-element :div
               {} $ :class-name |list
               [] $ [] :item-1 $ span ({})
-          :schema $ quote $ Fn Tag Dynamic
-            List $ List Dynamic
-            -> schema/Element
+          :schema $ quote $ Fn Tag Dynamic (List Pair) (-> schema/Element) (:generics Pair) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |rejects-invalid-child-collections)
               :code $ quote $ let
@@ -1640,7 +1801,7 @@
           :code $ quote $ defn create-list-element-open (name attrs children)
             create-list-element name attrs $ decode-map-as children $ List (List Dynamic)
           :examples $ []
-          :schema $ quote $ Fn Tag (Map Tag Dynamic) Dynamic (-> schema/Element) (:features :js-ffi)
+          :schema $ quote $ Fn Tag (Map Tag Dynamic) Dynamic (-> schema/Element) (:features :js-ffi) (:open :decode)
         'data-list-> $ %{} 'CodeEntry
           :doc "|Render a whole keyed list whose keys are heterogeneous data. Every non-nil key is adapted together to a stable String CoordKey using full memo-key equality; state paths remain separate through data-states. Requires render-with! or explicit begin/finish/abort memo frames, also for SSR. Unused identities follow the existing memo lifecycle; no second global key registry is retained."
           :code $ quote $ defn data-list-> (props child-pairs)
@@ -1659,19 +1820,27 @@
                 base $ as-states-map states
                 parent-cursor $ match (get base :cursor)
                   (:some raw-cursor)
-                    if (nil? raw-cursor) ([])
-                      match
-                        try-decode-map-as raw-cursor $ List Dynamic
-                        (:ok cursor) cursor
-                        (:err _)
-                          raise $ str "|[Respo] expected states cursor as a list, got: " $ type-of raw-cursor
-                  (:none) ([])
-                branch $ match (get base k)
+                    let
+                        raw $ unsafe-coerce raw-cursor Dynamic
+                      if (nil? raw)
+                        assert-type ([]) (List schema/StateValue)
+                        match
+                          try-decode-map-as raw $ List Dynamic
+                          (:ok cursor) (map cursor respo.schema/state-value)
+                          (:err _)
+                            raise $ str "|[Respo] expected states cursor as a list, got: " $ type-of raw
+                  (:none)
+                    assert-type ([]) (List schema/StateValue)
+                branch $ match
+                  get base $ respo.schema/state-value k
                   (:some branch-value) (as-states-map branch-value)
-                  (:none) ({})
-              &map:assoc branch :cursor $ append parent-cursor k
+                  (:none)
+                    assert-type ({}) schema/States
+              unsafe-coerce
+                &map:assoc branch :cursor $ respo.schema/state-value $ append parent-cursor (respo.schema/state-value k)
+                , respo.schema/States
           :examples $ []
-          :schema $ quote $ Fn StateInput Key (-> schema/States) (:generics StateInput Key) (:features :js-ffi) (:open :decode)
+          :schema $ quote $ Fn StateInput Key (-> schema/States) (:generics StateInput Key) (:features :erased-cache :js-ffi) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |raw-heterogeneous-key-paths)
             :code $ quote $ let
                 key $ [] 1 2
@@ -1701,24 +1870,24 @@
                   (:component _component) c
                   (:element element)
                     let
+                        marker $ attr-pair :data-comp name
                         updated $ .assoc element :attrs $ loop
-                            before $ []
+                            before $ assert-type ([])
+                              List $ Tuple Tag schema/AttrValue
                             remaining $ :attrs element
                           hint-fn $ Fn
-                            List $ Tuple Tag Dynamic
-                            List $ Tuple Tag Dynamic
-                            -> $ List $ Tuple Tag Dynamic
-                          if (empty? remaining)
-                            append before $ assert-type ([] :data-comp name) (Tuple Tag Dynamic)
+                            List $ Tuple Tag schema/AttrValue
+                            List $ Tuple Tag schema/AttrValue
+                            -> $ List $ Tuple Tag schema/AttrValue
+                          if (empty? remaining) (append before marker)
                             let
                                 pair $ respo.util.list/first-pair remaining
                                 order $ &compare (&list:nth pair 0) :data-comp
                               if (&< order 0)
                                 recur (append before pair) (&list:rest remaining)
-                                concat before
-                                  [] $ assert-type ([] :data-comp name) (Tuple Tag Dynamic)
+                                concat (append before marker)
                                   if (&= order 0) (&list:rest remaining) remaining
-                      .assoc c :tree $ Some $ respo.schema/RenderNode :element updated
+                      .assoc c :tree $ Some $ schema/RenderNode :element updated
           :examples $ []
           :schema $ quote $ Fn schema/Component String (-> schema/Component)
           :tests $ []
@@ -1810,17 +1979,23 @@
                 ~ $ calcit.core/to-string comp-name
           :examples $ []
             quote $ defcomp comp-demo () $ div ({}) (<> |Hello)
-            quote $ defcomp comp-button (text)
-              button ({}) (<> text)
-            quote $ defcomp comp-link (href text)
-              a
-                {} $ :href href
-                <> text
-            quote $ defcomp comp-with-effect (value)
-              []
-                effect-on-update ([] value)
-                  fn (_target) &unit
-                div ({}) (<> value)
+            quote $ let
+                comp-button $ defcomp comp-button (text)
+                  button ({}) (<> text)
+              comp-button |Save
+            quote $ let
+                comp-link $ defcomp comp-link (href text)
+                  a
+                    {} $ :href href
+                    <> text
+              comp-link |https://respo-mvc.org |Respo
+            quote $ let
+                comp-with-effect $ defcomp comp-with-effect (value)
+                  []
+                    effect-on-update ([] value)
+                      fn (_target) &unit
+                    div ({}) (<> value)
+              comp-with-effect |ready
           :schema $ quote $ Macro SyntaxSymbol SyntaxList (& Syntax)
             -> $ Definition Fn
         'defeffect $ %{} 'CodeEntry
@@ -1837,18 +2012,22 @@
                   [] param $ []
                     .unwrap $ nth param-fields idx
                     , params-var
+                wrapped-args $ map args $ fn (arg)
+                  quasiquote $ respo.schema/state-value ~arg
               quasiquote $ defn ~effect-name ~args $ schema/Effect :name
                 ~ $ turn-tag effect-name
-                , :coord ([]) :args ([] ~@args) :method
-                  fn (~args-var ~params-var)
-                    hint-fn $ Fn (List Dynamic) respo.schema/EffectParams $ -> Unit
-                    let ~param-bindings $ ~ $ if (empty? body)
-                      quasiquote $ do $ println (str-spaced |WARNING: ~effect-name "|lack code for handling effects!")
-                      quasiquote $ do ~@body
-                    , &unit
+                , :coord ([]) :args
+                  assert-type ([] ~@wrapped-args) (List respo.schema/StateValue)
+                  , :method
+                    fn (~args-var ~params-var)
+                      hint-fn $ Fn (List respo.schema/StateValue) respo.schema/EffectParams $ -> Unit
+                      let ~param-bindings $ ~ $ if (empty? body)
+                        quasiquote $ do $ println (str-spaced |WARNING: ~effect-name "|lack code for handling effects!")
+                        quasiquote $ do ~@body
+                      , &unit
           :examples $ []
-            quote $ defeffect log-message (message) (action el at-place?)
-              if (= action :mount) (js/console.log message)
+            quote $ defeffect log-mount () (action _el _at-place?)
+              if (= action :mount) (println |mounted)
             quote $ defeffect effect-reveal () (action el)
               when
                 and (= action :mount) (> el.:offset-top 0)
@@ -1908,10 +2087,10 @@
                 ~@ body
                 , &unit
           :examples $ []
-            quote $ dispatch-fn (value d!)
-              d! $ :: :update |task-id $ assert-type value String
             quote $ dispatch-fn (d!)
               d! $ :: :clear
+            quote $ dispatch-fn (d!)
+              d! $ :: :toggle |task-id
           :schema $ quote $ Macro SyntaxList
             & $ Expr Dynamic
             -> $ Expr Fn
@@ -1945,7 +2124,10 @@
             quote $ div ({})
               div ({}) (<> |child1)
               div ({}) (<> |child2)
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'effect-on-mount $ %{} 'CodeEntry
           :doc "|Creates a component effect that calls mount! with the real DOM target after mounting."
           :code $ quote $ defn effect-on-mount (mount!)
@@ -1995,7 +2177,7 @@
           :examples $ [] $ quote
             effect-on-update ([] 1)
               fn (_target) &unit
-          :schema $ quote $ Fn (List Dynamic)
+          :schema $ quote $ Fn (List schema/StateValue)
             Fn respo.dom/DomElement $ -> Unit
             -> schema/Effect
           :tests $ [] $ %{} 'TestEntry (:name |dispatches-only-matching-lifecycle-phases)
@@ -2048,7 +2230,7 @@
             effect-watch ([] 1)
               fn (_target) &unit
               Some $ fn (_target) &unit
-          :schema $ quote $ Fn (List Dynamic)
+          :schema $ quote $ Fn (List schema/StateValue)
             Fn respo.dom/DomElement $ -> Unit
             Option $ Fn respo.dom/DomElement $ -> Unit
             -> schema/Effect
@@ -2170,7 +2352,7 @@
                 error $ gensym
                 child $ &list:nth body 0
               quasiquote $ let
-                  ~fallback-fn $ respo.util.detect/expect-function ~fallback "|[Respo/error-boundary] expected fallback as a function"
+                  ~fallback-fn $ respo.util.detect/expect-error-handler ~fallback "|[Respo/error-boundary] expected fallback as a function"
                 try ~child $ fn (~error) (~fallback-fn ~error)
           :examples $ [] $ quote
             error-boundary
@@ -2200,7 +2382,7 @@
                   raise $ str "|[Respo] expected event :checked as a bool: " message
           :examples $ [] $ quote
             event-checked? $ {} (:type :change) (:checked true)
-          :schema $ quote $ Fn Dynamic (-> Bool)
+          :schema $ quote $ Fn Dynamic (-> Bool) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |reads-checked)
             :code $ quote $ do
               assert= true $ event-checked? $ {} (:type :change) (:checked true)
@@ -2225,7 +2407,7 @@
                   raise $ str "|[Respo] expected event :value as a string: " message
           :examples $ [] $ quote
             event-value $ {} (:type :input) (:value |draft)
-          :schema $ quote $ Fn Dynamic (-> String)
+          :schema $ quote $ Fn Dynamic (-> String) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |reads-value)
             :code $ quote $ do
               assert= |draft $ event-value $ {} (:type :input) (:value |draft)
@@ -2255,9 +2437,8 @@
                 schema/Component :effects ([]) :name component-name :listeners ([]) :tree $ Some $ respo.util.detect/as-render-node
                   span $ {}
               (:some markup-tree)
-                if (list? markup-tree)
-                  let
-                      items markup-tree
+                match markup-tree
+                  (List items)
                     loop
                         node-option $ none-render-node
                         effects $ empty-effects
@@ -2285,9 +2466,11 @@
                                   append listeners $ respo.util.detect/as-listener item
                                   , listeners
                               recur next-node next-effects next-listeners $ &list:rest xs
-                  if (struct? markup-tree)
-                    schema/Component :effects ([]) :name component-name :listeners ([]) :tree $ Some $ respo.util.detect/as-render-node markup-tree
-                    raise |invalid-component-tree
+                  (Element el)
+                    schema/Component :effects ([]) :name component-name :listeners ([]) :tree $ Some $ schema/RenderNode :element el
+                  (Component comp)
+                    schema/Component :effects ([]) :name component-name :listeners ([]) :tree $ Some $ schema/RenderNode :component comp
+                  _ $ raise |invalid-component-tree
           :examples $ []
           :schema $ quote $ Fn Tag Dynamic (-> schema/Component) (:features :js-ffi) (:open :decode)
         'for-keyed $ %{} 'CodeEntry
@@ -2297,6 +2480,7 @@
                 get-key $ expect-function key-fn "|[Respo/for-keyed] expected key-fn as a function"
                 render-child $ expect-function render-item "|[Respo/for-keyed] expected render-item as a function"
               map-indexed items $ fn (idx item)
+                hint-fn $ Fn Number T $ -> (Tuple K Child)
                 let
                     key $ get-key item
                   when (nil? key)
@@ -2309,9 +2493,9 @@
                 div ({}) (<> item)
           :schema $ quote $ Fn (List T)
             Fn T $ -> K
-            Fn T Number $ -> Dynamic
-            -> $ List $ List Dynamic
-            :generics T K
+            Fn T Number $ -> Child
+            -> $ List $ Tuple K Child
+            :generics T K Child
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |preserves-order-and-rejects-nil-keys)
             :code $ quote $ do
@@ -2342,31 +2526,52 @@
         'h1 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn h1 (props & children) (create-element :h1 props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'h2 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn h2 (props & children) (create-element :h2 props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'h3 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn h3 (props & children) (create-element :h3 props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'h4 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn h4 (props & children) (create-element :h4 props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'h5 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn h5 (props & children) (create-element :h5 props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'h6 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn h6 (props & children) (create-element :h6 props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'head $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn head (props & children) (create-element :head props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'hr $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn hr (props) (create-element :hr props)
           :examples $ []
@@ -2375,17 +2580,26 @@
           :code $ quote $ defn html (props & children)
             create-element :html props & $ map children confirm-child
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'img $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn img (props & children) (create-element :img props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'input $ %{} 'CodeEntry
           :doc "|Creates HTML input element (input tag).\n\nParameters:\n  props - Attribute map, can include standard HTML attributes and event handlers like type, value, placeholder, on-input, etc.\n  & children - Variable arguments for child elements, usually empty since input is self-closing\n\nReturns:\n  Created input element component\n\nUsed to create various form input controls, supports text, password, number and other input types."
           :code $ quote $ defn input (props & children) (create-element :input props & children)
           :examples $ [] $ quote
             input $ {} (:type |text) (:placeholder "|Enter your name")
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
           :tests $ [] $ %{} 'TestEntry (:name |accepts-props-from-a-variable-map)
             :code $ quote $ let
                 props $ {} (:placeholder |example) (:value |text)
@@ -2412,7 +2626,7 @@
                   raise $ str "|[Respo] expected keyboard event fields: " message
           :examples $ [] $ quote
             keyboard-info $ {} (:type :keydown) (:key |Enter) (:code |Enter) (:ctrl? false) (:meta? false) (:alt? false) (:shift? false)
-          :schema $ quote $ Fn Dynamic (-> schema/KeyboardInfo)
+          :schema $ quote $ Fn Dynamic (-> schema/KeyboardInfo) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |reads-keyboard-fields)
             :code $ quote $ let
                 info $ keyboard-info $ {} (:type :keydown) (:key |Enter) (:code |Enter) (:ctrl? true) (:meta? false) (:alt? false) (:shift? false) (:key-code 13)
@@ -2450,21 +2664,24 @@
         'li $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn li (props & children) (create-element :li props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'link $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn link (props & children) (create-element :link props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'list-> $ %{} 'CodeEntry
           :doc "|Render keyed children inside a `<div>`.\n\nPass an optional props map and a keyed children collection of `[key child]` pairs so diffing can reconcile inserts, removals, and reordering by key."
           :code $ quote $ defn list-> (props children) (create-list-element :div props children)
           :examples $ [] $ quote
             list-> ({})
               [] $ [] :a $ div ({})
-          :schema $ quote $ Fn PropsInput
-            List $ List Dynamic
-            -> schema/Element
-            :generics PropsInput
+          :schema $ quote $ Fn PropsInput (List Pair) (-> schema/Element) (:generics PropsInput Pair) (:open :decode)
         'make-keyed-element $ %{} 'CodeEntry
           :doc "|Shared builder for create-list-element and create-keyed-element: normalizes props, sorts styles and attaches already validated ChildPair children. label names the caller in error messages."
           :code $ quote $ defn make-keyed-element (label tag-name props children)
@@ -2524,16 +2741,17 @@
           :doc "|Memoize a component by key and its full argument list. Use it while building a tree inside render-with! so entries whose keys disappear are pruned after the frame. A nil key bypasses caching."
           :code $ quote $ defn memo-comp-by (key f & args) (memo/memo-comp-by key f & args)
           :examples $ [] $ quote
-            memo-comp-by :demo
-              defcomp comp-label (label) (<> label)
-              , |demo
-          :schema $ quote $ Fn Dynamic Dynamic (& Dynamic) (-> schema/Component) (:features :state)
+            let
+                comp-label $ defcomp comp-label (label) (<> label)
+                _preview $ comp-label |demo
+              memo-comp-by :demo comp-label |demo
+          :schema $ quote $ Fn Dynamic Dynamic (& Dynamic) (-> schema/Component) (:features :js-ffi :state) (:open :decode)
         'memo-value-by $ %{} 'CodeEntry
           :doc "|Memoizes an immutable derived value by function, stable key, and complete argument list. Use inside render-with! so frame pruning follows the rendered tree. A nil key bypasses the cache."
           :code $ quote $ defn memo-value-by (key f & args) (memo/memo-value-by key f & args)
           :examples $ [] $ quote
             memo-value-by :task-count count $ [] :a :b :c
-          :schema $ quote $ Fn Dynamic Dynamic (& Dynamic) (-> Dynamic) (:features :state)
+          :schema $ quote $ Fn Dynamic Dynamic (& Dynamic) (-> schema/StateValue) (:features :js-ffi :state) (:open :decode)
         'mount-app! $ %{} 'CodeEntry
           :doc "|Mounts the Respo application to the DOM. Initializes the global element and event listeners. Browser-only (needs a DOM mount target), so usage is shown here rather than as an executable example: `mount-app! mount-target (comp-app) *dispatch-fn`"
           :code $ quote $ defn mount-app! (target element *dispatch-fn)
@@ -2564,31 +2782,31 @@
         'normalize-dom-props $ %{} 'CodeEntry
           :doc "|Normalize nil, map, or DomProps record input into a map. Option values are unwrapped and none drops the prop, so a DomProps record can omit its Option fields; nil and undefined are dropped too. This isolates the intentionally dynamic public props boundary before typed DOM processing."
           :code $ quote $ defn normalize-dom-props (props)
-            let
-                keep-present $ fn (acc pair)
-                  hint-fn $ Fn (Map Tag Dynamic) (List Dynamic)
-                    -> $ Map Tag Dynamic
-                  &let
-                    k $ &list:nth pair 0
-                    match (try-decode-map-as k Tag)
+            cond
+                nil? props
+                assert-type ({}) (Map Tag schema/StateValue)
+              (struct? props)
+                &map:fold-kv (&struct:to-map props)
+                  assert-type ({}) (Map Tag schema/StateValue)
+                  fn (acc key raw-val)
+                    match (resolve-prop-value raw-val)
+                      (:some value) (&map:assoc acc key value)
+                      (:none) acc
+              (map? props)
+                &map:fold-kv props
+                  assert-type ({}) (Map Tag schema/StateValue)
+                  fn (acc raw-key raw-val)
+                    match (try-decode-map-as raw-key Tag)
                       (:ok key)
-                        match
-                          resolve-prop-value $ &list:nth pair 1
+                        match (resolve-prop-value raw-val)
                           (:some value) (&map:assoc acc key value)
                           (:none) acc
                       (:err _)
-                        raise $ str "|Expected DOM prop keys to be tags, got: " k
-              cond
-                  nil? props
-                  {}
-                (struct? props)
-                  foldl (&struct:to-map props) ({}) keep-present
-                (map? props)
-                  foldl props ({}) keep-present
-                true $ raise $ str |Expected_DOM_props_map_or_record,_got: (to-lispy-string props)
+                        raise $ str "|Expected DOM prop keys to be tags, got: " raw-key
+              true $ raise $ str |Expected_DOM_props_map_or_record,_got: (to-lispy-string props)
           :examples $ []
           :schema $ quote $ Fn PropsInput
-            -> $ Map Tag Dynamic
+            -> $ Map Tag schema/StateValue
             :generics PropsInput
             :features :js-ffi
             :open :decode
@@ -2625,11 +2843,11 @@
               (:none) nil
               (:some value)
                 if (nil? value) nil $ if (fn? value)
-                  unsafe-coerce value $ Fn (JsNullish respo.dom/DomElement) (-> Dynamic)
+                  unsafe-coerce value $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                   raise message
           :examples $ []
           :schema $ quote $ Fn (Option RefInput) String
-            -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Dynamic)
+            -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
             :generics RefInput
             :features :js-ffi
             :open :decode
@@ -2655,15 +2873,24 @@
         'ol $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn ol (props & children) (create-element :ol props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'option $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn option (props & children) (create-element :option props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'p $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn p (props & children) (create-element :p props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'pick-state $ %{} 'CodeEntry
           :doc "|Read the component's own state from `states` as a typed value.\n\n`pick-state states TypeExpr default-state` returns `default-state` when the branch has no `:data` (or `:data` is nil). Otherwise it decodes the stored value with `try-decode-map-as` against `TypeExpr`, so the result has that type. A Struct written through `:: :states cursor state` and a plain Map restored from storage both decode to the same Struct. A value that does not match raises an error naming the failing path.\n\nUse it together with `state-cursor`, which reads the cursor for writing the state back."
           :code $ quote $ defmacro pick-state (states type-expr default-state)
@@ -2739,7 +2966,10 @@
             pre
               {} $ :style $ {} (:color :red)
               <> "|Code block"
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'props-style-map $ %{} 'CodeEntry
           :doc "|在 props 开放数据边界检查 :style，nil 视为空 map；样式值可以是 Option，none 和 nil 的项被去掉。"
           :code $ quote $ defn props-style-map (value-option)
@@ -2748,21 +2978,19 @@
               (:some value)
                 if (nil? value) ({})
                   if (map? value)
-                    foldl value ({})
-                      fn (acc pair)
-                        hint-fn $ Fn (Map schema/StyleKey schema/CssValue) (List Dynamic)
-                          -> $ Map schema/StyleKey schema/CssValue
+                    &map:fold-kv value ({})
+                      fn (acc raw-k raw-v)
                         &let
-                          style-key $ respo.util.format/read-style-key $ &list:nth pair 0
-                          match
-                            resolve-prop-value $ &list:nth pair 1
+                          style-key $ respo.util.format/read-style-key raw-k
+                          match (resolve-prop-value raw-v)
                             (:some style-value)
                               &map:assoc acc style-key $ respo.util.format/read-css-value style-value
                             (:none) acc
                     raise $ str "|[Respo] expected :style to be a map, got: " $ to-lispy-string value
           :examples $ []
-          :schema $ quote $ Fn (Option Dynamic)
+          :schema $ quote $ Fn (Option V)
             -> $ Map schema/StyleKey schema/CssValue
+            :generics V
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |decodes-style-entries)
             :code $ quote $ do
@@ -2797,7 +3025,7 @@
                   (:some child) child
                 deliver-event $ build-deliver-event *global-element *dispatch-fn
               compare-to-dom!
-                respo.util.format/coerce-element $ respo.util.detect/as-element $ purify-element element
+                respo.util.format/purify-render-node $ respo.schema/RenderNode :component element
                 host-element app-element
               let
                   changes $ collect-patches $ fn (collect!)
@@ -2821,7 +3049,12 @@
                 (:some _) (rerender-app! target markup *dispatch-fn)
             , &unit
           :examples $ [] $ quote
-            fn (mount-target component dispatch!) (render! mount-target component dispatch!)
+            fn (mount-target component dispatch!)
+              hint-fn $ Fn (JsNullish respo.dom/DomElement) schema/Component
+                Fn *dispatch-op (-> Unit) (:features :io :state)
+                -> Unit
+                :features :io :js-ffi :state
+              render! mount-target component dispatch!
           :schema $ quote $ Fn (JsNullish respo.dom/DomElement) schema/Component
             Fn *dispatch-op (-> Unit) (:features :io :state)
             -> Unit
@@ -2903,17 +3136,28 @@
                 nil? value
                 , None
               (identical? value js/undefined) None
-              (and (enum? value) (= (&enum:definition value) (Some Option)))
-                if
-                  identical? :some $ &enum:nth value 0
-                  Some $ &enum:nth value 1
-                  , None
-              true $ Some value
+              (if (enum? value) (&= (&enum:definition value) (Some Option)) false)
+                unsafe-coerce value $ Option respo.schema/StateValue
+              true $ Some $ unsafe-coerce value respo.schema/StateValue
           :examples $ []
-          :schema $ quote $ Fn Dynamic
-            -> $ Option Dynamic
-            :features :js-ffi
+          :schema $ quote $ Fn V
+            -> $ Option schema/StateValue
+            :generics V
+            :features :erased-cache :js-ffi
             :open :decode
+        'resolve-show-child $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn resolve-show-child (value)
+            if (js-present? value)
+              match value
+                (Element el) (Some el)
+                (Component comp) (Some comp)
+                (RenderNode node) (Some node)
+                (Option opt) opt
+              , None
+          :examples $ []
+          :schema $ quote $ Fn (JsNullish schema/ChildNode)
+            -> $ Option schema/ChildPresent
+            :features :js-ffi
         'run-effect-ops! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn run-effect-ops! (items target)
             &doseq (op items)
@@ -2958,11 +3202,17 @@
         'script $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn script (props & children) (create-element :script props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'select $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn select (props & children) (create-element :select props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'show $ %{} 'CodeEntry
           :doc "|Conditional rendering macro. Accepts one child and an optional fallback without introducing hidden component state. Without a fallback it yields an Option: `Option :some child` when the condition holds, `Option :none` otherwise. Element children and component bodies leave none out, so no implicit nil branch reaches the caller."
           :code $ quote $ defmacro show (condition & branches)
@@ -2977,7 +3227,7 @@
                   let
                       fallback $ .unwrap $ calcit.core/last branches
                     quasiquote $ if ~condition ~child ~fallback
-                  quasiquote $ if ~condition (respo.core/resolve-prop-value ~child) (Option :none)
+                  quasiquote $ if ~condition (respo.core/resolve-show-child ~child) (Option :none)
           :examples $ [] $ quote
             show true
               div ({}) (<> |Ready)
@@ -2986,11 +3236,15 @@
             & $ Expr Dynamic
             -> $ Expr Dynamic
           :tests $ [] $ %{} 'TestEntry (:name |selects-one-branch)
-            :code $ quote $ do
-              assert |true-without-fallback-is-some $ = (Some |child) (show true |child)
-              assert |false-without-fallback-is-none $ = None $ show false |child
-              assert |nested-show-flattens $ = None $ show true (show false |child)
-              assert |false-selects-fallback $ = |fallback $ show false |child |fallback
+            :code $ quote $ let
+                child $ <> |child
+                fallback $ <> |fallback
+              assert |true-without-fallback-is-some $ =
+                Some $ assert-type child schema/ChildPresent
+                show true child
+              assert |false-without-fallback-is-none $ = None $ show false child
+              assert |nested-show-flattens $ = None $ show true (show false child)
+              assert |false-selects-fallback $ = fallback $ show false child fallback
             :tags $ #{} :unit
         'some-effect-callback $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn some-effect-callback (callback) (Some callback)
@@ -3017,24 +3271,30 @@
             quote $ span
               {} $ :style $ {} (:color |blue)
               <> |Blue
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'state-cursor $ %{} 'CodeEntry
           :doc "|Read the state cursor from `states` (the value `>>` returns). Missing or nil cursors become an empty list; a cursor that is not a list raises an error. Send it back with `:: :states cursor new-state`."
           :code $ quote $ defn state-cursor (states)
             match
               get (as-states-map states) :cursor
               (:some raw-cursor)
-                if (nil? raw-cursor) ([])
-                  match
-                    try-decode-map-as raw-cursor $ List Dynamic
-                    (:ok cursor) (map cursor respo.util.list/read-coord-key)
-                    (:err _)
-                      raise $ str "|[Respo] expected states cursor as a list, got: " $ type-of raw-cursor
+                let
+                    raw $ unsafe-coerce raw-cursor Dynamic
+                  if (nil? raw) ([])
+                    match
+                      try-decode-map-as raw $ List Dynamic
+                      (:ok cursor) (map cursor respo.util.list/read-coord-key)
+                      (:err _)
+                        raise $ str "|[Respo] expected states cursor as a list, got: " $ type-of raw
               (:none) ([])
           :examples $ [] $ quote
             state-cursor $ >> ({}) :todolist
           :schema $ quote $ Fn Dynamic
             -> $ List schema/CoordKey
+            :features :erased-cache :js-ffi
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |reads-cursor)
             :code $ quote $ do
@@ -3048,7 +3308,10 @@
         'strong $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn strong (props & children) (create-element :strong props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'stub-dom-target $ %{} 'CodeEntry
           :doc "|Test helper: stand in any value for the DOM element an effect receives, so native tests can drive `respo.schema/EffectParams` without a browser."
           :code $ quote $ defn stub-dom-target (value) (unsafe-coerce value 'respo.dom/DomElement)
@@ -3059,7 +3322,10 @@
           :code $ quote $ defn style (props & children) (create-element :style props & children)
           :examples $ [] $ quote
             style $ {} $ :innerHTML "|body { margin: 0; padding: 0; }"
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'style-entries $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn style-entries (styles)
             map
@@ -3076,7 +3342,10 @@
           :code $ quote $ defn textarea (props & children)
             create-element :textarea props & $ map children confirm-child
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
           :tests $ []
             %{} 'TestEntry (:name |paste-event-prop)
               :code $ quote $ let
@@ -3099,11 +3368,17 @@
         'title $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn title (props & children) (create-element :title props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'ul $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn ul (props & children) (create-element :ul props & children)
           :examples $ []
-          :schema $ quote $ Fn PropsInput (& Dynamic) (-> schema/Element) (:generics PropsInput)
+          :schema $ quote $ Fn PropsInput
+            & $ JsNullish schema/ChildNode
+            -> schema/Element
+            :generics PropsInput
         'with-attrs $ %{} 'CodeEntry
           :doc "|Merge serialized DOM attributes (Map<Tag, String>) into an Element without changing its children, event handlers, ref or styles. New values replace attributes with the same Tag; the result retains canonical Tag ordering. Use common props with create-element and this helper for SVG/custom attributes. Convert numbers explicitly with to-string; this is not an event/style props entry."
           :code $ quote $ defn with-attrs (element attrs)
@@ -3161,7 +3436,8 @@
           :examples $ []
           :schema $ quote $ Ref (List String)
         'StyleCacheEntry $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defstruct StyleCacheEntry (:rules Dynamic)
+          :code $ quote $ defstruct StyleCacheEntry
+            :rules $ Map respo.schema/CssEntryKey respo.schema/CssEntryValue
             :el $ JsNullish respo.css/StyleElement
           :examples $ []
           :schema $ quote StructDef
@@ -3174,18 +3450,23 @@
         'cache-node-style! $ %{} 'CodeEntry
           :doc "|Store one CSS block per style name in Node, preserving first registration order. Repeated blocks reuse their position; changed blocks replace it. Clearing the public CSS list resets the index cache on the next registration."
           :code $ quote $ defn cache-node-style! (style-name css-block)
-            when (empty? @*style-list-in-nodejs)
-              reset! *style-indices-in-nodejs $ {}
+            if (empty? @*style-list-in-nodejs)
+              do
+                reset! *style-indices-in-nodejs $ assert-type ({}) (Map String Number)
+                , &unit
+              , &unit
             match (get @*style-indices-in-nodejs style-name)
               (:some index)
-                when-not
-                  =
-                      nth @*style-list-in-nodejs index
-                      , .unwrap
+                if
+                  not $ =
+                    .unwrap $ nth @*style-list-in-nodejs index
                     , css-block
-                  swap! *style-list-in-nodejs
-                    fn (container key value) (.assoc container key value)
-                    , index css-block
+                  do
+                    swap! *style-list-in-nodejs
+                      fn (container key value) (.assoc container key value)
+                      , index css-block
+                    , &unit
+                  , &unit
               (:none)
                 let
                     index $ count @*style-list-in-nodejs
@@ -3193,6 +3474,7 @@
                   swap! *style-indices-in-nodejs
                     fn (container key value) (.assoc container key value)
                     , style-name index
+                  , &unit
             , style-name
           :examples $ []
           :schema $ quote $ Fn String String (-> String) (:features :state)
@@ -3211,9 +3493,7 @@
                           style-el $ present-element $ :el cached-entry
                           css-block $ render-css-block style-name rules
                         set! style-el.:inner-html css-block
-                        swap! *style-caches
-                          fn (container key value) (.assoc container key value)
-                          , style-name $ StyleCacheEntry :rules rules :el style-el
+                        reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules rules :el style-el
                         , style-name
                 (:none)
                   let
@@ -3223,12 +3503,10 @@
                       set! style-el.:inner-html css-block
                       set! style-el.:id style-name
                       js/document.head.appendChild style-el
-                      swap! *style-caches
-                        fn (container key value) (.assoc container key value)
-                        , style-name $ StyleCacheEntry :rules rules :el style-el
+                      reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules rules :el style-el
                     , style-name
           :examples $ []
-          :schema $ quote $ Fn String Dynamic (-> String) (:features :js-ffi :state) (:open :decode)
+          :schema $ quote $ Fn String (Map respo.schema/CssEntryKey respo.schema/CssEntryValue) (-> String) (:features :js-ffi :state) (:open :decode)
         'defstyle $ %{} 'CodeEntry
           :doc "|a macro for turning CSS rules into className, and only works for JavaScript.\n\nuse `defstyle` like:\n\n```cirru\ndefstyle style-demo $ {}\n  |& $ {} (:color :red)\n  \"|&:hover\" $ {}\n    :background-color :blue\n```\n\nwhere `&` refers to current element.\n\nIn the rules, it's nested hashmaps. `|&` and `|&:hover` are CSS queries. and in nested hashmaps there are CSS properties defined in calcit data.\n"
           :code $ quote $ defmacro defstyle (style-name rules) (warn-style-literals rules) &unit &unit
@@ -3243,7 +3521,8 @@
                 style-name-str $ str
                   -> (calcit.core/to-string style-name) (&str:replace |! |_EX_) (&str:replace |? |_QU_)
                   , |__ $ -> ns-str (&str:replace |. |_)
-              quasiquote $ def ~style-name $ create-style! ~style-name-str ~rules
+                typed-rules $ type-style-literals rules
+              quasiquote $ def ~style-name $ create-style! ~style-name-str ~typed-rules
           :examples $ []
             quote $ defstyle style-button $ {}
               |& $ {} $ :color |blue
@@ -3278,10 +3557,14 @@
           :schema $ quote $ Fn (-> Bool) (:features :js-ffi)
         'map-entries $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn map-entries (value)
-            if (map? value) (&map:to-list value) ([])
+            if (map? value)
+              unsafe-coerce (&map:to-list value)
+                List $ Tuple respo.schema/CssEntryKey respo.schema/CssEntryValue
+              []
           :examples $ []
           :schema $ quote $ Fn Dynamic
-            -> $ List $ Tuple Dynamic Dynamic
+            -> $ List $ Tuple respo.schema/CssEntryKey respo.schema/CssEntryValue
+            :features :erased-cache
             :open :decode
         'nodejs? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def nodejs? (detect-nodejs?)
@@ -3291,7 +3574,7 @@
           :code $ quote $ defn present-element (value)
             if (js-present? value) (js-cast value 'respo.css/StyleElement) (raise |[Respo]-expected-a-DOM-element-for-style-cache)
           :examples $ []
-          :schema $ quote $ Fn (JsNullish Dynamic) (-> StyleElement) (:features :js-ffi)
+          :schema $ quote $ Fn (JsNullish T) (-> StyleElement) (:generics T) (:features :js-ffi)
         'render-css-block $ %{} 'CodeEntry
           :doc "|Generates a CSS string block from a map of style rules."
           :code $ quote $ defn render-css-block (style-name rules)
@@ -3358,25 +3641,54 @@
           :schema $ quote $ Fn
             -> $ JsNullish JsObject
             :features :js-ffi
+        'type-style-literals $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn type-style-literals (x)
+            if (list? x)
+              if (empty? x) x $ if
+                &= '{} $ .unwrap $ .get x 0
+                let
+                    typed-map $ loop
+                        idx 1
+                        acc $ assert-type ([] '{}) (List Dynamic)
+                      if
+                        >= idx $ count x
+                        , acc $ let
+                            pair $ .unwrap $ .get x idx
+                          if (list? pair)
+                            let
+                                key $ .unwrap $ .get pair 0
+                                raw-val $ .unwrap $ .get pair 1
+                                typed-val $ if (&= raw-val 'nil)
+                                  quasiquote $ assert-type (calcit.core/Option :none) (calcit.core/Option respo.schema/CssValue)
+                                  type-style-literals raw-val
+                              recur (inc idx)
+                                append acc $ assert-type ([] key typed-val) Dynamic
+                            , acc
+                  quasiquote $ assert-type ~typed-map $ Map respo.schema/CssEntryKey respo.schema/CssEntryValue
+                , x
+              , x
+          :examples $ []
+          :schema $ quote $ Fn Dynamic (-> Dynamic) (:open :reflect)
         'warn-style-literals $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn warn-style-literals (x)
             if (list? x)
               if (empty? x) &unit $ if
-                &= '{} $ .unwrap $ .get x 0
+                &= '{} $ &list:nth x 0
                 loop
                     idx 1
+                  hint-fn $ Fn Number (-> Unit) (:features :io :js-ffi)
                   if
-                    >= idx $ count x
+                    >= idx $ &list:count x
                     , &unit $ let
-                        pair $ .unwrap $ .get x idx
+                        pair $ &list:nth x idx
                       if (list? pair)
                         if
-                          < (count pair) 2
+                          < (&list:count pair) 2
                           raise "|defstyle expected a property pair with a value"
                           let
-                              value $ .unwrap $ .get pair 1
+                              value $ &list:nth pair 1
                             when
-                              &> (count pair) 2
+                              &> (&list:count pair) 2
                               println |defstyle-extra-tokens
                             warn-style-literals value
                             recur $ inc idx
@@ -3384,7 +3696,7 @@
                 , &unit
               , &unit
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> Unit) (:features :io :js-ffi) (:open :reflect)
+          :schema $ quote $ Fn Dynamic (-> Unit) (:features :io :js-ffi) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |returns-unit-for-non-enum)
               :code $ quote $ do (warn-style-literals |plain) (assert |non-enum-style-is-accepted true)
@@ -3423,6 +3735,33 @@
           :code $ quote $ defstruct CursorTestState (:draft String) (:locked? Bool) (:message String)
           :examples $ []
           :schema $ quote StructDef
+        'assoc-struct-field $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn assoc-struct-field (state k v)
+            let
+                open-state state
+              if (struct? state)
+                let
+                    field-tag $ if (tag? k) k $ if (string? k) (turn-tag k)
+                      raise $ str-spaced "|expected Tag or String field key for Struct state, got:" k
+                    fields-map $ &struct:to-map state
+                  match (&map:get fields-map field-tag)
+                    (:none)
+                      raise $ str-spaced "|unknown Struct field:" field-tag
+                    (:some prev)
+                      do
+                        when
+                          and
+                            not $ nil? prev
+                            contains? (#{} :bool :number :string :tag) (type-of prev)
+                            not $ = (type-of prev) (type-of v)
+                          raise $ str-spaced "|Struct field type mismatch on" field-tag
+                        respo.schema/state-value $ if
+                          &= (&get-calcit-backend) :js
+                          assoc open-state field-tag v
+                          &struct:assoc state field-tag v
+                raise $ str-spaced "|expected Struct state, got:" state
+          :examples $ []
+          :schema $ quote $ Fn Dynamic Dynamic Dynamic (-> respo.schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
         'coerce-cursor-test-state $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn coerce-cursor-test-state (value)
             if (struct? value)
@@ -3450,19 +3789,37 @@
                 current states
                 xs path
               hint-fn $ Fn Dynamic (List KeyInput)
-                -> $ Option Dynamic
+                -> $ Option respo.schema/StateValue
                 :generics KeyInput
-              if (nil? current) None $ if (empty? xs) (Some current)
-                match
-                  get current $ &list:nth xs 0
-                  (:none) None
-                  (:some value)
-                    recur value $ &list:rest xs
+                :features :js-ffi :erased-cache
+              if (nil? current) None $ if (empty? xs)
+                Some $ unsafe-coerce current respo.schema/StateValue
+                match (.first xs)
+                  (:none)
+                    Some $ unsafe-coerce current respo.schema/StateValue
+                  (:some step)
+                    let
+                        raw-step $ unsafe-coerce step Dynamic
+                      if (map? current)
+                        match (&map:get current raw-step)
+                          (:none) None
+                          (:some next-val)
+                            recur next-val $ .rest xs
+                        if (list? current)
+                          if (number? raw-step)
+                            if
+                              and (&>= raw-step 0)
+                                &< raw-step $ &list:count current
+                                = (floor raw-step) raw-step
+                              recur (&list:nth current raw-step) (.rest xs)
+                              , None
+                            , None
+                          , None
           :examples $ []
           :schema $ quote $ Fn Dynamic (List KeyInput)
-            -> $ Option Dynamic
+            -> $ Option respo.schema/StateValue
             :generics KeyInput
-            :features :js-ffi
+            :features :erased-cache :js-ffi
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |missing-intermediate-returns-none)
             :code $ quote $ do
@@ -3471,21 +3828,33 @@
                 {} $ :panel $ {}
                 [] :panel |task-1 :data
             :tags $ #{} :regression :unit
+        'merge-state-kv $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn merge-state-kv (state k v)
+            if (map? state)
+              respo.schema/state-value $ &map:assoc state k v
+              if (struct? state)
+                respo.schema/state-value $ assoc-struct-field state k v
+                raise $ str-spaced |unknown-state-to-merge state
+          :examples $ []
+          :schema $ quote $ Fn Dynamic respo.schema/StateValue respo.schema/StateValue (-> respo.schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
         'update-state-map $ %{} 'CodeEntry
           :doc "|Update a CoordKey state map while preserving its root type and legacy branch behavior."
           :code $ quote $ defn update-state-map (states cursor new-state)
             match (.first cursor)
-              (:none) (.assoc states :data new-state)
+              (:none)
+                .assoc states :data $ unsafe-coerce new-state respo.schema/StateValue
               (:some key)
                 .assoc states key $ update-state-tree
-                  .unwrap-or (.get states key) ({})
+                  .unwrap-or (.get states key)
+                    assert-type ({}) respo.schema/StateValue
                   .rest cursor
                   , new-state
           :examples $ []
-          :schema $ quote $ Fn (Map respo.schema/CoordKey Dynamic) (List respo.schema/CoordKey) State
-            -> $ Map respo.schema/CoordKey Dynamic
+          :schema $ quote $ Fn (Map respo.schema/CoordKey respo.schema/StateValue) (List respo.schema/CoordKey) State
+            -> $ Map respo.schema/CoordKey respo.schema/StateValue
             :generics State
-            :features :js-ffi
+            :features :erased-cache :js-ffi
+            :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |preserves-root-and-legacy-branches)
             :code $ quote $ let
                 states $ decode-map-as
@@ -3501,20 +3870,23 @@
           :doc "|Update a typed root state map with separately typed path segments; the first segment must be a CoordKey."
           :code $ quote $ defn update-state-map-path (states cursor new-state)
             match (.first cursor)
-              (:none) (.assoc states :data new-state)
+              (:none)
+                .assoc states :data $ unsafe-coerce new-state respo.schema/StateValue
               (:some key)
                 match (try-decode-map-as key respo.schema/CoordKey)
                   (:ok root-key)
                     .assoc states root-key $ update-state-tree
-                      .unwrap-or (.get states root-key) ({})
+                      .unwrap-or (.get states root-key)
+                        assert-type ({}) respo.schema/StateValue
                       .rest cursor
                       , new-state
                   (:err message) (raise message)
           :examples $ []
-          :schema $ quote $ Fn (Map respo.schema/CoordKey Dynamic) (List Key) State
-            -> $ Map respo.schema/CoordKey Dynamic
+          :schema $ quote $ Fn (Map respo.schema/CoordKey respo.schema/StateValue) (List Key) State
+            -> $ Map respo.schema/CoordKey respo.schema/StateValue
             :generics Key State
-            :features :js-ffi
+            :features :erased-cache :js-ffi
+            :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |preserves-nested-edn-keys)
             :code $ quote $ let
                 states $ decode-map-as
@@ -3536,26 +3908,34 @@
             if (nil? states)
               update-state-tree ({}) cursor new-state
               if (map? states)
-                if (empty? cursor) (&map:assoc states :data new-state)
+                if (empty? cursor)
+                  unsafe-coerce (&map:assoc states :data new-state) respo.schema/StateValue
                   let
                       key $ &list:nth cursor 0
-                    &map:assoc states key $ update-state-tree
-                      match (calcit.core/get states key)
-                        (:some branch-value) branch-value
-                        (:none) ({})
-                      &list:rest cursor
-                      , new-state
-                assoc-in states
-                  concat cursor $ [] :data
-                  , new-state
+                    unsafe-coerce
+                      &map:assoc states key $ update-state-tree
+                        match (calcit.core/get states key)
+                          (:some branch-value) branch-value
+                          (:none) ({})
+                        &list:rest cursor
+                        , new-state
+                      , respo.schema/StateValue
+                unsafe-coerce
+                  assoc-in states
+                    append (map cursor respo.schema/state-value) (respo.schema/state-value :data)
+                    , new-state
+                  , respo.schema/StateValue
           :examples $ []
-          :schema $ quote $ Fn Dynamic (List Dynamic) Dynamic (-> Dynamic) (:features :js-ffi) (:open :decode)
+          :schema $ quote $ Fn Dynamic (List KeyInput) ValueInput (-> respo.schema/StateValue) (:generics KeyInput ValueInput) (:features :erased-cache :js-ffi) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |updates-root-state)
               :code $ quote $ let
                   states1 $ update-state-tree ({}) ([]) :ready
                   value $ .unwrap $ get-state-at states1 ([] :data)
-                assert |root-state-is-updated $ &= :ready value
+                match value
+                  (Tag t)
+                    assert |root-state-is-updated $ &= :ready t
+                  _ $ raise "|expected :ready tag"
               :tags $ #{} :regression :unit
             %{} 'TestEntry (:name |preserves-mixed-tag-string-path)
               :code $ quote $ let
@@ -3599,21 +3979,21 @@
         'update-state-tree-kv $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-state-tree-kv (states cursor k v)
             let
-                path $ concat cursor $ [] :data
+                path $ append (map cursor respo.schema/state-value) (respo.schema/state-value :data)
                 state-option $ get-state-at states path
               match state-option
-                (:some state)
-                  if (map? state)
-                    let
-                        state-map state
-                      update-state-tree states cursor $ &map:assoc state-map k v
-                    if (struct? state)
-                      update-state-tree states cursor $ struct-with state $ k v
-                      do (eprintln |:states-kv-invalid-state state) states
+                (:some raw-state)
+                  let
+                      state $ unsafe-coerce raw-state Dynamic
+                    if (map? state)
+                      update-state-tree states cursor $ &map:assoc state (respo.schema/state-value k) (respo.schema/state-value v)
+                      if (struct? state)
+                        update-state-tree states cursor $ assoc-struct-field state k v
+                        do (eprintln |:states-kv-invalid-state state) (unsafe-coerce states respo.schema/StateValue)
                 (:none)
-                  do (eprintln |:states-kv-missing-state) states
+                  do (eprintln |:states-kv-missing-state) (unsafe-coerce states respo.schema/StateValue)
           :examples $ []
-          :schema $ quote $ Fn Dynamic (List Dynamic) Dynamic Dynamic (-> Dynamic) (:features :io :js-ffi) (:open :decode)
+          :schema $ quote $ Fn Dynamic (List KeyInput) K V (-> respo.schema/StateValue) (:generics KeyInput K V) (:features :erased-cache :io :js-ffi) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |updates-mixed-key-map-without-rewriting-path)
               :code $ quote $ let
@@ -3664,29 +4044,15 @@
         'update-state-tree-merge $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-state-tree-merge (states cursor state0 changes)
             let
-                path $ concat cursor $ [] :data
+                path $ append (map cursor respo.schema/state-value) (respo.schema/state-value :data)
                 current-state $ get-state-at states path
-                state $ .unwrap-or current-state state0
+                state $ .unwrap-or current-state $ respo.schema/state-value state0
               if (map? changes)
-                let
-                    changes-map changes
-                    entries $ &map:to-list changes-map
-                  loop
-                      updated state
-                      xs entries
-                    if (empty? xs) (update-state-tree states cursor updated)
-                      let
-                          pair $ respo.util.list/first-pair xs
-                          k $ respo.util.list/pair-key pair
-                          v $ respo.util.list/pair-value pair
-                          next-state $ if (map? updated) (&map:assoc updated k v)
-                            if (struct? updated)
-                              struct-with updated $ k v
-                              raise $ str-spaced |unknown-state-to-merge updated
-                        recur next-state $ &list:rest xs
-                do (eprintln |unknown-changes-to-merge changes) states
+                update-state-tree states cursor $ &map:fold-kv changes state $ fn (acc raw-k raw-v)
+                  merge-state-kv acc (respo.schema/state-value raw-k) (respo.schema/state-value raw-v)
+                do (eprintln |unknown-changes-to-merge changes) (respo.schema/state-value states)
           :examples $ []
-          :schema $ quote $ Fn Dynamic (List Dynamic) Dynamic Dynamic (-> Dynamic) (:features :io :js-ffi) (:open :decode)
+          :schema $ quote $ Fn Dynamic (List KeyInput) S Changes (-> respo.schema/StateValue) (:generics KeyInput S Changes) (:features :erased-cache :io :js-ffi) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |preserves-tree-on-invalid-base)
               :code $ quote $ let
@@ -3737,35 +4103,47 @@
           :code $ quote $ defn update-states (store cursor new-state)
             assoc store :states $ update-state-tree
                 get store :states
-                , .unwrap-or $ {}
+                , .unwrap-or $ assert-type ({}) respo.schema/StateValue
               , cursor new-state
           :examples $ []
-          :schema $ quote $ Fn Dynamic (List Dynamic) Dynamic (-> Dynamic) (:features :js-ffi)
+          :schema $ quote $ Fn (Map Tag respo.schema/StateValue) (List KeyInput) S
+            -> $ Map Tag respo.schema/StateValue
+            :generics KeyInput S
+            :features :js-ffi
+            :open :decode
         'update-states-kv $ %{} 'CodeEntry
           :doc "|a quick dirty trick to partially update component state.\n\nnotice: need to handle empty state manually."
           :code $ quote $ defn update-states-kv (store cursor k v)
             .assoc store :states $ update-state-tree-kv
                 get store :states
-                , .unwrap-or $ {}
+                , .unwrap-or $ assert-type ({}) respo.schema/StateValue
               , cursor k v
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (List CursorKeyInput) K V
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag respo.schema/StateValue) (List CursorKeyInput) K V
+            -> $ Map Tag respo.schema/StateValue
             :generics K V CursorKeyInput
-            :features :io
+            :features :io :js-ffi
+            :open :decode
         'update-states-merge $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-states-merge (store cursor state0 changes)
             let
                 states $ match (calcit.core/get store :states)
                   (:some maybe-states)
-                    if (nil? maybe-states) ({}) maybe-states
-                  (:none) ({})
+                    if (js-nullish? maybe-states)
+                      assert-type ({}) respo.schema/StateValue
+                      , maybe-states
+                  (:none)
+                    assert-type ({}) respo.schema/StateValue
               .assoc store :states $ update-state-tree-merge states cursor state0 changes
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) (List Dynamic) Dynamic Dynamic
-            -> $ Map Tag Dynamic
-            :features :io :js-ffi
-            :open :decode
+          :schema $ quote $ Fn
+            Map Tag $ JsNullish respo.schema/StateValue
+            List KeyInput
+            , S Changes
+              -> $ Map Tag $ JsNullish respo.schema/StateValue
+              :generics KeyInput S Changes
+              :features :io :js-ffi
+              :open :decode
           :tests $ []
             %{} 'TestEntry (:name |merges-struct-state-repeatedly)
               :code $ quote $ let
@@ -3792,37 +4170,72 @@
               :code $ quote $ let
                   seed $ &{} :ready? false :count 0
                   changes $ &{} :message | :nullable nil
-                  result $ &{} :other 7 :states $ &{} :data
-                    &{} :ready? false :count 0 :message | :nullable nil
-                assert= result $ update-states-merge (&{} :other 7) ([]) seed changes
-                assert= result $ update-states-merge (&{} :other 7 :states nil) ([]) seed changes
+                  as-store $ fn (m)
+                    hint-fn $ Fn
+                      Map Tag $ JsNullish respo.schema/StateValue
+                      -> $ Map Tag $ JsNullish respo.schema/StateValue
+                    , m
+                  result $ as-store $ {}
+                    :other $ respo.schema/state-value 7
+                    :states $ respo.schema/state-value $ &{} :data
+                      &{} :ready? false :count 0 :message | :nullable nil
                 assert= result $ update-states-merge
-                  &{} :other 7 :states $ &{}
+                  as-store $ {} $ :other (respo.schema/state-value 7)
+                  []
+                  , seed changes
+                assert= result $ update-states-merge
+                  as-store $ {}
+                    :other $ respo.schema/state-value 7
+                    :states nil
+                  []
+                  , seed changes
+                assert= result $ update-states-merge
+                  as-store $ {}
+                    :other $ respo.schema/state-value 7
+                    :states $ respo.schema/state-value $ &{}
                   []
                   , seed changes
                 assert=
-                  &{} :other 7 :states $ &{} :child $ &{} :data
-                    &{} :ready? false :count 0 :message | :nullable nil
+                  as-store $ {}
+                    :other $ respo.schema/state-value 7
+                    :states $ respo.schema/state-value $ &{} :child
+                      &{} :data $ &{} :ready? false :count 0 :message | :nullable nil
                   update-states-merge
-                    &{} :other 7 :states $ &{} :child $ &{} :data nil
+                    as-store $ {}
+                      :other $ respo.schema/state-value 7
+                      :states $ respo.schema/state-value $ &{} :child (&{} :data nil)
                     [] :child
                     , seed changes
                 assert=
-                  &{} :other 7 :states $ &{} :child $ &{} :data
-                    &{} :ready? false :count 0 :message | :nullable nil
-                  update-states-merge (&{} :other 7) ([] :child) seed changes
-                assert=
-                  &{} :other 7 :states $ &{} :child $ &{} :data
-                    &{} :ready? false :count 0 :message | :nullable nil
+                  as-store $ {}
+                    :other $ respo.schema/state-value 7
+                    :states $ respo.schema/state-value $ &{} :child
+                      &{} :data $ &{} :ready? false :count 0 :message | :nullable nil
                   update-states-merge
-                    &{} :other 7 :states $ &{} :child nil
+                    as-store $ {} $ :other (respo.schema/state-value 7)
+                    [] :child
+                    , seed changes
+                assert=
+                  as-store $ {}
+                    :other $ respo.schema/state-value 7
+                    :states $ respo.schema/state-value $ &{} :child
+                      &{} :data $ &{} :ready? false :count 0 :message | :nullable nil
+                  update-states-merge
+                    as-store $ {}
+                      :other $ respo.schema/state-value 7
+                      :states $ respo.schema/state-value $ &{} :child nil
                     [] :child
                     , seed changes
                 let
-                    existing $ &{} :other 7 :states $ &{} :child
-                      &{} :data $ &{} :preserved false
+                    existing $ as-store $ {}
+                      :other $ respo.schema/state-value 7
+                      :states $ respo.schema/state-value $ &{} :child
+                        &{} :data $ &{} :preserved false
                   assert=
-                    &{} :other 7 :states $ &{} :child $ &{} :data (&{} :preserved false :message | :nullable nil)
+                    as-store $ {}
+                      :other $ respo.schema/state-value 7
+                      :states $ respo.schema/state-value $ &{} :child
+                        &{} :data $ &{} :preserved false :message | :nullable nil
                     update-states-merge existing ([] :child) seed changes
               :tags $ #{} :regression :unit
       :ns $ %{} 'NsEntry (:doc |)
@@ -3861,7 +4274,7 @@
           :schema $ quote Trait
         'DomElement $ %{} 'CodeEntry
           :doc "|Stable DOM element capability set used by renderer, patches and effects. Effects receive their root element as this trait (see `respo.schema/EffectParams`), so it also covers the layout reads (`:offset-*`, `:client-*`, `:scroll-*`), sibling navigation, `.closest`, `.contains?`, `.clone-node`, attribute access and `.scroll-into-view!` that effects commonly need."
-          :code $ quote $ deftrait DomElement (:id 'String) (:text-content 'String) (:inner-html 'String) (:inner-text 'String) (:value 'Dynamic) (:checked 'Bool) (:disabled 'Bool) (:selected 'Bool) (:class-name 'String) (:type 'String) (:href 'String) (:dataset 'JsObject) (:style 'JsObject)
+          :code $ quote $ deftrait DomElement (:id 'String) (:text-content 'String) (:inner-html 'String) (:inner-text 'String) (:value 'String) (:checked 'Bool) (:disabled 'Bool) (:selected 'Bool) (:class-name 'String) (:type 'String) (:href 'String) (:dataset 'JsObject) (:style 'JsObject)
             :parent-element $ JsNullish respo.dom/DomElement
             :children 'respo.dom/DomElementCollection
             :first-element-child $ JsNullish respo.dom/DomElement
@@ -3907,7 +4320,7 @@
               Fn respo.dom/DomEvent $ -> Unit
               -> Unit
               :generics T
-            .dispatch-event! $ Fn T Dynamic (-> Bool) (:generics T)
+            .dispatch-event! $ Fn T JsObject (-> Bool) (:generics T)
             .focus! $ Fn T (-> Unit) (:generics T)
             .focus-preserving-scroll! $ Fn T JsObject (-> Unit) (:generics T)
             .blur! $ Fn T (-> Unit) (:generics T)
@@ -3982,7 +4395,7 @@
           :doc "|Window APIs used by Respo, including storage, timers, unload hooks, and global listeners."
           :code $ quote $ deftrait DomWindow (:document 'respo.dom/DomDocument) (:local-storage 'respo.dom/DomStorage)
             :on-before-unload $ Fn respo.dom/DomEvent $ -> Unit
-            :devtools-formatters 'Dynamic
+            :devtools-formatters $ JsNullish JsObject
             .add-event-listener! $ Fn T String
               Fn respo.dom/DomEvent $ -> Unit
               -> Unit
@@ -3992,8 +4405,8 @@
               -> Unit
               :generics T
             .set-timeout $ Fn T
-              Fn $ -> Dynamic
-              , Number (-> Dynamic) (:generics T)
+              Fn $ -> Unit
+              , Number (-> Number) (:generics T)
           :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object)
             :names $ {} (:add-event-listener! |addEventListener) (:devtools-formatters |devtoolsFormatters) (:local-storage |localStorage) (:on-before-unload |onbeforeunload) (:remove-event-listener! |removeEventListener) (:set-timeout |setTimeout)
@@ -4011,7 +4424,7 @@
           :code $ quote $ defn effect-element (el)
             narrow-element $ browser/element-host el
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> respo.dom/DomElement) (:features :js-ffi)
+          :schema $ quote $ Fn T (-> respo.dom/DomElement) (:generics T) (:features :js-ffi)
           :tags $ #{} :deprecated
         'host-element $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn host-element (element) (unsafe-coerce element 'js-ffi.browser/DomElementHost)
@@ -4046,24 +4459,21 @@
               (:none) &unit
               (:some raw)
                 let
-                    decoded $ parse-cirru-edn raw
-                  match
-                    try-decode-map-as decoded $ List Dynamic
-                    (:ok tasks)
-                      let
-                          restored $ respo.app.task/normalize-tasks tasks
-                        reset! *store $ respo.app.task/restore-tasks @*store restored
-                    (:err _msg) (raise |[Respo/main!]-expected-saved-tasks-as-a-list)
+                    restored $ respo.app.task/decode-saved-tasks raw
+                  reset! *store $ respo.app.task/restore-tasks @*store restored
+                  , &unit
             render-app! mount-target
             browser/add-event-listener! |keydown $ fn (raw-event)
               let
-                  event $ unsafe-coerce raw-event 'respo.dom/DomKeyboardEvent
-                  event-tuple $ :: :keydown $ {}
-                    :key $ event.:key
-                    :ctrl $ event.:ctrl-key
-                    :shift $ event.:shift-key
-                    :alt $ event.:alt-key
-                    :meta $ event.:meta-key
+                  event $ unsafe-coerce raw-event respo.dom/DomKeyboardEvent
+                  event-tuple $ :: :keydown $ assert-type
+                    {}
+                      :key $ event.:key
+                      :ctrl $ event.:ctrl-key
+                      :shift $ event.:shift-key
+                      :alt $ event.:alt-key
+                      :meta $ event.:meta-key
+                    Map Tag respo.schema/AttrValue
                 send-to-component! event-tuple
             watch-render!
               fn () $ render-app! mount-target
@@ -4089,15 +4499,19 @@
             :features :js-ffi
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
-            if (nil? build-errors)
-              do (stop-render-watch!) (clear-cache!) (render-app! mount-target)
-                watch-render!
-                  fn () $ render-app! mount-target
-                  , None
-                hud! |ok~ |Ok
-                js/console.log "|code updated."
-              hud! |error build-errors
-            , &unit
+            let
+                _keep-list-open respo.core/create-list-element-open
+                _keep-props-list respo.render.diff/props-as-list
+                _keep-find-children respo.render.diff/find-children-diffs
+              if (nil? build-errors)
+                do (stop-render-watch!) (clear-cache!) (render-app! mount-target)
+                  watch-render!
+                    fn () $ render-app! mount-target
+                    , None
+                  hud! |ok~ |Ok
+                  js/console.log "|code updated."
+                hud! |error build-errors
+              , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state) (:open :decode)
         'save-store! $ %{} 'CodeEntry (:doc |)
@@ -4146,13 +4560,13 @@
           :examples $ []
           :schema $ quote $ Ref Bool
         'MemoCacheKey $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defstruct MemoCacheKey (:callback Dynamic) (:key Dynamic)
+          :code $ quote $ defstruct MemoCacheKey (:callback AnyFn) (:key respo.schema/StateValue)
           :examples $ []
           :schema $ quote StructDef
         'MemoEntry $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct MemoEntry
-            :args $ List Dynamic
-            :value Dynamic
+            :args $ List respo.schema/StateValue
+            :value respo.schema/StateValue
             :children $ Set respo.memo/MemoCacheKey
           :examples $ []
           :schema $ quote StructDef
@@ -4202,13 +4616,13 @@
         'call-component $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-component (f args)
             let
-                value $ call-value f args
+                value $ call-value f $ unsafe-coerce args (List respo.schema/StateValue)
               when
                 not $ component? value
                 raise "|[Respo/memo-comp-by] component function must return respo.schema/Component"
               respo.util.detect/as-component value
           :examples $ []
-          :schema $ quote $ Fn Dynamic (List Dynamic) (-> respo.schema/Component)
+          :schema $ quote $ Fn Dynamic (List Dynamic) (-> respo.schema/Component) (:features :erased-cache :js-ffi) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |keeps-component-identity-and-calls-once)
             :code $ quote $ let
                 expected $ respo.schema/Component :name :probe :effects ([]) :listeners ([]) :tree None
@@ -4220,12 +4634,11 @@
             :tags $ #{} :unit
         'call-value $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn call-value (f args)
-            when
-              not $ fn? f
+            if (fn? f)
+              unsafe-coerce (apply f args) respo.schema/StateValue
               raise "|[Respo/memo] expected a memo callback function"
-            apply f args
           :examples $ []
-          :schema $ quote $ Fn Dynamic (List Dynamic) (-> Dynamic) (:open :decode)
+          :schema $ quote $ Fn Dynamic (List respo.schema/StateValue) (-> respo.schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
           :tags $ #{} :internal
         'component-cache-size $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn component-cache-size () (count @*component-caches)
@@ -4236,7 +4649,7 @@
           :code $ quote $ defn compute-memo-entry (f args)
             let
                 previous-stack @*memo-dependency-stack
-              swap! *memo-dependency-stack conj $ assert-type (#{}) (:: Set MemoCacheKey)
+              swap! *memo-dependency-stack conj $ assert-type (#{}) (Set MemoCacheKey)
               let
                   value $ try (call-value f args)
                     fn (error) (reset! *memo-dependency-stack previous-stack) (raise error)
@@ -4244,7 +4657,7 @@
                 reset! *memo-dependency-stack previous-stack
                 MemoEntry :args args :value value :children children
           :examples $ []
-          :schema $ quote $ Fn Dynamic (List A) (-> MemoEntry) (:generics A) (:features :state)
+          :schema $ quote $ Fn Dynamic (List respo.schema/StateValue) (-> MemoEntry) (:features :js-ffi :state) (:open :decode)
           :tags $ #{} :internal
         'data-key $ %{} 'CodeEntry
           :doc "|Internal data-key boundary: use existing memo equality and frame lifecycle, not hashing or formatting, to reuse a String coordinate for equal keys. Reject nil and use only inside a managed memo frame."
@@ -4309,12 +4722,13 @@
           :code $ quote $ defn memo-comp-by (key f & args)
             let
                 value $ memo-value-by key f & args
-              when
+              if
                 not $ component? value
                 raise "|[Respo/memo-comp-by] component function must return respo.schema/Component"
+                , &unit
               respo.util.detect/as-component value
           :examples $ []
-          :schema $ quote $ Fn Dynamic Dynamic (& Dynamic) (-> respo.schema/Component) (:features :state)
+          :schema $ quote $ Fn Dynamic Dynamic (& Dynamic) (-> respo.schema/Component) (:features :js-ffi :state) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |caches-only-valid-components)
             :code $ quote $ let
                 calls $ ref 0
@@ -4340,45 +4754,49 @@
             :args $ assert-type entry MemoEntry
           :examples $ []
           :schema $ quote $ Fn MemoEntry
-            -> $ List Dynamic
+            -> $ List respo.schema/StateValue
         'memo-entry-value $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn memo-entry-value (entry)
             :value $ assert-type entry MemoEntry
           :examples $ []
-          :schema $ quote $ Fn MemoEntry (-> Dynamic)
+          :schema $ quote $ Fn MemoEntry (-> respo.schema/StateValue)
         'memo-value-by $ %{} 'CodeEntry
           :doc "|在受管理的渲染帧中，按回调、key 和完整参数列表的深度相等关系缓存不可变值。外层命中时递归保留已记录的嵌套依赖，未命中时替换依赖集合。nil key 或非活跃帧直接计算，不读取或增加缓存。"
           :code $ quote $ defn memo-value-by (key f & args)
-            if
-              or (nil? key) (not @*memo-frame-active?)
-              call-value f args
-              let
-                  cache-key $ MemoCacheKey :callback f :key key
-                record-memo-child! cache-key
+            let
+                coerced-args $ unsafe-coerce args $ List respo.schema/StateValue
+              if
+                or (nil? key) (not @*memo-frame-active?)
+                call-value f coerced-args
                 let
-                    frame-entry-option $ let
-                        cache @*frame-component-caches
-                      calcit.core/get cache cache-key
-                    entry-option $ match frame-entry-option
-                      (:none)
-                        let
-                            cache @*component-caches
-                          calcit.core/get cache cache-key
-                      (:some entry) (Some entry)
-                    hit? $ match entry-option
-                      (:none) false
-                      (:some entry)
-                        &= args $ memo-entry-args entry
-                    resolved-entry $ if hit?
-                      match entry-option
-                        (:none) (raise |missing-memo-entry)
-                        (:some entry) entry
-                      compute-memo-entry f args
-                  swap! *frame-component-caches &map:assoc cache-key resolved-entry
-                  when hit? $ retain-memo-children! resolved-entry
-                  memo-entry-value resolved-entry
+                    cache-key $ MemoCacheKey :callback (unsafe-coerce f AnyFn) :key $ unsafe-coerce key respo.schema/StateValue
+                  record-memo-child! cache-key
+                  let
+                      frame-entry-option $ let
+                          cache @*frame-component-caches
+                        calcit.core/get cache cache-key
+                      entry-option $ match frame-entry-option
+                        (:none)
+                          let
+                              cache @*component-caches
+                            calcit.core/get cache cache-key
+                        (:some entry) (Some entry)
+                      hit? $ match entry-option
+                        (:none) false
+                        (:some entry)
+                          &= coerced-args $ memo-entry-args entry
+                      resolved-entry $ if hit?
+                        match entry-option
+                          (:none) (raise |missing-memo-entry)
+                          (:some entry) entry
+                        compute-memo-entry f coerced-args
+                    swap! *frame-component-caches &map:assoc cache-key resolved-entry
+                    if hit?
+                      do (retain-memo-children! resolved-entry) &unit
+                      , &unit
+                    memo-entry-value resolved-entry
           :examples $ []
-          :schema $ quote $ Fn Dynamic Dynamic (& Dynamic) (-> Dynamic) (:features :state) (:open :decode)
+          :schema $ quote $ Fn Dynamic Dynamic (& Dynamic) (-> respo.schema/StateValue) (:features :erased-cache :js-ffi :state) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |caches-values-and-prunes-frames)
               :code $ quote $ let
@@ -4979,8 +5397,10 @@
                 (:ok old-opt)
                   match (to-node-option new-tree)
                     (:ok new-opt) (find-render-node-diffs collect! coord n-coord old-opt new-opt)
-                    (:err _) (js/console.warn "|Diffing unknown params" old-tree new-tree)
-                (:err _) (js/console.warn "|Diffing unknown params" old-tree new-tree)
+                    (:err _)
+                      do (js/console.warn "|Diffing unknown params" old-tree new-tree) &unit
+                (:err _)
+                  do (js/console.warn "|Diffing unknown params" old-tree new-tree) &unit
             , &unit
           :examples $ []
           :schema $ quote $ Fn
@@ -5122,8 +5542,8 @@
             Fn DomPatch $ -> Unit
             List respo.schema/CoordKey
             List Number
-            List $ Tuple Tag Dynamic
-            List $ Tuple Tag Dynamic
+            List $ Tuple Tag respo.schema/AttrValue
+            List $ Tuple Tag respo.schema/AttrValue
             -> Unit
             :features :io
           :tests $ [] $ %{} 'TestEntry (:name |reports-property-changes)
@@ -5204,7 +5624,8 @@
                                   if
                                     and dev? $ detect-keys-dup $ map new-children
                                       fn (entry) (:key entry)
-                                    js/console.error "|Parent that has dups" new-tree
+                                    do (js/console.error "|Parent that has dups" new-tree) &unit
+                                    , &unit
                                   when children-first? $ find-children-diffs collect! coord n-coord 0 old-children new-children
                                   find-props-diffs collect! coord n-coord (:attrs old-tree) (:attrs new-tree)
                                   let
@@ -5597,9 +6018,9 @@
               fn (pair)
                 and
                   contains? (#{} :innerHTML :inner-text) (&list:nth pair 0)
-                  non-nil? $ &list:nth pair 1
+                  js-present? $ unsafe-coerce (&list:nth pair 1) (JsNullish respo.schema/AttrValue)
           :examples $ []
-          :schema $ quote $ Fn respo.schema/Element (-> Bool) (:open :decode)
+          :schema $ quote $ Fn respo.schema/Element (-> Bool) (:features :js-ffi) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |detects-content-props)
             :code $ quote $ do
               assert= true $ owns-inner-content? $ respo.core/div
@@ -5624,16 +6045,18 @@
             :features :js-ffi
         'props-as-list $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn props-as-list (props)
-            if (list? props)
-              decode-map-as props $ List $ List Dynamic
-              if (map? props)
-                decode-map-as (&map:to-list props)
-                  List $ List Dynamic
-                []
+            unsafe-coerce
+              if (list? props)
+                decode-map-as props $ List $ List Dynamic
+                if (map? props)
+                  decode-map-as (&map:to-list props)
+                    List $ List Dynamic
+                  []
+              List $ List respo.schema/StateValue
           :examples $ []
           :schema $ quote $ Fn Dynamic
-            -> $ List $ List Dynamic
-            :features :js-ffi
+            -> $ List $ List respo.schema/StateValue
+            :features :erased-cache :js-ffi
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |checks-open-props-list-shape)
             :code $ quote $ do
@@ -5705,21 +6128,32 @@
                     let
                         prop-str $ .to-string $ &list:nth entry 0
                         v $ &list:nth entry 1
-                      if (starts-with? prop-str |data-)
-                        if (calcit.core/non-nil? v)
-                          js-set
-                            browser/element-dataset $ host-element element
-                            .!slice prop-str 5
-                            , v
-                          js-delete
-                            browser/element-dataset $ host-element element
-                            .!slice prop-str 5
-                        if svg?
-                          when (calcit.core/non-nil? v)
-                            browser/element-set-attribute! (host-element element) (svg-attr-name prop-str) (respo.util.format/scalar-attribute-text v)
-                          let
-                              k $ dashed->camel prop-str
-                            if (calcit.core/non-nil? v) (aset element k v)
+                      let
+                          nv $ unsafe-coerce v $ JsNullish respo.schema/AttrValue
+                        if (starts-with? prop-str |data-)
+                          if (js-present? nv)
+                            do
+                              js-set
+                                browser/element-dataset $ host-element element
+                                .!slice prop-str 5
+                                , nv
+                              , &unit
+                            do
+                              js-delete
+                                browser/element-dataset $ host-element element
+                                .!slice prop-str 5
+                              , &unit
+                          if svg?
+                            if (js-present? nv)
+                              do
+                                browser/element-set-attribute! (host-element element) (svg-attr-name prop-str) (respo.util.format/scalar-attribute-text nv)
+                                , &unit
+                              , &unit
+                            let
+                                k $ dashed->camel prop-str
+                              if (js-present? nv)
+                                do (aset element k nv) &unit
+                                , &unit
                       , &unit
                   each style $ fn (entry)
                     let
@@ -5744,30 +6178,32 @@
             , Bool (-> respo.dom/DomElement) (:features :js-ffi :state) (:open :decode)
         'style->string $ %{} 'CodeEntry
           :doc "|this functions is used inside DOM operations, inserting styles into a `<style>` element. to render to HTML, use `style->html` instead"
-          :code $ quote $ defn style->string (styles)
-            loop
-                acc |
-                xs styles
-              if (empty? xs) acc $ let
-                  entry $ respo.util.list/first-pair xs
-                  k $ respo.util.list/pair-first entry
-                match (try-decode-map-as k Symbol)
-                  (:ok _)
-                    recur acc $ &list:rest xs
-                  (:err _)
-                    let
-                        style-name $ match (try-decode-map-as k respo.schema/StyleKey)
-                          (:ok key)
-                            match key
-                              (Tag tag) (calcit.core/to-string tag)
-                              (String text) text
-                          (:err _) (raise "|style->string expected a tag or string key")
-                        v $ style-value-text (respo.util.list/pair-value entry) style-name
-                      recur (str acc style-name |: v |;) (&list:rest xs)
+          :code $ quote $ defn style->string (raw-styles)
+            match
+              try-decode-map-as raw-styles $ List $ List Dynamic
+              (:ok styles)
+                loop
+                    acc |
+                    xs styles
+                  if (empty? xs) acc $ let
+                      entry $ respo.util.list/first-pair xs
+                      k $ respo.util.list/pair-first entry
+                    match (try-decode-map-as k Symbol)
+                      (:ok _)
+                        recur acc $ &list:rest xs
+                      (:err _)
+                        let
+                            style-name $ match (try-decode-map-as k respo.schema/StyleKey)
+                              (:ok key)
+                                match key
+                                  (Tag tag) (calcit.core/to-string tag)
+                                  (String text) text
+                              (:err _) (raise "|style->string expected a tag or string key")
+                            v $ style-value-text (respo.util.list/pair-value entry) style-name
+                          recur (str acc style-name |: v |;) (&list:rest xs)
+              (:err _msg) (raise "|style->string expected a list of style pairs")
           :examples $ []
-          :schema $ quote $ Fn
-            List $ List Dynamic
-            -> String
+          :schema $ quote $ Fn Dynamic (-> String) (:features :js-ffi) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |formats-typed-keys-and-rejects-invalid-key)
               :code $ quote $ do
@@ -5975,8 +6411,7 @@
             if
               or (component? tree) (element? tree)
               collect-unmounting-node collect! coord n-coord (respo.util.detect/as-render-node tree) at-place?
-              js/console.warn |Unknown-entry-for-unmounting: tree
-            , &unit
+              do (js/console.warn |Unknown-entry-for-unmounting: tree) &unit
           :examples $ []
           :schema $ quote $ Fn
             Fn DomPatch $ -> Unit
@@ -6117,19 +6552,25 @@
                 handler $ fn (event)
                   hint-fn $ Fn DomEvent $ -> Unit
                   (listener-builder event-name) event coord
-                  when (:stop-propagation? config) (.stop-propagation! event)
-                  , &unit
+                  if (:stop-propagation? config)
+                    do (.stop-propagation! event) &unit
+                    , &unit
               match (:listener-mode config)
                 (:property)
-                  aset target (event->prop event-name) handler
+                  do
+                    aset target (event->prop event-name) handler
+                    , &unit
                 (:add-event-listener)
                   do (remove-listener! target event-name)
                     let
                         listeners $ match (js-nullish->option target.:owned-event-listeners)
-                          (:none) ({})
+                          (:none)
+                            assert-type ({})
+                              Map Tag $ Fn DomEvent $ -> Unit
                           (:some listeners) listeners
                       set! target.:owned-event-listeners $ .assoc listeners event-name handler
                       .add-event-listener! target (calcit.core/to-string event-name) handler
+                      , &unit
             , &unit
           :examples $ []
           :schema $ quote $ Fn DomElement Tag
@@ -6151,7 +6592,9 @@
                       .remove-event-listener! target (calcit.core/to-string event-name) listener
                       let
                           remaining $ .dissoc listeners event-name
-                        if (empty? remaining) (js-delete target |__respo_calcit_event_listeners) (set! target.:owned-event-listeners remaining)
+                        if (empty? remaining)
+                          do (js-delete target |__respo_calcit_event_listeners) &unit
+                          do (set! target.:owned-event-listeners remaining) &unit
             , &unit
           :examples $ []
           :schema $ quote $ Fn DomElement Tag (-> Unit) (:features :js-ffi)
@@ -6233,7 +6676,7 @@
                 assert |nested-document-is-serialized-in-child-order $ = |<div><span>Demo</span></div> $ element->string parent
               :tags $ #{} :unit
         'element-content $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn element-content (tag-name attrs children) (decode-map-as attrs 'Map)
+          :code $ quote $ defn element-content (tag-name attrs children) &unit
             if (= tag-name :textarea)
               match (present-attr-option attrs :value)
                 (:some value)
@@ -6323,9 +6766,12 @@
         'make-string $ %{} 'CodeEntry
           :doc "|Render a component tree to an HTML string for SSR.\n\nIt strips live event handlers and serializes a purified tree so the output stays stable across environments. This is the current HTML output API that replaces older `make-html` references."
           :code $ quote $ defn make-string (element)
-            element->string $ respo.util.format/coerce-element $ respo.util.detect/as-element (purify-element element)
+            let
+                _k1 respo.css/warn-style-literals
+                _k2 respo.css/present-element
+              element->string $ respo.util.format/purify-render-node $ respo.util.detect/as-render-node element
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> String) (:features :io)
+          :schema $ quote $ Fn Dynamic (-> String) (:features :io) (:open :decode)
           :tests $ []
             %{} 'TestEntry
               :name |serializes-component-root-after-muting-option-tree
@@ -6351,10 +6797,20 @@
           :doc "|Reads an HTML attribute from a map as an Option, treating nil as absent."
           :code $ quote $ defn present-attr-option (attrs key)
             match
-              calcit.core/get-in attrs $ [] key
-              (:ok value)
-                if (calcit.core/non-nil? value) (Some value) None
-              (:err _) None
+              try-decode-map-as attrs $ Map Dynamic Dynamic
+              (:err _)
+                raise "|[Respo/present-attr-option] expected attrs as a Map"
+              (:ok _) &unit
+            &map:fold-kv attrs
+              assert-type None $ Option AttrValue
+              fn (acc k v)
+                match (try-decode-map-as k Tag)
+                  (:ok tag-key)
+                    if
+                      and (&= tag-key key) (calcit.core/non-nil? v)
+                      assert-type (Some v) (Option AttrValue)
+                      , acc
+                  (:err _) acc
           :examples $ []
           :schema $ quote $ Fn (Map AttrKey AttrValue) Tag
             -> $ Option AttrValue
@@ -6399,18 +6855,20 @@
           :schema $ quote $ Set String
         'style->html $ %{} 'CodeEntry
           :doc "|this function is intended for HTML rendering since it escaped characters."
-          :code $ quote $ defn style->html (styles)
-            calcit.core/join-string
-              map styles $ fn (entry)
-                let
-                    style-name $ respo.util.list/pair-key-text entry
-                    v $ style-value-text (respo.util.list/pair-value entry) (dashed->camel style-name)
-                  str style-name |: (escape-html v) |;
-              , |
+          :code $ quote $ defn style->html (raw-styles)
+            match
+              try-decode-map-as raw-styles $ List $ List Dynamic
+              (:ok styles)
+                calcit.core/join-string
+                  map styles $ fn (entry)
+                    let
+                        style-name $ respo.util.list/pair-key-text entry
+                        v $ style-value-text (respo.util.list/pair-value entry) (dashed->camel style-name)
+                      str style-name |: (escape-html v) |;
+                  , |
+              (:err _msg) (raise "|style->html expected a list of style pairs")
           :examples $ []
-          :schema $ quote $ Fn
-            List $ List Dynamic
-            -> String
+          :schema $ quote $ Fn Dynamic (-> String) (:features :js-ffi) (:open :decode)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.render.html
           :require
@@ -6450,8 +6908,12 @@
                 prop-str $ calcit.core/to-string p
               if (starts-with? prop-str |data-)
                 if (calcit.core/non-nil? prop-value)
-                  -> target .-dataset $ js-set (.!slice prop-str 5) prop-value
-                  -> target .-dataset $ js-delete $ .!slice prop-str 5
+                  do
+                    -> target .-dataset $ js-set (.!slice prop-str 5) prop-value
+                    , &unit
+                  do
+                    -> target .-dataset $ js-delete $ .!slice prop-str 5
+                    , &unit
                 if (svg-target? target)
                   set-svg-prop! target p $ if (calcit.core/non-nil? prop-value)
                     Some $ respo.util.format/scalar-attribute-text prop-value
@@ -6459,11 +6921,12 @@
                   let
                       prop-name $ dashed->camel prop-str
                     match prop-name
-                      |style $ js-set target prop-name $ style->string (respo.util.list/checked-pairs prop-value)
-                      _ $ js-set target prop-name prop-value
-              , &unit
+                      |style $ do
+                        js-set target prop-name $ style->string $ respo.util.list/checked-pairs prop-value
+                        , &unit
+                      _ $ do (js-set target prop-name prop-value) &unit
           :examples $ []
-          :schema $ quote $ Fn DomElement Tag Dynamic (-> Unit) (:features :js-ffi) (:open :decode)
+          :schema $ quote $ Fn DomElement Tag V (-> Unit) (:generics V) (:features :js-ffi) (:open :decode)
         'add-style $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn add-style (target p v)
             let
@@ -6506,17 +6969,27 @@
                 flush-scroll! $ fn ()
                   hint-fn $ Fn (-> Unit) (:features :js-ffi)
                   &doseq
-                    states $ map-list-kv @scroll-snapshot $ fn (_coord states) states
+                    states $ map-list-kv @scroll-snapshot $ fn (_coord states)
+                      hint-fn $ Fn (List Number) (List MoveScrollState)
+                        -> $ List MoveScrollState
+                      , states
                     &doseq (entry states)
-                      aset (:node entry) |scrollTop $ :top entry
-                      aset (:node entry) |scrollLeft $ :left entry
-                  reset! scroll-snapshot $ {}
-                  reset! child-snapshots $ {}
+                      let
+                          node $ :node entry
+                        set! node.:scroll-top $ :top entry
+                        set! node.:scroll-left $ :left entry
+                  reset! scroll-snapshot $ assert-type ({})
+                    Map (List Number) (List MoveScrollState)
+                  reset! child-snapshots $ assert-type ({})
+                    Map (List Number) (List DomElement)
                   , &unit
                 invalidate-at! $ fn (n-coord)
                   hint-fn $ Fn (List Number) (-> Unit)
                   if (empty? n-coord)
-                    reset! target-cache $ {}
+                    do
+                      reset! target-cache $ assert-type ({})
+                        Map (List Number) DomElement
+                      , &unit
                     invalidate-target-children! target-cache $ slice n-coord 0 $ Some
                       dec $ count n-coord
                   , &unit
@@ -6531,9 +7004,10 @@
                       if
                         contains? (#{} :outerHTML :outer-html) key
                         invalidate-at! n-coord
-                        when
+                        if
                           contains? (#{} :inner-text :innerHTML :inner-html :innerText :textContent :text-content) key
                           invalidate-target-children! target-cache n-coord
+                          , &unit
                   (:add-prop _coord n-coord key value)
                     do (flush-scroll!)
                       add-prop
@@ -6543,9 +7017,10 @@
                       if
                         contains? (#{} :outerHTML :outer-html) key
                         invalidate-at! n-coord
-                        when
+                        if
                           contains? (#{} :inner-text :innerHTML :inner-html :innerText :textContent :text-content) key
                           invalidate-target-children! target-cache n-coord
+                          , &unit
                   (:rm-prop _coord n-coord key)
                     do (flush-scroll!)
                       rm-prop
@@ -6623,14 +7098,13 @@
                             (:none) (snapshot-children parent)
                             (:some cached) cached
                           List DomElement
-                      swap! child-snapshots
-                        fn (container key value) (.assoc container key value)
-                        , n-coord $ assert-type nodes $ List DomElement
-                      when
-                        not $ contains? @scroll-snapshot n-coord
-                        swap! scroll-snapshot
-                          fn (container key value) (.assoc container key value)
-                          , n-coord $ collect-scroll-states parent
+                      reset! child-snapshots $ .assoc @child-snapshots n-coord nodes
+                      if
+                        not $ contains? (deref scroll-snapshot) n-coord
+                        do
+                          reset! scroll-snapshot $ .assoc @scroll-snapshot n-coord $ collect-scroll-states parent
+                          , &unit
+                        , &unit
                       move-element! parent nodes source anchor
                       invalidate-target-children! target-cache n-coord
                   (:effect-mount _coord n-coord run!)
@@ -6639,28 +7113,36 @@
                           find-target-at n-coord
                           , .unwrap
                         , run! n-coord
-                      reset! target-cache $ {}
+                      reset! target-cache $ assert-type ({})
+                        Map (List Number) DomElement
+                      , &unit
                   (:effect-unmount _coord n-coord run!)
                     do (flush-scroll!)
                       run-effect
                           find-target-at n-coord
                           , .unwrap
                         , run! n-coord
-                      reset! target-cache $ {}
+                      reset! target-cache $ assert-type ({})
+                        Map (List Number) DomElement
+                      , &unit
                   (:effect-update _coord n-coord run!)
                     do (flush-scroll!)
                       run-effect
                           find-target-at n-coord
                           , .unwrap
                         , run! n-coord
-                      reset! target-cache $ {}
+                      reset! target-cache $ assert-type ({})
+                        Map (List Number) DomElement
+                      , &unit
                   (:effect-before-update _coord n-coord run!)
                     do (flush-scroll!)
                       run-effect
                           find-target-at n-coord
                           , .unwrap
                         , run! n-coord
-                      reset! target-cache $ {}
+                      reset! target-cache $ assert-type ({})
+                        Map (List Number) DomElement
+                      , &unit
               flush-scroll!
             , &unit
           :examples $ []
@@ -6801,17 +7283,19 @@
                       nth nodes index
                       , .unwrap
                 match anchor
-                  (:none) (.append-child! parent node)
+                  (:none)
+                    do (.append-child! parent node) &unit
                   (:some index)
-                    .insert-before! parent node $
-                      nth nodes index
-                      , .unwrap
+                    do
+                      .insert-before! parent node $
+                        nth nodes index
+                        , .unwrap
+                      , &unit
               match focused
                 (:none) &unit
                 (:some active)
                   when-not (.matches? active |:focus)
                     .focus-preserving-scroll! active $ js-object $ :preventScroll true
-              , &unit
           :examples $ []
           :schema $ quote $ Fn DomElement (List DomElement) Number (Option Number) (-> Unit) (:features :js-ffi) (:open :decode)
         'remove-target! $ %{} 'CodeEntry (:doc |)
@@ -6844,8 +7328,9 @@
                   if (calcit.core/non-nil? prop-value)
                     if
                       not $ &= prop-value $ aget dataset name
-                      js-set dataset name prop-value
-                    js-delete dataset name
+                      do (js-set dataset name prop-value) &unit
+                      , &unit
+                    do (js-delete dataset name) &unit
                 if (svg-target? target)
                   set-svg-prop! target p $ if (calcit.core/non-nil? prop-value)
                     Some $ respo.util.format/scalar-attribute-text prop-value
@@ -6855,11 +7340,11 @@
                     if (identical? prop-name |value)
                       if
                         not $ &= prop-value $ .-value target
-                        js-set target prop-name prop-value
-                      js-set target prop-name prop-value
-              , &unit
+                        do (js-set target prop-name prop-value) &unit
+                        , &unit
+                      do (js-set target prop-name prop-value) &unit
           :examples $ []
-          :schema $ quote $ Fn DomElement Tag Dynamic (-> Unit) (:features :js-ffi) (:open :decode)
+          :schema $ quote $ Fn DomElement Tag V (-> Unit) (:generics V) (:features :js-ffi) (:open :decode)
         'replace-style $ %{} 'CodeEntry
           :doc "|Updates a single style property on a DOM element."
           :code $ quote $ defn replace-style (target p v)
@@ -6874,8 +7359,9 @@
             match target
               (:some element) (.remove! element)
               (:none)
-                js/console.warn |Respo:-Element-already-removed!-Probably-by-:inner-text.
-            , &unit
+                do
+                  js/console.warn |Respo:-Element-already-removed!-Probably-by-:inner-text.
+                  , &unit
           :examples $ []
           :schema $ quote $ Fn (Option DomElement) (-> Unit) (:features :js-ffi)
         'rm-event $ %{} 'CodeEntry
@@ -6890,21 +7376,24 @@
           :schema $ quote $ Fn DomElement Tag (-> Unit) (:features :js-ffi :state)
         'rm-prop $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn rm-prop (target op)
-            if (svg-target? target) (set-svg-prop! target op None)
+            if (svg-target? target)
+              do (set-svg-prop! target op None) &unit
               match op
-                :inner-text $ set! target.:inner-text |
-                :innerHTML $ set! target.:inner-html |
-                :checked $ set! target.:checked false
-                :disabled $ set! target.:disabled false
-                :selected $ set! target.:selected false
+                :inner-text $ do (set! target.:inner-text |) &unit
+                :innerHTML $ do (set! target.:inner-html |) &unit
+                :checked $ do (set! target.:checked false) &unit
+                :disabled $ do (set! target.:disabled false) &unit
+                :selected $ do (set! target.:selected false) &unit
                 _ $ let
                     prop-str $ calcit.core/to-string op
                   if (starts-with? prop-str |data-)
-                    js-delete (target.:dataset) (.!slice prop-str 5)
+                    do
+                      js-delete (target.:dataset) (.!slice prop-str 5)
+                      , &unit
                     do
                       aset target (dashed->camel prop-str) nil
                       target .remove-attribute! $ respo.util.format/prop->attr prop-str
-            , &unit
+                      , &unit
           :examples $ []
           :schema $ quote $ Fn DomElement Tag (-> Unit) (:features :io :js-ffi)
         'rm-style $ %{} 'CodeEntry (:doc "|Removes a style property from a DOM element.")
@@ -6919,8 +7408,9 @@
         'run-effect $ %{} 'CodeEntry
           :doc "|Runs side effect functions.\n\nParameters:\n  target - Target DOM element or component instance, nil if target not found\n  method - Method function to execute on the target\n  coord - Coordinate information for identifying location in console warnings\n\nFunctionality:\n  If target exists, calls method function on target; if target is nil, outputs warning to console.\n  Mainly used to execute various side effects during rendering patch process, such as event listening, DOM operations, etc."
           :code $ quote $ defn run-effect (target method coord)
-            if (js-present? target) (method target) (js/console.warn "|Unknown effects target:" coord)
-            , &unit
+            if (js-present? target)
+              do (method target) &unit
+              do (js/console.warn "|Unknown effects target:" coord) &unit
           :examples $ []
           :schema $ quote $ Fn (JsNullish DomElement)
             Fn DomElement $ -> Unit
@@ -7244,11 +7734,24 @@
           :code $ quote $ deftype-slot :dispatch-op
           :examples $ []
           :schema $ quote Dynamic
+        'AttrValue $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion AttrValue Bool Number String Tag
+            List $ Tuple respo.schema/StyleKey respo.schema/CssValue
+          :examples $ []
+          :schema $ quote UnionDef
+        'ChildNode $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion ChildNode respo.schema/Element respo.schema/Component respo.schema/RenderNode (Option respo.schema/ChildPresent)
+          :examples $ []
+          :schema $ quote UnionDef
         'ChildPair $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct ChildPair (:key CoordKey)
             :node $ Option respo.schema/RenderNode
           :examples $ []
           :schema $ quote StructDef
+        'ChildPresent $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion ChildPresent respo.schema/Element respo.schema/Component respo.schema/RenderNode
+          :examples $ []
+          :schema $ quote UnionDef
         'Component $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct Component (:name Tag)
             :effects $ List respo.schema/Effect
@@ -7261,6 +7764,14 @@
           :code $ quote $ defunion CoordKey Tag String Number
           :examples $ []
           :schema $ quote UnionDef
+        'CssEntryKey $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion CssEntryKey Tag String Symbol
+          :examples $ []
+          :schema $ quote UnionDef
+        'CssEntryValue $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion CssEntryValue String Number Tag (Option respo.schema/CssValue) (Map respo.schema/CssEntryKey respo.schema/CssEntryValue)
+          :examples $ []
+          :schema $ quote UnionDef
         'CssValue $ %{} 'CodeEntry
           :doc "|CSS 声明值：字符串、数字或 Tag。数字按属性决定是否补 px，Tag 去掉冒号。缺省值写在 union 外面（nil 或 Option :none 的项在 props 边界被去掉）。"
           :code $ quote $ defunion CssValue String Number Tag
@@ -7269,8 +7780,8 @@
         'DomPatch $ %{} 'CodeEntry
           :doc "|Nominal internal command protocol shared by Respo's virtual-tree diff producers and sole DOM patch consumer."
           :code $ quote $ defenum DomPatch
-            :replace-prop (List CoordKey) (List Number) Tag Dynamic
-            :add-prop (List CoordKey) (List Number) Tag Dynamic
+            :replace-prop (List CoordKey) (List Number) Tag respo.schema/AttrValue
+            :add-prop (List CoordKey) (List Number) Tag respo.schema/AttrValue
             :rm-prop (List CoordKey) (List Number) Tag
             :add-style (List CoordKey) (List Number) respo.schema/StyleKey respo.schema/CssValue
             :replace-style (List CoordKey) (List Number) respo.schema/StyleKey respo.schema/CssValue
@@ -7315,9 +7826,9 @@
           :doc "|Typed DOM props. Every field is an Option, so a constructor lists only the props it sets and the rest are filled with none; none leaves the attribute out."
           :code $ quote $ defstruct DomProps
             :class-name $ Option String
-            :style $ Option Map
-            :value $ Option Dynamic
-            :inner-text $ Option Dynamic
+            :style $ Option $ Map respo.schema/StyleKey respo.schema/CssEntryValue
+            :value $ Option respo.schema/AttrValue
+            :inner-text $ Option respo.schema/AttrValue
             :id $ Option String
             :type $ Option String
             :href $ Option String
@@ -7361,14 +7872,14 @@
             :charset $ Option String
             :multiple $ Option Bool
             :accept $ Option String
-            :ref $ Option $ Fn (JsNullish respo.dom/DomElement) (-> Dynamic)
+            :ref $ Option $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
           :examples $ []
           :schema $ quote StructDef
         'Effect $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct Effect (:name Tag)
             :coord $ List CoordKey
-            :args $ List Dynamic
-            :method $ Fn (List Dynamic) respo.schema/EffectParams $ -> Unit
+            :args $ List respo.schema/StateValue
+            :method $ Fn (List respo.schema/StateValue) respo.schema/EffectParams $ -> Unit
           :examples $ []
           :schema $ quote StructDef
         'EffectParams $ %{} 'CodeEntry
@@ -7379,11 +7890,11 @@
         'Element $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct Element (:name Tag)
             :coord $ Option $ List CoordKey
-            :attrs $ List $ Tuple Tag Dynamic
+            :attrs $ List $ Tuple Tag respo.schema/AttrValue
             :style $ List $ Tuple respo.schema/StyleKey respo.schema/CssValue
             :event $ Map Tag $ JsNullish respo.schema/EventHandler
             :children $ List respo.schema/ChildPair
-            :ref $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Dynamic)
+            :ref $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
           :examples $ []
           :schema $ quote StructDef
         'EventConfig $ %{} 'CodeEntry
@@ -7414,13 +7925,18 @@
           :code $ quote $ defunion NodeValue respo.schema/Element respo.schema/Component
           :examples $ []
           :schema $ quote UnionDef
+        'OpaqueValue $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct OpaqueValue
+          :examples $ []
+          :schema $ quote StructDef
         'RenderNode $ %{} 'CodeEntry (:doc "|渲染节点的具名并集；每个变体保留具体 Element 或 Component payload。")
           :code $ quote $ defenum RenderNode (:element respo.schema/Element) (:component respo.schema/Component)
           :examples $ []
           :schema $ quote EnumDef
         'RespoEvent $ %{} 'CodeEntry
           :doc "|Event value passed to event handlers (see EventHandler), built by event->edn. `:type` is the event name as a Tag and `:original-event` / `:event` hold the native event; fields that do not apply to the event type are nil. Read fields with `(:value e)`, or use event-value, event-checked? and keyboard-info for checked reads."
-          :code $ quote $ defstruct RespoEvent (:type Tag) (:value Dynamic)
+          :code $ quote $ defstruct RespoEvent (:type Tag)
+            :value $ JsNullish respo.schema/AttrValue
             :checked $ JsNullish Bool
             :original-event respo.dom/DomEvent
             :event respo.dom/DomEvent
@@ -7440,13 +7956,17 @@
           :code $ quote $ defstruct RespoListener (:name Tag)
             :handler $ Fn AnyEnum
               Fn *dispatch-op (-> Unit) (:features :io :state)
-              -> Dynamic
+              -> Unit
               :features :io :state
           :examples $ []
           :schema $ quote StructDef
+        'StateValue $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion StateValue Bool Number String Tag Symbol Buffer respo.schema/OpaqueValue respo.schema/Element respo.schema/Component respo.schema/Effect respo.schema/RespoListener respo.schema/EventConfig (Option respo.schema/StateValue) (List respo.schema/StateValue) (Set respo.schema/StateValue) (Map respo.schema/StateValue respo.schema/StateValue)
+          :examples $ []
+          :schema $ quote UnionDef
         'States $ %{} 'CodeEntry
           :doc "|组件 states 树的类型别名 Map Dynamic Dynamic；:cursor 存当前路径，:data 存组件状态，其余键是子分支。此名称仅用于类型，不是运行时空 Map。"
-          :code $ quote $ deftype States (Map Dynamic Dynamic)
+          :code $ quote $ deftype States (Map respo.schema/StateValue respo.schema/StateValue)
           :examples $ []
         'StyleKey $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion StyleKey Tag String
@@ -7479,6 +7999,10 @@
                 ; args $ [] action parent at-place?
           :examples $ []
           :schema $ quote Map
+        'state-value $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn state-value (x) (unsafe-coerce x respo.schema/StateValue)
+          :examples $ []
+          :schema $ quote $ Fn Input (-> StateValue) (:generics Input) (:features :erased-cache :js-ffi)
         'typed-listener $ %{} 'CodeEntry
           :doc "|Build a RespoListener from a checked event decoder and a handler with the concrete event type. Unknown events are ignored; the framework AnyEnum boundary stays inside this factory."
           :code $ quote $ defn typed-listener (name decode handler)
@@ -7499,7 +8023,13 @@
             :code $ quote $ let
                 seen $ ref $ assert-type None (Option respo.app.schema/Op)
                 listener $ respo.schema/typed-listener :demo
-                  fn (raw) (try-decode-map-as raw 'respo.app.schema/Op)
+                  fn (raw)
+                    if
+                      &= (&enum:nth raw 0) :clear
+                      assert-type
+                        Result :ok $ respo.app.schema/Op :clear
+                        Result respo.app.schema/Op String
+                      assert-type (Result :err |unknown) (Result respo.app.schema/Op String)
                   fn (value _dispatch!)
                     hint-fn $ Fn respo.app.schema/Op
                       Fn *dispatch-op (-> Unit) (:features :state :io)
@@ -7538,18 +8068,27 @@
           :schema $ quote $ Fn respo.schema/Element (-> respo.schema/Component)
         'fixture-entry! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn fixture-entry! ()
-            with-fixture-events
-              with-fixture-children
-                respo.core/div $ {}
-                [] $ respo.util.detect/make-child-pair |child $ with-fixture-ref
-                  respo.core/span $ {}
-                  fn (_target)
-                    hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Dynamic)
-                    , &unit
-              {} $ :click $ fn (_event _dispatch!) &unit
-            , &unit
+            let
+                _k1 respo.render.effect/collect-unmounting
+                _k2 respo.util.format/purify-element
+                _k3 respo.util.format/coerce-element
+                _k4 respo.util.format/coerce-component
+                _k5 respo.util.format/purify-events
+                _k6 respo.render.html/make-string
+                _k7 respo.render.html/coerce-pairs
+                _k8 respo.render.html/props->html
+              with-fixture-events
+                with-fixture-children
+                  respo.core/div $ {}
+                  [] $ respo.util.detect/make-child-pair |child $ with-fixture-ref
+                    respo.core/span $ {}
+                    fn (_target)
+                      hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                      , &unit
+                {} $ :click $ fn (_event _dispatch!) &unit
+              , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit)
+          :schema $ quote $ Fn (-> Unit) (:features :js-ffi) (:open :decode)
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! (root-host html-host)
             assert |typed-DOM-host-traverses-nested-child $ = &unit $ compare-to-dom!
@@ -7604,22 +8143,36 @@
                 dispatch! $ fn (op)
                   hint-fn $ Fn *dispatch-op (-> Unit) (:features :state)
                   respo.core/append-dynamic! dispatched op
+                make-click $ fn (op)
+                  hint-fn $ Fn Tag $ ->
+                    Fn respo.schema/RespoEvent
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :io :state
+                  fn (_event d!)
+                    hint-fn $ Fn respo.schema/RespoEvent
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :io :state
+                    d! $ unsafe-coerce (:: op) *dispatch-op
+                noop-focus $ fn (_event _d!)
+                  hint-fn $ Fn respo.schema/RespoEvent
+                    Fn *dispatch-op (-> Unit) (:features :io :state)
+                    -> Unit
+                    :features :io :state
+                  , &unit
                 child-tree $ comp-event-shell $ span
-                  {} $ :on-click $ fn (_event d!)
-                    d! $ :: :child
+                  {} $ :on-click $ make-click :child
                 wrapped $ comp-event-shell $ div
                   {}
-                    :on-click $ fn (_event d!)
-                      d! $ :: :wrapped-root
-                    :on-focus $ fn (_event _d!) &unit
+                    :on-click $ make-click :wrapped-root
+                    :on-focus noop-focus
                   , child-tree
                 plain $ div
-                  {} $ :on-click $ fn (_event d!)
-                    d! $ :: :plain-root
+                  {} $ :on-click $ make-click :plain-root
                   , child-tree
                 rewrapped $ comp-event-shell $ div
-                  {} $ :on-click $ fn (_event d!)
-                    d! $ :: :rewrapped-root
+                  {} $ :on-click $ make-click :rewrapped-root
                   , child-tree
                 make-app $ fn (tree)
                   hint-fn $ Fn respo.schema/NodeValue $ -> respo.schema/Component
@@ -7647,14 +8200,25 @@
           :schema $ quote $ Fn respo.dom/DomElement respo.dom/DomElement respo.dom/DomElement
             Fn respo.dom/DomElement $ -> Unit
             -> Unit
-            :features :io :js-ffi :state
+            :features :erased-cache :io :js-ffi :state
         'verify-dom-regressions! $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn verify-dom-regressions! (mount root child click!) (verify-realize-ssr-ref! mount root child click!) (verify-component-event-coords! mount root child click!)
+          :code $ quote $ defn verify-dom-regressions! (mount root child click!)
+            let
+                _k1 respo.app.schema/store
+                _k2 respo.app.schema/task
+                _k3 dom-ffi/effect-element
+                _k4 respo.comp.space/comp-space
+                _k5 respo.comp.space/space-x
+                _k6 respo.comp.space/space-y
+                _k7 respo.comp.space/=<
+              verify-realize-ssr-ref! mount root child click!
+              verify-component-event-coords! mount root child click!
           :examples $ []
           :schema $ quote $ Fn respo.dom/DomElement respo.dom/DomElement respo.dom/DomElement
             Fn respo.dom/DomElement $ -> Unit
             -> Unit
             :features :io :js-ffi :state
+            :open :decode
         'verify-realize-ssr-ref! $ %{} 'CodeEntry
           :doc "|SSR adoption regression: preserve root and descendant DOM nodes, attach click handlers immediately, update shared dispatch and handlers on later renders, and run the ref and mount effect exactly once."
           :code $ quote $ defn verify-realize-ssr-ref! (mount root child click!)
@@ -7677,10 +8241,16 @@
                   hint-fn $ Fn Tag $ -> respo.schema/Component
                   let
                       handler $ fn (_event d!)
-                        d! $ :: op
-                      child-element $ span $ {} (:on-click handler)
+                        hint-fn $ Fn respo.schema/RespoEvent
+                          Fn *dispatch-op (-> Unit) (:features :io :state)
+                          -> Unit
+                          :features :io :state
+                        d! $ unsafe-coerce (:: op) *dispatch-op
+                      child-element $ span $ respo.schema/DomProps :on-click (Some handler)
                       element $ div
-                        {} (:on-click handler) (:ref ref!)
+                        {}
+                          :on-click $ respo.schema/state-value handler
+                          :ref $ respo.schema/state-value ref!
                         , child-element
                     respo.schema/Component :name :ssr-fixture :effects ([] mount-effect) :listeners ([]) :tree $ Some $ respo.util.detect/as-render-node element
                 component $ make-component :adopted
@@ -7715,7 +8285,7 @@
           :schema $ quote $ Fn respo.dom/DomElement respo.dom/DomElement respo.dom/DomElement
             Fn respo.dom/DomElement $ -> Unit
             -> Unit
-            :features :io :js-ffi :state
+            :features :erased-cache :io :js-ffi :state
         'with-fixture-children $ %{} 'CodeEntry
           :doc "|测试专用：通过静态 Element/ChildPair 合同构造合法 fixture，不是开放输入的 decoder。"
           :code $ quote $ defn with-fixture-children (element children) (element.assoc :children children)
@@ -7753,7 +8323,7 @@
           :code $ quote $ defn with-fixture-ref (element ref!) (element.assoc :ref ref!)
           :examples $ []
           :schema $ quote $ Fn respo.schema/Element
-            JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Dynamic)
+            JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
             -> respo.schema/Element
           :tests $ [] $ %{} 'TestEntry (:name |sets-and-clears-ref)
             :code $ quote $ let
@@ -7986,28 +8556,28 @@
               if (&struct:matches? value respo.schema/Component) value $ raise $ str "|as-component expected a Component, but received: " (to-lispy-string value)
               raise $ str "|as-component expected a Component, but received: " $ to-lispy-string value
           :examples $ []
-          :schema $ quote $ Fn Input (-> schema/Component) (:generics Input) (:open :decode)
+          :schema $ quote $ Fn Dynamic (-> schema/Component) (:open :decode)
         'as-effect $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn as-effect (value)
             if (struct? value)
               if (&struct:matches? value respo.schema/Effect) value $ raise $ str "|as-effect expected a Effect, but received: " (to-lispy-string value)
               raise $ str "|as-effect expected a Effect, but received: " $ to-lispy-string value
           :examples $ []
-          :schema $ quote $ Fn Input (-> schema/Effect) (:generics Input) (:open :decode)
+          :schema $ quote $ Fn Dynamic (-> schema/Effect) (:open :decode)
         'as-element $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn as-element (value)
             if (struct? value)
               if (&struct:matches? value respo.schema/Element) value $ raise $ str "|as-element expected an Element, but received: " (to-lispy-string value)
               raise $ str "|as-element expected an Element, but received: " $ to-lispy-string value
           :examples $ []
-          :schema $ quote $ Fn Input (-> schema/Element) (:generics Input) (:open :decode)
+          :schema $ quote $ Fn Dynamic (-> schema/Element) (:open :decode)
         'as-listener $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn as-listener (value)
             if (struct? value)
               if (&struct:matches? value respo.schema/RespoListener) value $ raise $ str "|as-listener expected a RespoListener, but received: " (to-lispy-string value)
               raise $ str "|as-listener expected a RespoListener, but received: " $ to-lispy-string value
           :examples $ []
-          :schema $ quote $ Fn Input (-> schema/RespoListener) (:generics Input) (:open :decode)
+          :schema $ quote $ Fn Dynamic (-> schema/RespoListener) (:open :decode)
         'as-render-node $ %{} 'CodeEntry
           :doc "|在创建边界标记 Element 或 Component，保留 payload 的身份；非法节点报告组件树错误。"
           :code $ quote $ defn as-render-node (value)
@@ -8018,7 +8588,7 @@
                 respo.schema/RenderNode :component $ as-component value
               true $ raise |invalid-component-tree
           :examples $ []
-          :schema $ quote $ Fn NodeInput (-> schema/RenderNode) (:generics NodeInput)
+          :schema $ quote $ Fn Dynamic (-> schema/RenderNode) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |preserves-element-payload)
               :code $ quote $ let
@@ -8103,7 +8673,7 @@
               comp-demo
             quote $ component? $ respo.core/div ({})
             quote $ component? nil
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :reflect)
+          :schema $ quote $ Fn Dynamic (-> Bool) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-nominal-identity)
             :code $ quote $ do
               assert= true $ respo.util.detect/component? $ respo.schema/Component :name :probe :effects ([]) :listeners ([])
@@ -8122,7 +8692,7 @@
               :args effect
           :examples $ []
           :schema $ quote $ Fn schema/Effect
-            -> $ List Dynamic
+            -> $ List schema/StateValue
         'effect-method $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn effect-method (value)
             let
@@ -8130,7 +8700,7 @@
               :method effect
           :examples $ []
           :schema $ quote $ Fn schema/Effect
-            -> $ Fn (List Dynamic) schema/EffectParams $ -> Unit
+            -> $ Fn (List schema/StateValue) schema/EffectParams $ -> Unit
         'effect-name $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn effect-name (value)
             let
@@ -8146,7 +8716,7 @@
                 (:some calcit-absence-definition) (= calcit-absence-definition schema/Effect)
                 (:none) false
           :examples $ []
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :reflect)
+          :schema $ quote $ Fn Dynamic (-> Bool) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-nominal-identity)
             :code $ quote $ do
               assert= true $ respo.util.detect/effect? $ respo.schema/Effect :name :probe :coord ([]) :args ([]) :method
@@ -8168,7 +8738,7 @@
               :attrs element
           :examples $ []
           :schema $ quote $ Fn schema/Element
-            -> $ List $ Tuple Tag Dynamic
+            -> $ List $ Tuple Tag schema/AttrValue
         'element-children $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn element-children (value) (:children value)
           :examples $ []
@@ -8197,7 +8767,7 @@
               :ref element
           :examples $ []
           :schema $ quote $ Fn schema/Element
-            -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Dynamic)
+            -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
         'element-style $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn element-style (value)
             let
@@ -8219,7 +8789,7 @@
             quote $ element? $ respo.core/span
               {} $ :inner-text |text
             quote $ element? nil
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :reflect)
+          :schema $ quote $ Fn Dynamic (-> Bool) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-nominal-identity)
             :code $ quote $ do
               assert= true $ respo.util.detect/element? $ respo.schema/Element :name :div :attrs ([]) :style ([]) :event (&{}) :children ([]) :ref nil
@@ -8231,6 +8801,16 @@
               assert= false $ respo.util.detect/element? $ &{}
               assert= false $ respo.util.detect/element? $ :: :ready 1 nil
             :tags $ #{} :regression :unit
+        'expect-error-handler $ %{} 'CodeEntry (:doc "|验证错误处理回调可调用后保留 (Fn String (-> ResultValue)) 签名。")
+          :code $ quote $ defn expect-error-handler (value message) (respo.util.detect/expect-function value message)
+          :examples $ []
+          :schema $ quote $ Fn
+            Fn String $ -> ResultValue
+            , String
+              -> $ Fn String $ -> ResultValue
+              :generics ResultValue
+              :open :reflect
+          :tags $ #{} :internal
         'expect-function $ %{} 'CodeEntry
           :doc "|验证值可调用后原样返回，保留调用方已有的具体函数签名；运行时仍对非法输入抛出指定消息。开放 Dynamic 输入仍需在业务边界建立具体合同。"
           :code $ quote $ defn expect-function (value message)
@@ -8269,7 +8849,7 @@
           :schema $ quote $ Fn schema/RespoListener
             -> $ Fn AnyEnum
               Fn *dispatch-op (-> Unit) (:features :io :state)
-              -> Dynamic
+              -> Unit
               :features :io :state
             :open :reflect
         'listener? $ %{} 'CodeEntry (:doc |)
@@ -8277,17 +8857,17 @@
             and (struct? item)
               = :RespoListener $ &struct:get-name item
           :examples $ []
-          :schema $ quote $ Fn Input (-> Bool) (:generics Input) (:open :reflect)
+          :schema $ quote $ Fn Dynamic (-> Bool) (:open :decode)
         'make-child-pair $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn make-child-pair (key node)
             respo.schema/ChildPair :key key :node $ if (nil? node) None $ Some (as-render-node node)
           :examples $ []
-          :schema $ quote $ Fn schema/CoordKey NodeInput (-> schema/ChildPair) (:generics NodeInput) (:open :decode)
+          :schema $ quote $ Fn schema/CoordKey Dynamic (-> schema/ChildPair) (:open :decode)
         'render-node-value $ %{} 'CodeEntry (:doc "|通过具名变体读取原始节点；用于保留既有 component-tree 读取合同。")
           :code $ quote $ defn render-node-value (node)
             match node
-              (:element element) element
-              (:component component) component
+              (:element element) (assert-type element schema/NodeValue)
+              (:component component) (assert-type component schema/NodeValue)
           :examples $ []
           :schema $ quote $ Fn schema/RenderNode (-> schema/NodeValue)
       :ns $ %{} 'NsEntry (:doc |)
@@ -8314,8 +8894,7 @@
                     calcit.core/get
                       pairs-map $ :attrs vdom
                       , :innerHTML
-                    (:some html)
-                      if (calcit.core/nil? html) None $ Some html
+                    (:some html) (Some html)
                     (:none) None
                 match maybe-html
                   (:some html)
@@ -8539,7 +9118,7 @@
                 (:none) (raise |[Respo/input-event-value]-event-has-no-target)
                 (:some target) (target.:value)
           :examples $ []
-          :schema $ quote $ Fn DomEvent (-> Dynamic) (:features :js-ffi)
+          :schema $ quote $ Fn DomEvent (-> String) (:features :js-ffi)
         'map-keyboard-event $ %{} 'CodeEntry
           :doc "|Copies key information from a JavaScript KeyboardEvent into a RespoEvent."
           :code $ quote $ defn map-keyboard-event (base event)
@@ -8625,7 +9204,10 @@
                 purify-element-node $ respo.util.detect/as-element markup
               true $ do (js/console.warn |Unknown-markup-during-purify: markup) nil
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> Dynamic) (:features :js-ffi) (:open :decode)
+          :schema $ quote $ Fn Dynamic
+            -> $ JsNullish respo.schema/Element
+            :features :js-ffi
+            :open :decode
           :tests $ []
             %{} 'TestEntry (:name |removes-live-refs-recursively)
               :code $ quote $ let
@@ -8872,21 +9454,20 @@
       :defs $ {}
         'checked-pairs $ %{} 'CodeEntry (:doc "|在开放数据边界校验键值对列表。")
           :code $ quote $ defn checked-pairs (value)
-            match
-              try-decode-map-as value $ List Dynamic
-              (:ok items)
-                foldl items ([])
-                  fn (acc item)
-                    match
-                      try-decode-map-as item $ List Dynamic
-                      (:ok pair) (append acc pair)
-                      (:err _)
-                        raise $ str "|[Respo] expected a key/value pair, got: " $ to-lispy-string item
-              (:err _)
-                raise $ str "|[Respo] expected a list of pairs, got: " $ to-lispy-string value
+            if (list? value)
+              foldl value
+                assert-type ([])
+                  List $ List $ JsNullish respo.schema/StateValue
+                fn (acc item)
+                  if (list? item)
+                    append acc $ unsafe-coerce item $ List (JsNullish respo.schema/StateValue)
+                    raise $ str "|[Respo] expected a key/value pair, got: " $ to-lispy-string item
+              raise $ str "|[Respo] expected a list of pairs, got: " $ to-lispy-string value
           :examples $ []
           :schema $ quote $ Fn Dynamic
-            -> $ List $ List Dynamic
+            -> $ List $ List (JsNullish respo.schema/StateValue)
+            :features :erased-cache :js-ffi
+            :open :decode
         'first-pair $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn first-pair (entries)
             match (calcit.core/first entries)
@@ -8952,26 +9533,30 @@
         'pair-key $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn pair-key (pair) (&list:nth pair 0)
           :examples $ []
-          :schema $ quote $ Fn (List Dynamic) (-> Dynamic)
+          :schema $ quote $ Fn (Tuple K V) (-> K) (:generics K V)
         'pair-key-text $ %{} 'CodeEntry (:doc "|把键值对的键转成文本：Tag 去掉冒号，其他值按显示文本。")
           :code $ quote $ defn pair-key-text (pair)
-            &let
-              k $ &list:nth pair 0
-              match (try-decode-map-as k Tag)
-                (:ok value) (to-string value)
-                (:err _) (str k)
+            if (list? pair)
+              &let
+                k $ &list:nth pair 0
+                match (try-decode-map-as k Tag)
+                  (:ok value) (to-string value)
+                  (:err _) (str k)
+              raise "|[Respo] expected a key/value pair list"
           :examples $ []
-          :schema $ quote $ Fn (List Dynamic) (-> String)
+          :schema $ quote $ Fn Dynamic (-> String) (:open :decode)
         'pair-tag-key $ %{} 'CodeEntry (:doc "|读取键值对的 Tag 键并在运行时校验，用于事件名等必须为 Tag 的位置。")
           :code $ quote $ defn pair-tag-key (pair)
-            &let
-              k $ &list:nth pair 0
-              match (try-decode-map-as k Tag)
-                (:ok value) value
-                (:err _)
-                  raise $ str "|[Respo] expected a Tag key, got: " k
+            if (list? pair)
+              &let
+                k $ &list:nth pair 0
+                match (try-decode-map-as k Tag)
+                  (:ok value) value
+                  (:err _)
+                    raise $ str "|[Respo] expected a Tag key, got: " k
+              raise $ str "|[Respo] expected a list pair, got: " pair
           :examples $ []
-          :schema $ quote $ Fn (List Dynamic) (-> Tag)
+          :schema $ quote $ Fn Dynamic (-> Tag) (:open :decode)
         'pair-value $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn pair-value (pair) (&list:nth pair 1)
           :examples $ []
@@ -8979,17 +9564,20 @@
         'pick-attrs $ %{} 'CodeEntry
           :doc "|Extracts HTML attributes from a properties map, filtering out internal keys like :on, :event, :style."
           :code $ quote $ defn pick-attrs (props)
-            -> props (&map:dissoc :on) (&map:dissoc :style) (&map:dissoc :ref)
-              &map:filter-kv $ fn (k v)
-                and (calcit.core/non-nil? v)
-                  not $ starts-with? (to-string k) |on-
-              &map:to-list
-              sort $ fn (x y)
-                &compare (&list:nth x 0) (&list:nth y 0)
+            unsafe-coerce
+              -> props (&map:dissoc :on) (&map:dissoc :style) (&map:dissoc :ref)
+                &map:filter-kv $ fn (k v)
+                  and (calcit.core/non-nil? v)
+                    not $ starts-with? (to-string k) |on-
+                &map:to-list
+                sort $ fn (x y)
+                  &compare (&list:nth x 0) (&list:nth y 0)
+              List $ Tuple Tag respo.schema/AttrValue
           :examples $ []
-          :schema $ quote $ Fn (Map Tag AttrValue)
-            -> $ List $ Tuple Tag AttrValue
-            :generics AttrValue
+          :schema $ quote $ Fn (Map Tag V)
+            -> $ List $ Tuple Tag respo.schema/AttrValue
+            :generics V
+            :features :erased-cache :js-ffi
             :open :decode
           :tests $ []
             %{} 'TestEntry (:name |filters-internal-and-empty-properties)
@@ -9030,8 +9618,9 @@
                     if (nil? v) events $ raise $ str "|[Respo] expected event listener to be a function: " k
                   , events
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic)
+          :schema $ quote $ Fn (Map Tag V)
             -> $ Map Tag respo.schema/EventHandler
+            :generics V
             :features :js-ffi
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |extracts-event-properties)
@@ -9062,8 +9651,9 @@
               if (nil? raw-on) ({})
                 raise $ str "|[Respo] expected :on to be a map, got: " $ to-lispy-string raw-on
           :examples $ []
-          :schema $ quote $ Fn Dynamic
+          :schema $ quote $ Fn V
             -> $ Map Tag respo.schema/EventHandler
+            :generics V
             :features :js-ffi
             :open :decode
         'read-coord-key $ %{} 'CodeEntry
@@ -9099,12 +9689,15 @@
         'val-of-first $ %{} 'CodeEntry
           :doc "|Extracts the value (second item) from the first entry of a list."
           :code $ quote $ defn val-of-first (x)
-            respo.util.list/pair-value $ respo.util.list/first-pair x
+            &list:nth (respo.util.list/first-pair x) 1
           :examples $ [] $ quote
-            val-of-first $ [] ([] :a 1) ([] :b 2)
+            val-of-first $ assert-type
+              [] ([] :a 1) ([] :b 2)
+              List $ Tuple Tag Number
           :schema $ quote $ Fn
-            List $ List Dynamic
-            -> Dynamic
+            List $ Tuple K V
+            -> V
+            :generics K V
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.util.list
           :require $ respo.util.detect :refer $ component? element?

@@ -36,7 +36,7 @@ test('task restoration preserves nominal identity and checks stored map fields',
   for (const invalid of [null, 42, span(c._$n__$M_()), c._$n__$M_(tags.id, 'missing'),
     c._$n__$M_(tags.id, 'task', tags.text, 'text', tags['done?'], 'wrong'),
     c._$n__$M_(tags.id, 42, tags.text, 'text', tags['done?'], false)]) {
-    assert.equal(normalize_task(invalid).tag.value, 'none');
+    assert.equal(normalize_task(invalid).tag, 'none');
   }
 });
 
@@ -137,18 +137,16 @@ function inputHandlers(root) {
   const visit = node => {
     if (node === null || typeof node !== 'object' || seen.has(node)) return;
     seen.add(node);
-    if (node.name?.value === 'Element') {
-      const field = name => node.values[node.fields.findIndex(key => key.value === name)];
-      if (field('name')?.value === 'input') {
-        const events = field('event');
-        const index = events.chunk.findIndex(key => key?.value === 'input');
-        if (index >= 0) found.push(events.chunk[index + 1]);
+    if (node.__struct === 'respo.schema/Element') {
+      if (node.name === Symbol.for(':input') && node.event instanceof Map && node.event.has(Symbol.for(':input'))) {
+        found.push(node.event.get(Symbol.for(':input')));
       }
+      if (Array.isArray(node.children)) node.children.forEach(visit);
+      return;
     }
-    for (const key of ['values', 'extra', 'value', 'chunk']) {
-      if (Array.isArray(node[key])) node[key].forEach(visit);
+    for (const val of Object.values(node)) {
+      if (val && typeof val === 'object') visit(val);
     }
-    if (Array.isArray(node)) node.forEach(visit);
   };
   visit(root);
   return found;
@@ -186,7 +184,7 @@ test('demo Ctrl+M listener checks payload and preserves shortcut and timer behav
   const tags = c.init_tags(['draft', 'locked?', 'message']);
   const state = c._$n__PCT__$M_(TodoState, tags.draft, '', tags['locked?'], false, tags.message, 'before');
   const listener = on_keydown(c.arrayToList([]), state);
-  const handler = listener.values[listener.fields.findIndex(field => field.value === 'handler')];
+  const handler = listener.handler;
   const originalWindow = globalThis.window, calls = [], timers = [];
   globalThis.window = { setTimeout(callback, delay) { timers.push([callback, delay]); } };
   const dispatch = op => { calls.push(op); };
@@ -250,6 +248,6 @@ test('demo task list keeps keyed components and reverse display order', () => {
   }
   const children = taskList(c.to_js_data(comp_todolist(states, c.arrayToList([task('a'), task('b')])))).children;
   assert.deepEqual(children.map(child => child.key), ['b', 'a']);
-  assert.deepEqual(children.map(child => child.node[1][1].name), ['comp-task', 'comp-task']);
+  assert.deepEqual(children.map(child => child.node[1].name), ['comp-task', 'comp-task']);
   assert.deepEqual(taskList(c.to_js_data(comp_todolist(states, c.arrayToList([])))).children, []);
 });

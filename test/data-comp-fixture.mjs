@@ -7,7 +7,7 @@ import { optionStruct } from './dom-props.mjs';
 
 const props = (overrides = {}) => optionStruct(c._$n__PCT__$M_, DomProps,
   ...DomProps.fields.flatMap(field => [field,
-    Object.hasOwn(overrides, field.value) ? overrides[field.value] : undefined]));
+    Object.hasOwn(overrides, (typeof field === "string" ? field : field.value)) ? overrides[(typeof field === "string" ? field : field.value)] : undefined]));
 
 export function verifyDataCompUpdates(mount, prepareSSR) {
   const tree = overrides => comp_event_shell(a(props(overrides), span(props())));

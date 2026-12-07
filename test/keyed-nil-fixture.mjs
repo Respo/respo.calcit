@@ -6,8 +6,8 @@ import { comp_event_shell } from '../js-out/respo.test.dom.mjs';
 import { optionStruct } from './dom-props.mjs';
 
 const props = overrides => optionStruct(c._$n__PCT__$M_, DomProps,
-  ...DomProps.fields.flatMap(field => [field, overrides?.[field.value]]));
-const list = values => new CalcitSliceList(values);
+  ...DomProps.fields.flatMap(field => [field, overrides?.[(typeof field === "string" ? field : field.value)]]));
+const list = values => arrayToList(values);
 
 export function verifyKeyedNilChildren(mount) {
   const tags = init_tags(['div', 'first', 'second', 'before', 'between', 'after']);

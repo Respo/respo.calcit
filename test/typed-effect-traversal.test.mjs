@@ -58,7 +58,7 @@ test('changed refs retain checked callbacks and clear before setting the actual 
   const calls = [];
   const changes = refChanges(target => { calls.push(['old', target]); return 42; },
     target => { calls.push(['new', target]); return { ignored: true }; });
-  assert.deepEqual(changes.map(op => op.tag.value), ['effect-before-update', 'effect-update']);
+  assert.deepEqual(changes.map(op => op.tag), ['effect-before-update', 'effect-update']);
   const target = new ElementHost('div');
   const mount = new ElementHost('main');
   mount.appendChild(target);
@@ -91,7 +91,7 @@ for (const [phase, collect, absent] of [
     });
     collect(op => { patches.push(op); }, list([]), list([]), element, false);
     assert.equal(patches.length, 1);
-    assert.equal(patches[0].tag.value, `effect-${phase}`);
+    assert.equal(patches[0].tag, `effect-${phase}`);
     assert.equal(c._$n_enum_$o_nth(patches[0], 3)(target), undefined);
     assert.deepEqual(calls, [absent ? null : target]);
 
@@ -125,7 +125,7 @@ test('unchanged and absent refs do not schedule callbacks; failures propagate on
     };
     const changes = beforeUpdate ? refChanges(failing, null) : refChanges(null, failing);
     assert.equal(changes.length, 1);
-    assert.equal(changes[0].tag.value, beforeUpdate ? 'effect-before-update' : 'effect-update');
+    assert.equal(changes[0].tag, beforeUpdate ? 'effect-before-update' : 'effect-update');
     const mount = new ElementHost('main');
     mount.appendChild(target);
     assert.throws(() => apply_dom_changes(list(changes), mount, () => () => {}), error => error === failure);
@@ -137,11 +137,12 @@ function fixture(includeEmpty) {
   const calls = [];
   const component = (name, element) => c._$n__PCT__$M_(Component,
     t.name, name, t.listeners, list([]), t.tree, optionSome(as_render_node(element)),
-    t.effects, list([c._$n__PCT__$M_(Effect, t.name, name, t.coord, list([]), t.args, list([name.value]),
+    t.effects, list([c._$n__PCT__$M_(Effect, t.name, name, t.coord, list([]), t.args, list([typeof name === 'symbol' ? Symbol.keyFor(name).slice(1) : name.value]),
       t.method, (args, params) => {
         const [action, target, atPlace] = ['action', 'target', 'at-place?']
           .map(name => c.option_$o_unwrap(c.get(params, c.turn_tag(name))));
-        calls.push([`effect:${name.value}`, action.value, target.id, atPlace, c.listToArray(args)]);
+        const unTag = v => typeof v === 'symbol' ? Symbol.keyFor(v).slice(1) : v.value;
+        calls.push([`effect:${unTag(name)}`, unTag(action), target.id, atPlace, c.listToArray(args)]);
       })]));
   const ref = label => target => { calls.push([`ref:${label}`, target?.id ?? null]); };
   const leaf = (name, id) => component(name,

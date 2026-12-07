@@ -8,8 +8,9 @@ import { div, render_$x_ } from '../../js-out/respo.core.mjs';
 import { comp_event_shell } from '../../js-out/respo.test.dom.mjs';
 import { make_string } from '../../js-out/respo.render.html.mjs';
 import { create_style_$x_, render_css_block } from '../../js-out/respo.css.mjs';
-const props = value => c._$n__PCT__$M_(DomProps, ...DomProps.fields.flatMap(field =>
-  [field, ['title', 'inner-text'].includes(field.value) ? value : undefined]));
+import { optionStruct } from '../dom-props.mjs';
+const props = value => optionStruct(c._$n__PCT__$M_, DomProps, ...DomProps.fields.flatMap(field =>
+  [field, ['title', 'inner-text'].includes((typeof field === "string" ? field : field.value)) ? value : undefined]));
 const values = ['&', '&amp;', '<', '& &amp; < > "'];
 const ssr = document.querySelector('#ssr');
 const client = document.querySelector('#client');

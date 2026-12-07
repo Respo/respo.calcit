@@ -8,7 +8,7 @@ import { optionStruct } from './dom-props.mjs';
 
 const props = (overrides = {}) => optionStruct(c._$n__PCT__$M_, DomProps,
   ...DomProps.fields.flatMap(field => [field,
-    Object.hasOwn(overrides, field.value) ? overrides[field.value] : undefined]));
+    Object.hasOwn(overrides, (typeof field === "string" ? field : field.value)) ? overrides[(typeof field === "string" ? field : field.value)] : undefined]));
 
 test('undefined optional DomProps do not reach ref/event validation', () => {
   const html = make_string(input(props({ value: 'hello' })));

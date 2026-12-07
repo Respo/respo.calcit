@@ -57,7 +57,7 @@ test('Style source validation reports extra tokens inside nested List forms', ()
 test('SSR preserves literal ampersands in text and attributes', () => {
   const value = '& &amp; < > "';
   const props = optionStruct(c._$n__PCT__$M_, DomProps, ...DomProps.fields.flatMap(field => [field,
-    ['title', 'inner-text'].includes(field.value) ? value : undefined]));
+    ['title', 'inner-text'].includes((typeof field === "string" ? field : field.value)) ? value : undefined]));
   assert.equal(make_string(div(props)),
     '<div title="&amp; &amp;amp; &lt; &gt; &quot;">&amp; &amp;amp; &lt; &gt; "</div>');
 });

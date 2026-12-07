@@ -8,7 +8,7 @@ import { optionStruct } from './dom-props.mjs';
 const tags = c.init_tags(['name', 'tree', 'effects', 'listeners', 'some', 'keyed-row']);
 const list = values => c.arrayToList(values);
 const props = overrides => optionStruct(c._$n__PCT__$M_, DomProps, ...DomProps.fields.flatMap(field =>
-  [field, overrides[field.value]]));
+  [field, overrides[(typeof field === "string" ? field : field.value)]]));
 export const childPairs = (keys, rows) => list(keys.map(key => list([key, rows.get(key)])));
 /** Build stable component instances with observable mount and unmount effects. */
 export function createRows(keys, counts = { mounts: 0, unmounts: 0 }) {
@@ -57,7 +57,7 @@ export function verifyKeyedMoves(mount, forceFallback = false) {
   let moves = 0;
   for (const next of cases) {
     const patches = collectPatches(order, next, rows);
-    moves += patches.filter(patch => patch.tag.value === 'move-element').length;
+    moves += patches.filter(patch => patch.tag === 'move-element').length;
     render_$x_(mount, tree(next), () => {});
     const nodes = [...container.children];
     if (JSON.stringify(nodes.map(node => Number(node.id.slice(4)))) !== JSON.stringify(next))

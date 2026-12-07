@@ -16,7 +16,7 @@ if (!isMainThread) {
     const milliseconds = (performance.now() - start) / 30;
     const patches = fixture.collectPatches(keys, next, rows);
     const kinds = {};
-    for (const patch of patches) kinds[patch.tag.value] = (kinds[patch.tag.value] ?? 0) + 1;
+    for (const patch of patches) kinds[patch.tag] = (kinds[patch.tag] ?? 0) + 1;
     parentPort.postMessage({ milliseconds, patches: patches.length, kinds });
   });
 } else {

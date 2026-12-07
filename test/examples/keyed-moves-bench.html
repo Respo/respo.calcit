@@ -7,7 +7,8 @@ import { DomProps } from '../../js-out/respo.schema.mjs';
 import { list__GT_, render_$x_ } from '../../js-out/respo.core.mjs';
 import { createRows, childPairs } from '../keyed-moves-fixture.mjs';
 import { cases, orderedCases, sampleCount, median } from '../keyed-moves-bench-cases.mjs';
-const props = c._$n__PCT__$M_(DomProps, ...DomProps.fields.flatMap(field => [field, undefined]));
+import { optionStruct } from '../dom-props.mjs';
+const props = optionStruct(c._$n__PCT__$M_, DomProps, ...DomProps.fields.flatMap(field => [field, undefined]));
 const mount = document.querySelector('#app');
 const contexts = new Map(cases().map(item => {
   const rows = createRows(item.keys);

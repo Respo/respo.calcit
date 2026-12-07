@@ -45,7 +45,8 @@ expect_argument_failure respo.util.format/purify-element-node "$component"
 
 element='(respo.schema/Element :name :span :coord (Option :none) :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil)'
 for target in respo.util.detect/element-name respo.util.detect/element-ref respo.util.format/coerce-element respo.util.format/coerce-component respo.util.format/purify-element-node; do
-  if output=$("$calcit_bin" eval --dep ./calcit.cirru "$target (respo.util.format/purify-element $element)" 2>&1); then
+  expect_argument_failure "$target" "(respo.util.format/purify-element $element)"
+  if output=$("$calcit_bin" eval --dep ./calcit.cirru "$target (parse-cirru-edn |42)" 2>&1); then
     printf 'Expected %s to reject an unvalidated Dynamic producer.\n' "$target" >&2
     exit 1
   fi
@@ -56,7 +57,7 @@ for target in respo.util.detect/element-name respo.util.detect/element-ref respo
 done
 
 positive=$(cat <<'CIRRU'
-&let (args $ [] |original 42)
+&let (args $ [] (respo.schema/state-value |original) (respo.schema/state-value 42))
   &let (effect $ respo.schema/Effect :name :probe :coord ([]) :args args :method (fn (args params) &unit))
     &let (effects $ [] effect)
       &let (component $ respo.schema/Component :name :probe :effects effects :listeners ([]) :tree (Option :none))
@@ -76,7 +77,7 @@ fields_positive=$(cat <<'CIRRU'
       &let (element $ respo.schema/Element :name :span :coord (Option :none) :attrs attrs :style styles :event events :children ([]) :ref nil)
         assert= :span $ respo.util.detect/element-name element
         assert |preserves-element-identity $ identical? element $ respo.util.format/coerce-element element
-        &let (opaque-ref $ fn (target) 42)
+        &let (opaque-ref $ fn (target) &unit)
           &let (with-ref $ assoc element :ref opaque-ref)
             assert |preserves-opaque-ref-identity $ identical? opaque-ref $ respo.util.detect/element-ref with-ref
         assert |preserves-attrs-identity $ identical? attrs $ respo.util.detect/element-attrs element
