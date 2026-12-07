@@ -129,7 +129,7 @@ test('DOM mount failure retains the last committed memo frame', () => {
 
 test('data identities resolve hash collisions and survive key reorder without retaining inactive keys', () => {
   m.reset_component_caches_$x_();
-  const first = c._$L_('k31302'), second = c._$L_('k145711');
+  const first = c._$L_('key-lrpz5e'), second = c._$L_('key-1un07y6');
   assert.equal(c.hashFunction(first), c.hashFunction(second));
   assert.equal(c._$e_(first, second), false);
   m.begin_memo_frame_$x_();
@@ -140,7 +140,7 @@ test('data identities resolve hash collisions and survive key reorder without re
   assert.notEqual(m.data_key(0), m.data_key(''));
   assert.notEqual(falseId, m.data_key(falseId));
   m.finish_memo_frame_$x_();
-  const equalFirst = c._$L_('k31302'), equalSecond = c._$L_('k145711');
+  const equalFirst = c._$L_('key-lrpz5e'), equalSecond = c._$L_('key-1un07y6');
   m.begin_memo_frame_$x_();
   assert.equal(m.data_key(equalSecond), secondId);
   assert.equal(m.data_key(equalFirst), firstId);

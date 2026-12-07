@@ -824,10 +824,10 @@
                           and (contains? disabled-commands key) (or ctrl-key? meta-key?)
                           .!preventDefault event
                           , &unit
-                        .dispatch-event! el $ new js/KeyboardEvent (.-type event) event
+                        .dispatch-event! el $ calcit.js/new js/KeyboardEvent (.-type event) event
                         , &unit
                   remove-stored-listener! el $ str event-name
-                  aset el dirty-field handler
+                  calcit.js/aset el dirty-field handler
                   browser/add-event-listener! (str event-name) handler
               (= action :unmount)
                 remove-stored-listener! el $ str event-name
@@ -840,10 +840,10 @@
           :doc "|Remove the window listener previously stored on the effect element, if any. The stored handler is read back from a JS property, so this is the one place it is trusted as a handler."
           :code $ quote $ defn remove-stored-listener! (el event-name)
             let
-                stored $ aget el dirty-field
+                stored $ calcit.js/aget el dirty-field
               if (js-present? stored)
                 browser/remove-event-listener! event-name $ unsafe-coerce stored $ Fn js-ffi.browser/EventHost (-> Unit)
-              js-delete el dirty-field
+              calcit.js/js-delete el dirty-field
               , &unit
           :examples $ []
           :schema $ quote $ Fn respo.dom/DomElement String (-> Unit) (:features :js-ffi)
@@ -878,7 +878,7 @@
                   if (js-present? js/window.devtoolsFormatters)
                     do (js/console.log data) &unit
                     do
-                      js/console.log $ to-js-data data
+                      js/console.log $ calcit.js/to-js-data data
                       , &unit
           :examples $ []
           :schema $ quote $ Fn String DataInput InspectStyle (-> respo.schema/Component) (:generics DataInput) (:features :js-ffi)
@@ -974,7 +974,7 @@
           :code $ quote $ defn activate-instance! (entire-dom mount-point deliver-event)
             let
                 listener-builder $ fn (event-name) (build-listener event-name deliver-event)
-              set! mount-point.:inner-html |
+              calcit.js/set! mount-point.:inner-html |
               mount-point .append-child! $ make-element entire-dom listener-builder $ []
             , &unit
           :examples $ []
@@ -3017,7 +3017,7 @@
         'realize-ssr! $ %{} 'CodeEntry
           :doc "|Adopt server-rendered DOM before the first client render. It compares the component tree to the existing HTML, attaches events by diffing a muted tree against the live tree, and mounts effects once. The live tree and shared dispatch reference are recorded before patches run, so events work immediately and later render! calls update handlers and dispatch without remounting."
           :code $ quote $ defn realize-ssr! (target element dispatch!)
-            assert (instance? element-type target) "|1st argument should be an element"
+            assert (calcit.js/instance? element-type target) "|1st argument should be an element"
             assert (component? element) "|2nd argument should be a component"
             let
                 app-element $ match (js-nullish->option target.:first-element-child)
@@ -3124,7 +3124,7 @@
         'resolve-element-constructor $ %{} 'CodeEntry
           :doc "|Resolves the browser Element constructor behind an explicit JavaScript FFI function so element-type remains a value rather than a zero-argument function."
           :code $ quote $ defn resolve-element-constructor ()
-            if (exists? js/globalThis.Element) js/globalThis.Element js/Error
+            if (calcit.js/exists? js/globalThis.Element) js/globalThis.Element js/Error
           :examples $ []
           :schema $ quote $ Fn
             -> $ JsNullish JsObject
@@ -3492,7 +3492,7 @@
                       , style-name $ let
                           style-el $ present-element $ :el cached-entry
                           css-block $ render-css-block style-name rules
-                        set! style-el.:inner-html css-block
+                        calcit.js/set! style-el.:inner-html css-block
                         reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules rules :el style-el
                         , style-name
                 (:none)
@@ -3500,8 +3500,8 @@
                       css-block $ render-css-block style-name rules
                     let
                         style-el $ present-element $ js/document.createElement |style
-                      set! style-el.:inner-html css-block
-                      set! style-el.:id style-name
+                      calcit.js/set! style-el.:inner-html css-block
+                      calcit.js/set! style-el.:id style-name
                       js/document.head.appendChild style-el
                       reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules rules :el style-el
                     , style-name
@@ -4412,7 +4412,7 @@
             :names $ {} (:add-event-listener! |addEventListener) (:devtools-formatters |devtoolsFormatters) (:local-storage |localStorage) (:on-before-unload |onbeforeunload) (:remove-event-listener! |removeEventListener) (:set-timeout |setTimeout)
           :schema $ quote Trait
         'set-inner-html! $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn set-inner-html! (style-el content) (set! style-el.:inner-html content) &unit
+          :code $ quote $ defn set-inner-html! (style-el content) (calcit.js/set! style-el.:inner-html content) &unit
           :examples $ []
           :schema $ quote $ Fn DomElement String (-> Unit) (:features :js-ffi)
       :ns $ %{} 'NsEntry (:doc |)
@@ -5760,7 +5760,7 @@
           :doc "|JavaScript hash-set adapter backed by native Map. Store representative input indices per Calcit hash, confirm equality inside collision buckets, and remember the earliest original duplicate index."
           :code $ quote $ defn first-duplicate-key-js (child-keys)
             let
-                buckets $ new js/Map
+                buckets $ calcit.js/new js/Map
                 size $ count child-keys
               loop
                   cursor 0
@@ -5778,7 +5778,7 @@
                         key-hash $ &hash key
                         previous $ let
                             value $ key-bucket-positions buckets key-hash
-                          if (js-nullish? value) None $ Some $ decode-map-as (to-calcit-data value) (List Number)
+                          if (js-nullish? value) None $ Some $ decode-map-as (calcit.js/to-calcit-data value) (List Number)
                         matched $ match previous
                           (:none) None
                           (:some positions) (index-of-equal-key child-keys positions key)
@@ -6133,13 +6133,13 @@
                         if (starts-with? prop-str |data-)
                           if (js-present? nv)
                             do
-                              js-set
+                              calcit.js/js-set
                                 browser/element-dataset $ host-element element
                                 .!slice prop-str 5
                                 , nv
                               , &unit
                             do
-                              js-delete
+                              calcit.js/js-delete
                                 browser/element-dataset $ host-element element
                                 .!slice prop-str 5
                               , &unit
@@ -6152,14 +6152,14 @@
                             let
                                 k $ dashed->camel prop-str
                               if (js-present? nv)
-                                do (aset element k nv) &unit
+                                do (calcit.js/aset element k nv) &unit
                                 , &unit
                       , &unit
                   each style $ fn (entry)
                     let
                         style-name $ respo.util.format/style-key-text $ nth entry 0
                         k $ dashed->camel style-name
-                      aset
+                      calcit.js/aset
                         browser/element-style $ host-element element
                         , k $ respo.util.format/get-style-value (nth entry 1) k
                   &doseq
@@ -6558,7 +6558,7 @@
               match (:listener-mode config)
                 (:property)
                   do
-                    aset target (event->prop event-name) handler
+                    calcit.js/aset target (event->prop event-name) handler
                     , &unit
                 (:add-event-listener)
                   do (remove-listener! target event-name)
@@ -6568,7 +6568,7 @@
                             assert-type ({})
                               Map Tag $ Fn DomEvent $ -> Unit
                           (:some listeners) listeners
-                      set! target.:owned-event-listeners $ .assoc listeners event-name handler
+                      calcit.js/set! target.:owned-event-listeners $ .assoc listeners event-name handler
                       .add-event-listener! target (calcit.core/to-string event-name) handler
                       , &unit
             , &unit
@@ -6593,8 +6593,8 @@
                       let
                           remaining $ .dissoc listeners event-name
                         if (empty? remaining)
-                          do (js-delete target |__respo_calcit_event_listeners) &unit
-                          do (set! target.:owned-event-listeners remaining) &unit
+                          do (calcit.js/js-delete target |__respo_calcit_event_listeners) &unit
+                          do (calcit.js/set! target.:owned-event-listeners remaining) &unit
             , &unit
           :examples $ []
           :schema $ quote $ Fn DomElement Tag (-> Unit) (:features :js-ffi)
@@ -6922,9 +6922,9 @@
                       prop-name $ dashed->camel prop-str
                     match prop-name
                       |style $ do
-                        js-set target prop-name $ style->string $ respo.util.list/checked-pairs prop-value
+                        calcit.js/js-set target prop-name $ style->string $ respo.util.list/checked-pairs prop-value
                         , &unit
-                      _ $ do (js-set target prop-name prop-value) &unit
+                      _ $ do (calcit.js/js-set target prop-name prop-value) &unit
           :examples $ []
           :schema $ quote $ Fn DomElement Tag V (-> Unit) (:generics V) (:features :js-ffi) (:open :decode)
         'add-style $ %{} 'CodeEntry (:doc |)
@@ -6932,7 +6932,7 @@
             let
                 style-name $ dashed->camel $ respo.util.format/style-key-text p
                 style-value $ respo.util.format/get-style-value v style-name
-              aset (.-style target) style-name style-value
+              calcit.js/aset (.-style target) style-name style-value
             , &unit
           :examples $ []
           :schema $ quote $ Fn DomElement respo.schema/StyleKey respo.schema/CssValue (-> Unit) (:features :js-ffi)
@@ -6976,8 +6976,8 @@
                     &doseq (entry states)
                       let
                           node $ :node entry
-                        set! node.:scroll-top $ :top entry
-                        set! node.:scroll-left $ :left entry
+                        calcit.js/set! node.:scroll-top $ :top entry
+                        calcit.js/set! node.:scroll-left $ :left entry
                   reset! scroll-snapshot $ assert-type ({})
                     Map (List Number) (List MoveScrollState)
                   reset! child-snapshots $ assert-type ({})
@@ -7272,9 +7272,9 @@
                   js-nullish->option $ .query-selector node |:focus
               if
                 and
-                  fn? $ aget parent |moveBefore
-                  identical? true $ aget parent |isConnected
-                  identical? true $ aget node |isConnected
+                  fn? $ calcit.js/aget parent |moveBefore
+                  identical? true $ calcit.js/aget parent |isConnected
+                  identical? true $ calcit.js/aget node |isConnected
                 match anchor
                   (:none)
                     do (.!moveBefore parent node js/null) &unit
@@ -7327,10 +7327,10 @@
                     dataset target.:dataset
                   if (calcit.core/non-nil? prop-value)
                     if
-                      not $ &= prop-value $ aget dataset name
-                      do (js-set dataset name prop-value) &unit
+                      not $ &= prop-value $ calcit.js/aget dataset name
+                      do (calcit.js/js-set dataset name prop-value) &unit
                       , &unit
-                    do (js-delete dataset name) &unit
+                    do (calcit.js/js-delete dataset name) &unit
                 if (svg-target? target)
                   set-svg-prop! target p $ if (calcit.core/non-nil? prop-value)
                     Some $ respo.util.format/scalar-attribute-text prop-value
@@ -7340,9 +7340,9 @@
                     if (identical? prop-name |value)
                       if
                         not $ &= prop-value $ .-value target
-                        do (js-set target prop-name prop-value) &unit
+                        do (calcit.js/js-set target prop-name prop-value) &unit
                         , &unit
-                      do (js-set target prop-name prop-value) &unit
+                      do (calcit.js/js-set target prop-name prop-value) &unit
           :examples $ []
           :schema $ quote $ Fn DomElement Tag V (-> Unit) (:generics V) (:features :js-ffi) (:open :decode)
         'replace-style $ %{} 'CodeEntry
@@ -7350,7 +7350,7 @@
           :code $ quote $ defn replace-style (target p v)
             let
                 style-name $ dashed->camel $ respo.util.format/style-key-text p
-              aset (.-style target) style-name $ respo.util.format/get-style-value v style-name
+              calcit.js/aset (.-style target) style-name $ respo.util.format/get-style-value v style-name
             , &unit
           :examples $ []
           :schema $ quote $ Fn DomElement respo.schema/StyleKey respo.schema/CssValue (-> Unit) (:features :js-ffi)
@@ -7369,7 +7369,7 @@
           :code $ quote $ defn rm-event (target event-name)
             match (:listener-mode @respo.render.events/*event-config)
               (:property)
-                js-set target (event->prop event-name) nil
+                calcit.js/js-set target (event->prop event-name) nil
               (:add-event-listener) (remove-listener! target event-name)
             , &unit
           :examples $ []
@@ -7379,19 +7379,19 @@
             if (svg-target? target)
               do (set-svg-prop! target op None) &unit
               match op
-                :inner-text $ do (set! target.:inner-text |) &unit
-                :innerHTML $ do (set! target.:inner-html |) &unit
-                :checked $ do (set! target.:checked false) &unit
-                :disabled $ do (set! target.:disabled false) &unit
-                :selected $ do (set! target.:selected false) &unit
+                :inner-text $ do (calcit.js/set! target.:inner-text |) &unit
+                :innerHTML $ do (calcit.js/set! target.:inner-html |) &unit
+                :checked $ do (calcit.js/set! target.:checked false) &unit
+                :disabled $ do (calcit.js/set! target.:disabled false) &unit
+                :selected $ do (calcit.js/set! target.:selected false) &unit
                 _ $ let
                     prop-str $ calcit.core/to-string op
                   if (starts-with? prop-str |data-)
                     do
-                      js-delete (target.:dataset) (.!slice prop-str 5)
+                      calcit.js/js-delete (target.:dataset) (.!slice prop-str 5)
                       , &unit
                     do
-                      aset target (dashed->camel prop-str) nil
+                      calcit.js/aset target (dashed->camel prop-str) nil
                       target .remove-attribute! $ respo.util.format/prop->attr prop-str
                       , &unit
           :examples $ []
@@ -7401,7 +7401,7 @@
             &let
               style-name $ dashed->camel $ respo.util.format/style-key-text op
               do
-                -> (.-style target) (js-set style-name nil)
+                -> (.-style target) (calcit.js/js-set style-name nil)
                 , &unit
           :examples $ []
           :schema $ quote $ Fn DomElement respo.schema/StyleKey (-> Unit) (:features :js-ffi)
@@ -8950,7 +8950,7 @@
               (:none) 0
               (:some context)
                 do
-                  set! context.:font $ str font-size |px (char-from-code 32) font-family
+                  calcit.js/set! context.:font $ str font-size |px (char-from-code 32) font-family
                   let
                       metrics $ context .measure-text content
                     metrics.:width
@@ -8991,7 +8991,7 @@
           :schema $ quote $ Fn respo.schema/Element (-> respo.schema/Element)
         'create-dashed-letter-pattern $ %{} 'CodeEntry
           :doc "|Creates the JavaScript RegExp behind an explicit FFI function so dashed-letter-pattern remains a value."
-          :code $ quote $ defn create-dashed-letter-pattern () (new js/RegExp |-[a-z] |g)
+          :code $ quote $ defn create-dashed-letter-pattern () (calcit.js/new js/RegExp |-[a-z] |g)
           :examples $ []
           :schema $ quote $ Fn (-> JsObject) (:features :js-ffi)
         'dashed->camel $ %{} 'CodeEntry
