@@ -4,7 +4,7 @@ import { Op } from '../js-out/respo.app.schema.mjs';
 import { watch_render_$x_, stop_render_watch_$x_ } from '../js-out/respo.app.scheduler.mjs';
 
 const tags = c.init_tags(['add', 'clear', 'tasks', 'rerender', 'some']);
-export const taskCount = () => c.count(c.deref(_$s_store).get(tags.tasks));
+export const taskCount = () => c.count(c.deref(_$s_store).tasks);
 export const addTask = text => dispatch_$x_(c._PCT__$o__$o_(Op, tags.add, text));
 export const clearTasks = () => dispatch_$x_(c._PCT__$o__$o_(Op, tags.clear));
 export function stopWatching() {

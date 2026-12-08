@@ -36,11 +36,11 @@ test('event lookup bubbles to the parent and keeps missing/empty child errors', 
   const leaf = span(props);
   const parent = withClick(withChildren(div(props), [make_child_pair('leaf', leaf), make_child_pair('empty', null)]));
   assert.equal(unwrap(find_event_target(parent, list(['leaf']), t.click)), parent);
-  assert.equal(find_event_target(leaf, list([]), t.click).tag.value, 'none');
+  assert.equal(find_event_target(leaf, list([]), t.click).tag, 'none');
   assert.throws(() => get_markup_at(parent, list(['missing'])), /child-not-found/);
   assert.throws(() => get_markup_at(parent, list(['empty'])), /child-not-found/);
-  assert.equal(find_child_by_key(list([make_child_pair('empty', null)]), 'empty').tag.value, 'none');
+  assert.equal(find_child_by_key(list([make_child_pair('empty', null)]), 'empty').tag, 'none');
   const emptyComponent = component(t.root, optionNone());
-  assert.equal(get_markup_at(emptyComponent, list([t.root])).tag.value, 'none');
-  assert.equal(find_event_target(emptyComponent, list([]), t.click).tag.value, 'none');
+  assert.equal(get_markup_at(emptyComponent, list([t.root])).tag, 'none');
+  assert.equal(find_event_target(emptyComponent, list([]), t.click).tag, 'none');
 });

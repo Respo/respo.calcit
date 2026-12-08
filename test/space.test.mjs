@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import '../js-out/calcit.core.mjs';
+import { str } from '../js-out/calcit.core.mjs';
 
 const { comp_space, space_x, space_y, _$e__LT_ } = await import('../js-out/respo.comp.space.mjs');
 // The components differ only in their name and the data-comp marker derived from it.
-const rendered = component => String(component)
+const rendered = component => str(component)
   .replace(/\(:name :[\w-]+\) \(:tree/, '(:tree')
   .replace(/ \(\[\] :data-comp \|[\w-]+\)/, '');
 

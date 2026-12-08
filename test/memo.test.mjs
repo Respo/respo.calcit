@@ -129,11 +129,7 @@ test('DOM mount failure retains the last committed memo frame', () => {
 
 test('data identities resolve hash collisions and survive key reorder without retaining inactive keys', () => {
   m.reset_component_caches_$x_();
-  const first = c._$L_(1), second = c._$L_(2);
-  // Only synthetic immutable values are used: force the same cached hash while
-  // keeping their Calcit equality distinct, exercising the real memo Map bucket.
-  first.cachedHash = 123;
-  second.cachedHash = 123;
+  const first = c._$L_('key-lrpz5e'), second = c._$L_('key-1un07y6');
   assert.equal(c.hashFunction(first), c.hashFunction(second));
   assert.equal(c._$e_(first, second), false);
   m.begin_memo_frame_$x_();
@@ -144,9 +140,7 @@ test('data identities resolve hash collisions and survive key reorder without re
   assert.notEqual(m.data_key(0), m.data_key(''));
   assert.notEqual(falseId, m.data_key(falseId));
   m.finish_memo_frame_$x_();
-  const equalFirst = c._$L_(1), equalSecond = c._$L_(2);
-  equalFirst.cachedHash = 123;
-  equalSecond.cachedHash = 123;
+  const equalFirst = c._$L_('key-lrpz5e'), equalSecond = c._$L_('key-1un07y6');
   m.begin_memo_frame_$x_();
   assert.equal(m.data_key(equalSecond), secondId);
   assert.equal(m.data_key(equalFirst), firstId);
@@ -156,5 +150,73 @@ test('data identities resolve hash collisions and survive key reorder without re
   m.finish_memo_frame_$x_();
   assert.equal(m.component_cache_size(), 0);
   assert.throws(() => m.data_key(false), /requires-managed-memo-frame/);
+  m.reset_component_caches_$x_();
+});
+
+test('bucketed memo index isolates callbacks, reuses large object-keyed lists without linear scan, and prunes inactive rows', () => {
+  m.reset_component_caches_$x_();
+  let callsA = 0;
+  let callsB = 0;
+  const renderA = (id, label) => { callsA++; return `A:${id}:${label}`; };
+  const renderB = (id, label) => { callsB++; return `B:${id}:${label}`; };
+  const rowCount = 600;
+  const rowKeys = Array.from({ length: rowCount }, (_, i) => c.arrayToList(['row', i]));
+
+  m.begin_memo_frame_$x_();
+  for (let i = 0; i < rowCount; i++) {
+    assert.equal(m.memo_value_by(rowKeys[i], renderA, i, 'v1'), `A:${i}:v1`);
+    assert.equal(m.memo_value_by(rowKeys[i], renderB, i, 'v1'), `B:${i}:v1`);
+  }
+  m.finish_memo_frame_$x_();
+  assert.equal(callsA, rowCount);
+  assert.equal(callsB, rowCount);
+  assert.equal(m.component_cache_size(), rowCount * 2);
+
+  // Reusing all 600 object-keyed rows with fresh equal List keys hits without recomputation.
+  m.begin_memo_frame_$x_();
+  for (let i = 0; i < rowCount; i++) {
+    const freshKey = c.arrayToList(['row', i]);
+    assert.equal(m.memo_value_by(freshKey, renderA, i, 'v1'), `A:${i}:v1`);
+    assert.equal(m.memo_value_by(freshKey, renderB, i, 'v1'), `B:${i}:v1`);
+  }
+  m.finish_memo_frame_$x_();
+  assert.equal(callsA, rowCount);
+  assert.equal(callsB, rowCount);
+  assert.equal(m.component_cache_size(), rowCount * 2);
+
+  // Changing one row's argument recomputes only that row, and omitting renderB prunes all B entries.
+  m.begin_memo_frame_$x_();
+  for (let i = 0; i < rowCount; i++) {
+    const freshKey = c.arrayToList(['row', i]);
+    const label = i === 42 ? 'v2' : 'v1';
+    assert.equal(m.memo_value_by(freshKey, renderA, i, label), `A:${i}:${label}`);
+  }
+  m.finish_memo_frame_$x_();
+  assert.equal(callsA, rowCount + 1);
+  assert.equal(callsB, rowCount);
+  assert.equal(m.component_cache_size(), rowCount);
+
+  // Updating some rows and inserting many new rows inside an aborted frame must not mutate the committed index.
+  m.begin_memo_frame_$x_();
+  for (let i = 0; i < rowCount; i++) {
+    const freshKey = c.arrayToList(['row', i]);
+    assert.equal(m.memo_value_by(freshKey, renderA, i, 'aborted-v3'), `A:${i}:aborted-v3`);
+    assert.equal(m.memo_value_by(c.arrayToList(['extra', i]), renderB, i, 'aborted'), `B:${i}:aborted`);
+  }
+  assert.equal(m.abort_memo_frame_$x_(), undefined);
+  assert.equal(callsA, rowCount * 2 + 1);
+  assert.equal(callsB, rowCount * 2);
+  assert.equal(m.component_cache_size(), rowCount);
+
+  // A subsequent frame still sees every row's committed args/values untouched.
+  m.begin_memo_frame_$x_();
+  for (let i = 0; i < rowCount; i++) {
+    const freshKey = c.arrayToList(['row', i]);
+    const label = i === 42 ? 'v2' : 'v1';
+    assert.equal(m.memo_value_by(freshKey, renderA, i, label), `A:${i}:${label}`);
+  }
+  m.finish_memo_frame_$x_();
+  assert.equal(callsA, rowCount * 2 + 1);
+  assert.equal(m.component_cache_size(), rowCount);
   m.reset_component_caches_$x_();
 });

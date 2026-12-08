@@ -57,7 +57,7 @@ test('Style source validation reports extra tokens inside nested List forms', ()
 test('SSR preserves literal ampersands in text and attributes', () => {
   const value = '& &amp; < > "';
   const props = optionStruct(c._$n__PCT__$M_, DomProps, ...DomProps.fields.flatMap(field => [field,
-    ['title', 'inner-text'].includes(field.value) ? value : undefined]));
+    ['title', 'inner-text'].includes((typeof field === "string" ? field : field.value)) ? value : undefined]));
   assert.equal(make_string(div(props)),
     '<div title="&amp; &amp;amp; &lt; &gt; &quot;">&amp; &amp;amp; &lt; &gt; "</div>');
 });
@@ -105,6 +105,23 @@ test('Node style registration deduplicates names and replaces rules in place', (
     assert.deepEqual(c.listToArray(c.deref(_$s_style_list_in_nodejs)), [
       render_css_block(secondName, rules('purple')), render_css_block(firstName, rules('orange')),
     ]);
+  } finally {
+    c.reset_$x_(_$s_style_list_in_nodejs, originalList);
+    c.reset_$x_(_$s_style_indices_in_nodejs, originalIndices);
+  }
+});
+
+test('defstyle rule with nil declaration registers empty declaration without raising', async () => {
+  const originalList = c.deref(_$s_style_list_in_nodejs);
+  const originalIndices = c.deref(_$s_style_indices_in_nodejs);
+  try {
+    const widget = await import('../js-out/respo.app.style.widget.mjs');
+    assert.equal(widget.style_nil_probe, 'style-nil-probe__respo_app_style_widget');
+    const blocks = c.listToArray(c.deref(_$s_style_list_in_nodejs));
+    const nilBlock = blocks.find(item => item.includes('.style-nil-probe__respo_app_style_widget'));
+    assert.ok(nilBlock, 'expected registered CSS block for style-nil-probe');
+    assert.match(nilBlock, /color:;/);
+    assert.match(nilBlock, /width:4px;/);
   } finally {
     c.reset_$x_(_$s_style_list_in_nodejs, originalList);
     c.reset_$x_(_$s_style_indices_in_nodejs, originalIndices);

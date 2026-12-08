@@ -42,7 +42,7 @@ for (const entering of [true, false]) {
       entering ? tree : wrapped, entering ? wrapped : tree);
     const prefix = entering ? ['app', t.outer] : ['app'];
     const coordinates = [prefix, [...prefix, t.kid, t.inner], [...prefix, 7]];
-    assert.deepEqual(ops.map(op => op.tag.value), ['set-event', 'set-event', 'set-event']);
+    assert.deepEqual(ops.map(op => op.tag), ['set-event', 'set-event', 'set-event']);
     assert.deepEqual(ops.map(op => c.listToArray(c._$n_enum_$o_nth(op, 1))), coordinates);
     assert.deepEqual(ops.map(op => c.listToArray(c._$n_enum_$o_nth(op, 2))), [[], [0], [1]]);
     const calls = [];

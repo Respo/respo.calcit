@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "@calcit/procs": "0.61.0"
+    "@calcit/procs": "0.62.0-alpha.3"
   },
   "scripts": {
     "test-persisted-tasks": "calcit js && node --test test/persisted-tasks.test.mjs",
@@ -14,7 +14,7 @@
     "test-dom-patch-types": "bash scripts/check-dom-patch-types.sh",
     "test-dom-host": "calcit js && calcit --init-fn respo.test.dom/main! --reload-fn respo.test.dom/verify-dom-regressions! calcit.cirru js && node test-dom.mjs && node --test test/canvas-context.test.mjs",
     "test-keyed-moves": "calcit js && node --test test/keyed-moves.test.mjs",
-    "test-cursor-keys": "calcit js && node --test test/cursor-keys.test.mjs",
+    "test-cursor-keys": "calcit js && calcit --reload-fn respo.resource/resource-ready js && node --test test/cursor-keys.test.mjs",
     "bench-keyed-moves": "calcit js && node test/keyed-moves-bench.mjs",
     "check-docs": "bash scripts/check-docs-md.sh",
     "check-framework-types": "bash scripts/check-framework-types.sh",

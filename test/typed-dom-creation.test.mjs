@@ -120,7 +120,8 @@ test('DOM creation keeps child order, component event coordinates, properties an
     c._$n__$M_(event.click, () => {})));
   const deliveries = [];
   const dom = make_element(root, name => (_event, coord) => {
-    deliveries.push([name.value, c.listToArray(coord).map(value => value.value ?? value)]);
+    const unTag = v => typeof v === 'symbol' ? Symbol.keyFor(v).slice(1) : (v?.value ?? v);
+    deliveries.push([unTag(name), c.listToArray(coord).map(unTag)]);
   }, c.arrayToList([]));
   assert.equal(dom.localName, 'div');
   assert.equal(dom.title, 'parent');

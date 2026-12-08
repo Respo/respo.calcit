@@ -26,15 +26,15 @@ test('open keyed children validate nested lists before constructing an Element',
   const child = span(c._$n__$M_());
   const tree = create_list_element_open(tags.div, c._$n__$M_(),
     c.arrayToList([c.arrayToList([tags.omitted, null]), c.arrayToList([tags.live, child])]));
-  assert.equal(tree.name.value, 'Element');
-  const children = tree.values[tree.fields.findIndex(field => field.value === 'children')];
+  assert.equal(tree.__struct, 'respo.schema/Element');
+  const children = tree.children;
   assert.equal(c.count(children), 1);
   const optionTags = c.init_tags(['some', 'none']);
   const none = c._PCT__$o__$o_(c.Option, optionTags.none);
   const some = value => c._PCT__$o__$o_(c.Option, optionTags.some, value);
   const optionalTree = create_list_element_open(tags.div, c._$n__$M_(),
     c.arrayToList([c.arrayToList([tags.omitted, none]), c.arrayToList([tags.live, some(child)])]));
-  const optionalChildren = optionalTree.values[optionalTree.fields.findIndex(field => field.value === 'children')];
+  const optionalChildren = optionalTree.children;
   assert.ok(c._$e_(children, optionalChildren), 'Option children preserve the original keyed children');
   for (const pair of [[null, none], [tags.live, some(false)]]) {
     assert.throws(() => create_list_element_open(tags.div, c._$n__$M_(),
@@ -123,7 +123,7 @@ test('all six-key permutations preserve nodes with a minimum number of moves', (
   for (const next of permutations(keys)) {
     const patches = verify(keys, next, rows);
     assert.equal(patches.length, keys.length - lisLength(next));
-    assert.ok(patches.every(patch => patch.tag.value === 'move-element'));
+    assert.ok(patches.every(patch => patch.tag === 'move-element'));
   }
 });
 test('mixed additions, removals and movements preserve surviving nodes', () => {
@@ -140,7 +140,7 @@ test('mixed additions, removals and movements preserve surviving nodes', () => {
 test('nested reorders and prop updates use the correct node coordinates', () => {
   const rows = createRows(Array.from({ length: 9 }, (_, i) => i));
   const props = id => optionStruct(c._$n__PCT__$M_, DomProps, ...DomProps.fields.flatMap(field =>
-    [field, field.value === 'id' ? id : undefined]));
+    [field, (typeof field === "string" ? field : field.value) === 'id' ? id : undefined]));
   const list = c.arrayToList;
   const group = (id, keys) => list__GT_(props(id), list(keys.map(key => list([key, rows.get(key)]))));
   const oldGroups = [['A', [0, 1, 2]], ['B', [3, 4, 5]], ['C', [6, 7]]];
@@ -215,16 +215,16 @@ test('新增子节点的 ref 在重排完成后读取最终位置，包含公共
   const rows = createRows(oldKeys);
   const observations = [];
   const props = optionStruct(c._$n__PCT__$M_, DomProps, ...DomProps.fields.flatMap(field => [field,
-    field.value === 'id' ? 'row-9' : field.value === 'ref' ? target => {
+    (typeof field === "string" ? field : field.value) === 'id' ? 'row-9' : (typeof field === "string" ? field : field.value) === 'ref' ? target => {
       if (target) observations.push({ id: target.id, index: target.parentElement.nodes.indexOf(target),
         order: target.parentElement.nodes.map(node => Number(node.id.slice(4))) });
     } : undefined]));
   rows.set(9, div(props));
   const patches = verify(oldKeys, newKeys, rows);
   assert.deepEqual(observations, [{ id: 'row-9', index: 1, order: newKeys }]);
-  const lastMove = patches.findLastIndex(patch => patch.tag.value === 'move-element');
+  const lastMove = patches.findLastIndex(patch => patch.tag === 'move-element');
   assert.ok(lastMove >= 0);
-  assert.ok(patches.findIndex(patch => patch.tag.value === 'effect-mount') > lastMove);
+  assert.ok(patches.findIndex(patch => patch.tag === 'effect-mount') > lastMove);
 });
 
 test('移除和追加节点之后的新 move 批次重新捕获子节点快照', () => {
@@ -237,7 +237,7 @@ test('移除和追加节点之后的新 move 批次重新捕获子节点快照',
   const patch = (tag, ...args) => c._PCT__$o__$o_(DomPatch, c.turn_tag(tag), ...args);
   const some = index => c._PCT__$o__$o_(c.Option, c.turn_tag('some'), index);
   const props = optionStruct(c._$n__PCT__$M_, DomProps, ...DomProps.fields.flatMap(field =>
-    [field, field.value === 'id' ? 'new-child' : undefined]));
+    [field, (typeof field === "string" ? field : field.value) === 'id' ? 'new-child' : undefined]));
   apply_dom_changes(c.arrayToList([
     patch('move-element', coord, 1, some(0)),
     patch('rm-element', coord, c.arrayToList([1])),

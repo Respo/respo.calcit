@@ -13,7 +13,7 @@ const list = c.arrayToList;
 const patch = (tag, coord, ...args) => c._PCT__$o__$o_(DomPatch, c.turn_tag(tag), list([]), list(coord), ...args);
 const prop = (coord, value) => patch('replace-prop', coord, c.turn_tag('title'), value);
 const element = id => div(optionStruct(c._$n__PCT__$M_, DomProps, ...DomProps.fields.flatMap(field =>
-  [field, field.value === 'id' ? id : undefined])));
+  [field, (typeof field === "string" ? field : field.value) === 'id' ? id : undefined])));
 const apply = (mount, changes) => {
   // Calcit Unit lowers to undefined on the JavaScript target.
   assert.equal(apply_dom_changes(list(changes), mount, () => () => {}), undefined);
@@ -78,7 +78,7 @@ test('set duplicate detection preserves first original occurrence and deep key e
   assert.equal(detect_keys_dup(list([])), false);
   assert.equal(detect_keys_dup(list(['unique'])), false);
   assert.equal(detect_keys_dup(list(['a', 'b'])), false);
-  assert.equal(first_duplicate_key(list(['a', 'b', 'b', 'a'])).extra[0], 'a');
+  assert.equal(first_duplicate_key(list(['a', 'b', 'b', 'a'])).fields[0], 'a');
   const messages = [];
   const originalError = console.error;
   console.error = message => { messages.push(message); };
@@ -86,11 +86,11 @@ test('set duplicate detection preserves first original occurrence and deep key e
   finally { console.error = originalError; }
   assert.deepEqual(messages, ['duplicated key a']);
   const keys = [list([1, 2]), list([3]), list([1, 2])];
-  assert.equal(first_duplicate_key(list(keys)).extra[0], keys[0]);
+  assert.equal(first_duplicate_key(list(keys)).fields[0], keys[0]);
 });
 
 test('hash collisions do not merge distinct keys or change warning order', () => {
-  assert.equal(c._$n_hash('Aa'), c._$n_hash('BB'));
-  assert.equal(first_duplicate_key(list(['Aa', 'BB'])).tag.value, 'none');
-  assert.equal(first_duplicate_key(list(['Aa', 'BB', 'BB', 'Aa'])).extra[0], 'Aa');
+  assert.equal(c._$n_hash('OGzCf2'), c._$n_hash('WJw0J3'));
+  assert.equal(first_duplicate_key(list(['OGzCf2', 'WJw0J3'])).tag, 'none');
+  assert.equal(first_duplicate_key(list(['OGzCf2', 'WJw0J3', 'WJw0J3', 'OGzCf2'])).fields[0], 'OGzCf2');
 });
