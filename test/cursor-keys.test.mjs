@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import * as c from '../js-out/calcit.core.mjs';
-import { CursorTestState, coerce_cursor_test_state, get_state_at, update_state_map_path, update_state_tree, update_state_tree_kv, update_state_tree_merge } from '../js-out/respo.cursor.mjs';
+import { CursorFlexTestState, CursorTestState, coerce_cursor_test_state, get_state_at, update_state_map_path, update_state_tree, update_state_tree_kv, update_state_tree_merge } from '../js-out/respo.cursor.mjs';
 import { EventConfig, ListenerMode } from '../js-out/respo.schema.mjs';
 import { _GT__GT_ as child_states } from '../js-out/respo.core.mjs';
 
@@ -157,6 +157,32 @@ test('Struct cursor updates accept String fields and reject invalid fields and v
     assert.throws(() => update_state_tree_merge(states, path(tags.panel), original, c._$n__$M_(key, 'bad')));
   }
   assert.throws(() => update_state_tree_kv(states, path(tags.panel), fields['locked?'], 'bad'));
+});
+
+test('Struct field writes validate against declared union and nullable types and get-state-at traverses Structs', () => {
+  const fields = c.init_tags(['size', 'note', 'title', 'fit', 'missing']);
+  const original = c._$n__PCT__$M_(CursorFlexTestState,
+    fields.size, 'auto', fields.note, 'memo', fields.title, 'doc');
+  const states = update_state_tree(c._$n__$M_(), path(tags.panel), original);
+  assert.equal(stateAt(states, path(tags.panel, tags.data, fields.size)), 'auto');
+  assert.equal(stateAt(states, path(tags.panel, tags.data, 'note')), 'memo');
+  assert.equal(get_state_at(states, path(tags.panel, tags.data, fields.missing)).tag, 'none');
+  assert.equal(get_state_at(states, path(tags.panel, tags.data, 0)).tag, 'none');
+
+  const s1 = update_state_tree_kv(states, path(tags.panel), fields.size, 4);
+  assert.equal(stateAt(s1, path(tags.panel, tags.data, fields.size)), 4);
+  const s2 = update_state_tree_kv(s1, path(tags.panel), fields.note, null);
+  assert.equal(get_state_at(s2, path(tags.panel, tags.data, fields.note)).tag, 'none');
+
+  const s3 = update_state_tree_merge(s2, path(tags.panel), original,
+    c._$n__$M_(fields.size, fields.fit, fields.note, 'restored'));
+  assert.equal(stateAt(s3, path(tags.panel, tags.data, fields.size)), fields.fit);
+  assert.equal(stateAt(s3, path(tags.panel, tags.data, fields.note)), 'restored');
+
+  assert.throws(() => update_state_tree_kv(s3, path(tags.panel), fields.title, 42));
+  assert.throws(() => update_state_tree_merge(s3, path(tags.panel), original, c._$n__$M_(fields.title, 42)));
+  assert.throws(() => update_state_tree_kv(s3, path(tags.panel), fields.title, null));
+  assert.throws(() => update_state_tree_kv(s3, path(tags.panel), fields.size, true));
 });
 
 test('native framework regressions emit no dynamic method or untyped host access warnings', () => {

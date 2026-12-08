@@ -1,4 +1,3 @@
-import { CalcitSliceList, init_tags } from '@calcit/procs';
 import * as c from '../js-out/calcit.core.mjs';
 import { DomProps } from '../js-out/respo.schema.mjs';
 import { create_list_element, span, render_$x_ } from '../js-out/respo.core.mjs';
@@ -7,10 +6,10 @@ import { optionStruct } from './dom-props.mjs';
 
 const props = overrides => optionStruct(c._$n__PCT__$M_, DomProps,
   ...DomProps.fields.flatMap(field => [field, overrides?.[(typeof field === "string" ? field : field.value)]]));
-const list = values => arrayToList(values);
+const list = values => c.arrayToList(values);
 
 export function verifyKeyedNilChildren(mount) {
-  const tags = init_tags(['div', 'first', 'second', 'before', 'between', 'after']);
+  const tags = c.init_tags(['div', 'first', 'second', 'before', 'between', 'after']);
   const clicks = [];
   const child = label => span(props({ 'inner-text': label, 'on-click': () => { clicks.push(label); } }));
   const first = child('first');

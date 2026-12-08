@@ -110,3 +110,20 @@ test('Node style registration deduplicates names and replaces rules in place', (
     c.reset_$x_(_$s_style_indices_in_nodejs, originalIndices);
   }
 });
+
+test('defstyle rule with nil declaration registers empty declaration without raising', async () => {
+  const originalList = c.deref(_$s_style_list_in_nodejs);
+  const originalIndices = c.deref(_$s_style_indices_in_nodejs);
+  try {
+    const widget = await import('../js-out/respo.app.style.widget.mjs');
+    assert.equal(widget.style_nil_probe, 'style-nil-probe__respo_app_style_widget');
+    const blocks = c.listToArray(c.deref(_$s_style_list_in_nodejs));
+    const nilBlock = blocks.find(item => item.includes('.style-nil-probe__respo_app_style_widget'));
+    assert.ok(nilBlock, 'expected registered CSS block for style-nil-probe');
+    assert.match(nilBlock, /color:;/);
+    assert.match(nilBlock, /width:4px;/);
+  } finally {
+    c.reset_$x_(_$s_style_list_in_nodejs, originalList);
+    c.reset_$x_(_$s_style_indices_in_nodejs, originalIndices);
+  }
+});

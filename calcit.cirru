@@ -585,6 +585,11 @@
               :border :none
           :examples $ []
           :schema $ quote String
+        'style-nil-probe $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-nil-probe
+            {} $ |& $ {} (:color nil) (:width 4)
+          :examples $ []
+          :schema $ quote String
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.app.style.widget
           :require
@@ -1583,21 +1588,34 @@
           :code $ quote $ defn confirm-child (x)
             match (resolve-prop-value x)
               (:some item)
-                assert "|Invalid data in elements tree: " $ or (element? item) (component? item)
+                assert "|Invalid data in elements tree: " $ or (element? item) (component? item) (respo.util.detect/render-node? item)
               (:none) &unit
             , x
           :examples $ []
           :schema $ quote $ Fn Child (-> Child) (:generics Child)
-          :tests $ [] $ %{} 'TestEntry (:name |preserves-child-type)
-            :code $ quote $ let
-                node $ div $ {}
-                typed $ assert-type (confirm-child node) schema/Element
-              assert= node typed
-              assert= None $ confirm-child None
-              assert= (Some node)
-                confirm-child $ Some node
-              assert= nil $ confirm-child nil
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |preserves-child-type)
+              :code $ quote $ let
+                  node $ div $ {}
+                  typed $ assert-type (confirm-child node) schema/Element
+                assert= node typed
+                assert= None $ confirm-child None
+                assert= (Some node)
+                  confirm-child $ Some node
+                assert= nil $ confirm-child nil
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |accepts-render-node-children)
+              :code $ quote $ let
+                  leaf $ create-element :span $ {}
+                  wrapped $ schema/RenderNode :element leaf
+                  parent $ create-element :div ({}) wrapped $ Some wrapped
+                  keyed $ create-list-element :ul ({})
+                    [] ([] |a wrapped)
+                      [] |b $ Some wrapped
+                assert= wrapped $ confirm-child wrapped
+                assert= 2 $ count $ :children parent
+                assert= 2 $ count $ :children keyed
+              :tags $ #{} :regression :unit
         'confirm-child-pair $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn confirm-child-pair (pair)
             let
@@ -3547,6 +3565,8 @@
             quote $ defstyle style-text $ {}
               |& $ {} (:font-size |14px) (:line-height |1.6) (:color "|hsl(0,0%,20%)")
               |&::before $ {} $ :content "|\"→ \""
+            quote $ defstyle style-nil-declaration $ {}
+              |& $ {} (:color nil) (:width 4)
           :schema $ quote $ Macro SyntaxSymbol SyntaxList
             -> $ Expr String
             :capabilities :log
@@ -3623,17 +3643,28 @@
                   recur next-acc $ &list:rest xs
           :examples $ []
           :schema $ quote $ Fn String Dynamic (-> String) (:features :js-ffi) (:open :decode)
-          :tests $ [] $ %{} 'TestEntry (:name |renders-nested-blocks)
-            :code $ quote $ do
-              assert= "|.box {\ncolor:red;\n}" $ render-css-block |box $ {}
-                |& $ {} $ :color :red
-              assert= "|@keyframes pulse {\nfrom {\nopacity:0.45;\n}\nto {\nopacity:1;\n}\n}" $ render-css-block |box $ {}
-                "|@keyframes pulse" $ {}
-                  |to $ {} $ :opacity 1
-                  |from $ {} $ :opacity 0.45
-              assert= "|@media (max-width: 600px) {\n.box {\nwidth:4px;\n}\n}" $ render-css-block |box $ {}
-                |& $ {} (:width 4) (:contained "|@media (max-width: 600px)")
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |renders-nested-blocks)
+              :code $ quote $ do
+                assert= "|.box {\ncolor:red;\n}" $ render-css-block |box $ {}
+                  |& $ {} $ :color :red
+                assert= "|@keyframes pulse {\nfrom {\nopacity:0.45;\n}\nto {\nopacity:1;\n}\n}" $ render-css-block |box $ {}
+                  "|@keyframes pulse" $ {}
+                    |to $ {} $ :opacity 1
+                    |from $ {} $ :opacity 0.45
+                assert= "|@media (max-width: 600px) {\n.box {\nwidth:4px;\n}\n}" $ render-css-block |box $ {}
+                  |& $ {} (:width 4) (:contained "|@media (max-width: 600px)")
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |renders-typed-defstyle-nil-declaration)
+              :code $ quote $ let
+                  rendered $ render-css-block |nil-rule $ {}
+                    |& $ {}
+                      :color $ assert-type None $ Option respo.schema/CssValue
+                      :width 4
+                assert |includes-selector $ &str:includes? rendered "|.nil-rule {"
+                assert |includes-empty-color $ &str:includes? rendered |color:;
+                assert |includes-width-px $ &str:includes? rendered |width:4px;
+              :tags $ #{} :regression :unit
         'resolve-element-constructor $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn resolve-element-constructor ()
             if (js-present? js/globalThis.Element) js/globalThis.Element js/Error
@@ -3658,11 +3689,14 @@
                             let
                                 key $ .unwrap $ .get pair 0
                                 raw-val $ .unwrap $ .get pair 1
-                                typed-val $ if (&= raw-val 'nil)
+                                typed-key $ quasiquote $ assert-type ~key respo.schema/CssEntryKey
+                                inner-val $ if
+                                  or (nil? raw-val) (&= raw-val 'nil)
                                   quasiquote $ assert-type (calcit.core/Option :none) (calcit.core/Option respo.schema/CssValue)
                                   type-style-literals raw-val
+                                typed-val $ quasiquote $ assert-type ~inner-val respo.schema/CssEntryValue
                               recur (inc idx)
-                                append acc $ assert-type ([] key typed-val) Dynamic
+                                append acc $ assert-type ([] typed-key typed-val) Dynamic
                             , acc
                   quasiquote $ assert-type ~typed-map $ Map respo.schema/CssEntryKey respo.schema/CssEntryValue
                 , x
@@ -3731,10 +3765,23 @@
           :require $ respo.render.dom :refer $ style->string
     'respo.cursor $ %{} 'FileEntry
       :defs $ {}
+        'CursorFlexTestState $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct CursorFlexTestState (:size respo.schema/CssValue)
+            :note $ JsNullish String
+            :title String
+          :examples $ []
+          :schema $ quote StructDef
         'CursorTestState $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct CursorTestState (:draft String) (:locked? Bool) (:message String)
           :examples $ []
           :schema $ quote StructDef
+        'JsNominalDef $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ deftrait JsNominalDef (:name 'String) (:short-name 'String)
+            :cmp-key $ List JsObject
+          :examples $ []
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:cmp-key |cmpKey) (:short-name |shortName)
+          :schema $ quote Trait
         'assoc-struct-field $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn assoc-struct-field (state k v)
             let
@@ -3747,18 +3794,44 @@
                   match (&map:get fields-map field-tag)
                     (:none)
                       raise $ str-spaced "|unknown Struct field:" field-tag
-                    (:some prev)
-                      do
-                        when
-                          and
-                            not $ nil? prev
-                            contains? (#{} :bool :number :string :tag) (type-of prev)
-                            not $ = (type-of prev) (type-of v)
-                          raise $ str-spaced "|Struct field type mismatch on" field-tag
-                        respo.schema/state-value $ if
-                          &= (&get-calcit-backend) :js
-                          assoc open-state field-tag v
-                          &struct:assoc state field-tag v
+                    (:some _prev)
+                      if
+                        &= (&get-calcit-backend) :js
+                        do
+                          match (calcit.core/struct-definition state)
+                            (:none) &unit
+                            (:some s-def)
+                              let
+                                  host-def $ unsafe-coerce s-def respo.cursor/JsNominalDef
+                                  cmp-key $ unsafe-coerce host-def.:cmp-key $ List Dynamic
+                                if (list? cmp-key)
+                                  if
+                                    &>= (&list:count cmp-key) 4
+                                    let
+                                        field-names $ &list:nth cmp-key 2
+                                        field-types $ &list:nth cmp-key 3
+                                        target-name $ to-string field-tag
+                                      if (list? field-names)
+                                        if (list? field-types)
+                                          let
+                                              names-len $ &list:count field-names
+                                              types-len $ &list:count field-types
+                                            loop
+                                                idx 0
+                                              if (&>= idx names-len) &unit $ if
+                                                &= (&list:nth field-names idx) target-name
+                                                if
+                                                  and (&< idx types-len)
+                                                    not $ js-value-matches-type-key? v $ &list:nth field-types idx
+                                                  raise $ str-spaced "|Struct field type mismatch on" field-tag
+                                                  , &unit
+                                                recur $ inc idx
+                                          , &unit
+                                        , &unit
+                                    , &unit
+                                  , &unit
+                          respo.schema/state-value $ assoc open-state field-tag v
+                        respo.schema/state-value $ &struct:assoc state field-tag v
                 raise $ str-spaced "|expected Struct state, got:" state
           :examples $ []
           :schema $ quote $ Fn Dynamic Dynamic Dynamic (-> respo.schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
@@ -3814,20 +3887,217 @@
                               recur (&list:nth current raw-step) (.rest xs)
                               , None
                             , None
-                          , None
+                          if (struct? current)
+                            let
+                                fields-map $ &struct:to-map current
+                              if (tag? raw-step)
+                                match (&map:get fields-map raw-step)
+                                  (:none) None
+                                  (:some next-val)
+                                    recur next-val $ .rest xs
+                                if (string? raw-step)
+                                  match
+                                    &map:get fields-map $ turn-tag raw-step
+                                    (:none) None
+                                    (:some next-val)
+                                      recur next-val $ .rest xs
+                                  , None
+                            , None
           :examples $ []
           :schema $ quote $ Fn Dynamic (List KeyInput)
             -> $ Option respo.schema/StateValue
             :generics KeyInput
             :features :erased-cache :js-ffi
             :open :decode
-          :tests $ [] $ %{} 'TestEntry (:name |missing-intermediate-returns-none)
-            :code $ quote $ do
-              assert= None $ get-state-at ({}) ([] :child :data)
-              assert= None $ get-state-at
-                {} $ :panel $ {}
-                [] :panel |task-1 :data
-            :tags $ #{} :regression :unit
+          :tests $ []
+            %{} 'TestEntry (:name |missing-intermediate-returns-none)
+              :code $ quote $ do
+                assert= None $ get-state-at ({}) ([] :child :data)
+                assert= None $ get-state-at
+                  {} $ :panel $ {}
+                  [] :panel |task-1 :data
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:name |reads-struct-fields-and-missing-returns-none)
+              :code $ quote $ let
+                  s $ CursorTestState :draft |hello :locked? true :message |ready
+                  tree $ {} $ :panel
+                    {} $ :data s
+                assert=
+                  Some $ respo.schema/state-value |hello
+                  get-state-at tree $ [] :panel :data :draft
+                assert=
+                  Some $ respo.schema/state-value true
+                  get-state-at tree $ [] :panel :data |locked?
+                assert= None $ get-state-at tree $ [] :panel :data :missing
+                assert= None $ get-state-at tree $ [] :panel :data 0
+              :tags $ #{} :regression :unit
+        'js-value-matches-type-key? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn js-value-matches-type-key? (v type-key)
+            if (list? type-key)
+              if (empty? type-key) true $ let
+                  code $ &list:nth type-key 0
+                cond
+                    or (&= code 0) (&= code 4) (&= code 21) (&= code 99)
+                    , true
+                  (&= code 1)
+                    let
+                        kind $ &list:nth type-key 1
+                      cond
+                          &= kind |Nil
+                          nil? v
+                        (&= kind |Unit) (identical? v js/undefined)
+                        (&= kind |Bool) (bool? v)
+                        (&= kind |Number) (number? v)
+                        (&= kind |String) (string? v)
+                        (&= kind |Tag) (tag? v)
+                        (&= kind |Symbol) (symbol? v)
+                        (&= kind |Buffer) (buffer? v)
+                        (&= kind |Never) false
+                        true true
+                  (&= code 2) (number? v)
+                  (or (&= code 3) (&= code 22))
+                    fn? v
+                  (&= code 5)
+                    let
+                        elem-key $ &list:nth type-key 1
+                      if (list? v)
+                        every? v $ fn (item) (js-value-matches-type-key? item elem-key)
+                        , false
+                  (&= code 6)
+                    let
+                        elem-key $ &list:nth type-key 1
+                      if (set? v)
+                        every? (&set:to-list v)
+                          fn (item) (js-value-matches-type-key? item elem-key)
+                        , false
+                  (&= code 7)
+                    let
+                        k-key $ &list:nth type-key 1
+                        v-key $ &list:nth type-key 2
+                      if (map? v)
+                        every? (&map:to-list v)
+                          fn (pair)
+                            if (list? pair)
+                              and
+                                js-value-matches-type-key? (&list:nth pair 0) k-key
+                                js-value-matches-type-key? (&list:nth pair 1) v-key
+                              , false
+                        , false
+                  (&= code 8)
+                    let
+                        slots $ &list:nth type-key 1
+                      if (list? v)
+                        if (list? slots)
+                          if
+                            &= (&list:count v) (&list:count slots)
+                            let
+                                slot-len $ &list:count slots
+                              loop
+                                  idx 0
+                                if (&>= idx slot-len) true $ if
+                                  js-value-matches-type-key? (&list:nth v idx) (&list:nth slots idx)
+                                  recur $ inc idx
+                                  , false
+                            , false
+                          , false
+                        , false
+                  (&= code 9) (ref? v)
+                  (&= code 11)
+                    let
+                        origin $ &list:nth type-key 1
+                        inner $ &list:nth type-key 2
+                      or (nil? v)
+                        and (&= origin |js-host) (identical? v js/undefined)
+                        js-value-matches-type-key? v inner
+                  (&= code 12)
+                    let
+                        raw $ &list:nth type-key 1
+                      cond
+                          &= raw |:enum
+                          enum? v
+                        (or (&= raw |:struct) (&= raw |:record))
+                          struct? v
+                        (&= raw |:tuple) (list? v)
+                        true true
+                  (&= code 13)
+                    let
+                        s-key $ &list:nth type-key 1
+                      if (struct? v)
+                        if (list? s-key)
+                          match (calcit.core/struct-definition v)
+                            (:none) false
+                            (:some v-def)
+                              let
+                                  host-def $ unsafe-coerce v-def respo.cursor/JsNominalDef
+                                  v-name host-def.:name
+                                  v-short host-def.:short-name
+                                or
+                                  &= v-name $ &list:nth s-key 0
+                                  &= v-short $ &list:nth s-key 1
+                          , false
+                        , false
+                  (&= code 14)
+                    let
+                        e-key $ &list:nth type-key 1
+                        e-args $ &list:nth type-key 2
+                      if (enum? v)
+                        if (list? e-key)
+                          match (calcit.core/enum-definition v)
+                            (:none) false
+                            (:some v-def)
+                              let
+                                  host-def $ unsafe-coerce v-def respo.cursor/JsNominalDef
+                                  v-name host-def.:name
+                                  v-short host-def.:short-name
+                                if
+                                  or
+                                    &= v-name $ &list:nth e-key 0
+                                    &= v-short $ &list:nth e-key 1
+                                  if
+                                    &= (&list:nth e-key 0) |calcit.core/Option
+                                    if (list? e-args)
+                                      if
+                                        &= (&list:count e-args) 1
+                                        match
+                                          unsafe-coerce v $ Option Dynamic
+                                          (:none) true
+                                          (:some inner)
+                                            js-value-matches-type-key? inner $ &list:nth e-args 0
+                                        , true
+                                      , true
+                                    , true
+                                  , false
+                          , false
+                        , false
+                  (&= code 20)
+                    let
+                        ref-name $ &list:nth type-key 1
+                      cond
+                          or (&= ref-name |respo.schema/CssValue) (&= ref-name |CssValue) (&= ref-name |respo.schema/CoordKey) (&= ref-name |CoordKey)
+                          or (string? v) (number? v) (tag? v)
+                        (or (&= ref-name |respo.schema/StyleKey) (&= ref-name |StyleKey) (&= ref-name |respo.schema/CssEntryKey) (&= ref-name |CssEntryKey))
+                          or (string? v) (tag? v)
+                        (or (&= ref-name |respo.schema/AttrValue) (&= ref-name |AttrValue))
+                          or (nil? v) (string? v) (number? v) (bool? v) (tag? v)
+                        (or (&= ref-name |respo.schema/TextStyle) (&= ref-name |TextStyle) (&= ref-name |respo.comp.inspect/InspectStyle) (&= ref-name |InspectStyle))
+                          or (string? v) (map? v)
+                        (or (&= ref-name |respo.schema/NodeValue) (&= ref-name |NodeValue))
+                          if (struct? v)
+                            or (&struct:matches? v respo.schema/Element) (&struct:matches? v respo.schema/Component)
+                            , false
+                        (or (&= ref-name |respo.schema/ChildPresent) (&= ref-name |ChildPresent))
+                          or
+                            if (struct? v)
+                              or (&struct:matches? v respo.schema/Element) (&struct:matches? v respo.schema/Component)
+                              , false
+                            if (enum? v)
+                              &= (calcit.core/enum-definition v) (Some respo.schema/RenderNode)
+                              , false
+                        true true
+                  true true
+              , true
+          :examples $ []
+          :schema $ quote $ Fn Dynamic Dynamic (-> Bool) (:features :erased-cache :js-ffi) (:open :decode)
         'merge-state-kv $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn merge-state-kv (state k v)
             if (map? state)
@@ -4040,6 +4310,43 @@
                     fn (error) true
                 assert= true rejected
                 assert= initial $ .unwrap $ get-state-at states ([] :panel :data)
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry
+              :name |validates-struct-writes-against-declared-field-types
+              :code $ quote $ let
+                  initial $ CursorFlexTestState :size |auto :note |memo :title |doc
+                  states $ update-state-tree ({}) ([] :panel) initial
+                  s1 $ update-state-tree-kv states ([] :panel) :size 4
+                  s2 $ update-state-tree-kv s1 ([] :panel) :note nil
+                  s3 $ update-state-tree-merge s2 ([] :panel) initial $ {} (:size :fit) (:note |restored)
+                  reject-kv-num $ try
+                    do
+                      update-state-tree-kv s3 ([] :panel) :title 42
+                      , false
+                    fn (_e) true
+                  reject-merge-num $ try
+                    do
+                      update-state-tree-merge s3 ([] :panel) initial $ {} $ :title 42
+                      , false
+                    fn (_e) true
+                  reject-union-bool $ try
+                    do
+                      update-state-tree-kv s3 ([] :panel) :size true
+                      , false
+                    fn (_e) true
+                assert=
+                  Some $ respo.schema/state-value 4
+                  get-state-at s1 $ [] :panel :data :size
+                assert= None $ get-state-at s2 $ [] :panel :data :note
+                assert=
+                  Some $ respo.schema/state-value :fit
+                  get-state-at s3 $ [] :panel :data :size
+                assert=
+                  Some $ respo.schema/state-value |restored
+                  get-state-at s3 $ [] :panel :data :note
+                assert= true reject-kv-num
+                assert= true reject-merge-num
+                assert= true reject-union-bool
               :tags $ #{} :regression :unit
         'update-state-tree-merge $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-state-tree-merge (states cursor state0 changes)
@@ -8586,9 +8893,10 @@
                 respo.schema/RenderNode :element $ as-element value
               (component? value)
                 respo.schema/RenderNode :component $ as-component value
+              (render-node? value) (unsafe-coerce value respo.schema/RenderNode)
               true $ raise |invalid-component-tree
           :examples $ []
-          :schema $ quote $ Fn Dynamic (-> schema/RenderNode) (:open :decode)
+          :schema $ quote $ Fn Dynamic (-> schema/RenderNode) (:features :erased-cache) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |preserves-element-payload)
               :code $ quote $ let
@@ -8870,6 +9178,15 @@
               (:component component) (assert-type component schema/NodeValue)
           :examples $ []
           :schema $ quote $ Fn schema/RenderNode (-> schema/NodeValue)
+        'render-node? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn render-node? (x)
+            if (enum? x)
+              match (calcit.core/enum-definition x)
+                (:some def-val) (= def-val schema/RenderNode)
+                (:none) false
+              , false
+          :examples $ []
+          :schema $ quote $ Fn Dynamic (-> Bool) (:open :decode)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.util.detect
           :require $ respo.schema :as schema
@@ -9359,26 +9676,58 @@
         'style-value-text $ %{} 'CodeEntry
           :doc "|Formats a style value read from an open style map. nil gives an empty string so DOM updates and SSR output can clear the declaration; String, Number and Tag are passed to `get-style-value` as `respo.schema/CssValue`; any other value raises instead of being stringified."
           :code $ quote $ defn style-value-text (x prop)
-            if (nil? x) | $ match (try-decode-map-as x respo.schema/CssValue)
-              (:ok value) (get-style-value value prop)
+            if (nil? x) | $ match (try-decode-map-as x Dynamic)
+              (:ok raw)
+                if
+                  if (enum? raw)
+                    &= (calcit.core/enum-definition raw) (Some Option)
+                    , false
+                  match
+                    try-decode-map-as raw $ Option Dynamic
+                    (:ok opt-val)
+                      match opt-val
+                        (:none) |
+                        (:some inner)
+                          if (nil? inner) | $ match (try-decode-map-as inner respo.schema/CssValue)
+                            (:ok value) (get-style-value value prop)
+                            (:err _)
+                              raise $ str "|[Respo] expected a style value as String, Number, Tag or nil, got: " (to-lispy-string x) "| " $ to-lispy-string x
+                    (:err _)
+                      raise $ str "|[Respo] expected a style value as String, Number, Tag or nil, got: " (to-lispy-string x) "| " $ to-lispy-string x
+                  match (try-decode-map-as x respo.schema/CssValue)
+                    (:ok value) (get-style-value value prop)
+                    (:err _)
+                      raise $ str "|[Respo] expected a style value as String, Number, Tag or nil, got: " (to-lispy-string x) "| " $ to-lispy-string x
               (:err _)
                 raise $ str "|[Respo] expected a style value as String, Number, Tag or nil, got: " (to-lispy-string x) "| " $ to-lispy-string x
           :examples $ []
           :schema $ quote $ Fn Input String (-> String) (:generics Input) (:open :decode)
-          :tests $ [] $ %{} 'TestEntry (:name |reads-open-style-values)
-            :code $ quote $ do
-              assert= | $ style-value-text nil |width
-              assert= |12px $ style-value-text 12 |width
-              assert= |block $ style-value-text :block |display
-              assert= |red $ style-value-text |red |color
-              assert |rejects-bool $ string? $ try (style-value-text true |display)
-                fn (error) (str error)
-              assert |rejects-map $ string? $ try
-                style-value-text
-                  {} $ :a 1
-                  , |display
-                fn (error) (str error)
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |reads-open-style-values)
+              :code $ quote $ do
+                assert= | $ style-value-text nil |width
+                assert= |12px $ style-value-text 12 |width
+                assert= |block $ style-value-text :block |display
+                assert= |red $ style-value-text |red |color
+                assert |rejects-bool $ string? $ try (style-value-text true |display)
+                  fn (error) (str error)
+                assert |rejects-map $ string? $ try
+                  style-value-text
+                    {} $ :a 1
+                    , |display
+                  fn (error) (str error)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |handles-option-style-values)
+              :code $ quote $ do
+                assert= | $ style-value-text None |color
+                assert= | $ style-value-text (Some nil) |color
+                assert= |4px $ style-value-text (Some 4) |width
+                assert= |block $ style-value-text (Some :block) |display
+                assert= |red $ style-value-text (Some |red) |color
+                assert |rejects-option-bool $ string? $ try
+                  style-value-text (Some true) |display
+                  fn (error) (str error)
+              :tags $ #{} :regression :unit
         'svg-attr-name $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn svg-attr-name (x)
             match x (|strokeWidth |stroke-width) (|strokeLinecap |stroke-linecap) (|strokeLinejoin |stroke-linejoin) (|strokeDasharray |stroke-dasharray) (|strokeDashoffset |stroke-dashoffset) (|fillRule |fill-rule) (|fillOpacity |fill-opacity) (|clipPath |clip-path) (|stopColor |stop-color) (|stopOpacity |stop-opacity) (|class-name |class) (_ x)
