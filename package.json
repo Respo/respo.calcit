@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "@calcit/procs": "0.62.0-alpha.2"
+    "@calcit/procs": "0.62.0-alpha.3"
   },
   "scripts": {
     "test-persisted-tasks": "calcit js && node --test test/persisted-tasks.test.mjs",
