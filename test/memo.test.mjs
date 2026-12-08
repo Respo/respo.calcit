@@ -195,5 +195,28 @@ test('bucketed memo index isolates callbacks, reuses large object-keyed lists wi
   assert.equal(callsA, rowCount + 1);
   assert.equal(callsB, rowCount);
   assert.equal(m.component_cache_size(), rowCount);
+
+  // Updating some rows and inserting many new rows inside an aborted frame must not mutate the committed index.
+  m.begin_memo_frame_$x_();
+  for (let i = 0; i < rowCount; i++) {
+    const freshKey = c.arrayToList(['row', i]);
+    assert.equal(m.memo_value_by(freshKey, renderA, i, 'aborted-v3'), `A:${i}:aborted-v3`);
+    assert.equal(m.memo_value_by(c.arrayToList(['extra', i]), renderB, i, 'aborted'), `B:${i}:aborted`);
+  }
+  assert.equal(m.abort_memo_frame_$x_(), undefined);
+  assert.equal(callsA, rowCount * 2 + 1);
+  assert.equal(callsB, rowCount * 2);
+  assert.equal(m.component_cache_size(), rowCount);
+
+  // A subsequent frame still sees every row's committed args/values untouched.
+  m.begin_memo_frame_$x_();
+  for (let i = 0; i < rowCount; i++) {
+    const freshKey = c.arrayToList(['row', i]);
+    const label = i === 42 ? 'v2' : 'v1';
+    assert.equal(m.memo_value_by(freshKey, renderA, i, label), `A:${i}:${label}`);
+  }
+  m.finish_memo_frame_$x_();
+  assert.equal(callsA, rowCount * 2 + 1);
+  assert.equal(m.component_cache_size(), rowCount);
   m.reset_component_caches_$x_();
 });

@@ -3775,6 +3775,12 @@
           :require $ respo.render.dom :refer $ style->string
     'respo.cursor $ %{} 'FileEntry
       :defs $ {}
+        'CursorDynamicActionTestState $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct CursorDynamicActionTestState (:payload Dynamic)
+            :action $ respo.resource/ResourceAction String String
+          :examples $ []
+          :schema $ quote StructDef
+          :tags $ #{} :internal
         'CursorFlexTestState $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct CursorFlexTestState (:size respo.schema/CssValue)
             :note $ JsNullish String
@@ -3804,6 +3810,14 @@
           :code $ quote $ defunion CursorUnlistedDensity String Number
           :examples $ []
           :schema $ quote UnionDef
+          :tags $ #{} :internal
+        'JsEnumValue $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ deftrait JsEnumValue (:tag 'String)
+            :fields $ List JsObject
+          :examples $ []
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:fields |fields) (:tag |tag)
+          :schema $ quote Trait
           :tags $ #{} :internal
         'JsNominalDef $ %{} 'CodeEntry (:doc |)
           :code $ quote $ deftrait JsNominalDef (:name 'String) (:short-name 'String) (:has-owner 'Bool)
@@ -4179,18 +4193,22 @@
               (&= qualified-ref |respo.util.format/AttributeScalar)
                 or (string? v) (tag? v) (symbol? v) (number? v) (bool? v)
               (&= qualified-ref |calcit.core/CirruNode) (js-cirru-node? v)
+              (&= qualified-ref |respo.cursor/CursorUnlistedDensity)
+                or (string? v) (number? v)
               true false
           :examples $ []
           :schema $ quote $ Fn Dynamic String (-> Bool) (:features :erased-cache :js-ffi) (:open :decode)
           :tags $ #{} :internal
-        'js-value-matches-type-key? $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn js-value-matches-type-key? (v type-key owner-ns)
+        'js-value-matches-type-key-in-env? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn js-value-matches-type-key-in-env? (v type-key owner-ns type-env)
             if (list? type-key)
               if (empty? type-key) false $ let
                   key-len $ &list:count type-key
                   code $ &list:nth type-key 0
                 cond
-                    &= code 1
+                    &= code 0
+                    &= key-len 1
+                  (&= code 1)
                     if (&>= key-len 2)
                       let
                           kind $ &list:nth type-key 1
@@ -4213,12 +4231,34 @@
                       , false
                   (or (&= code 3) (&= code 22))
                     fn? v
+                  (&= code 4)
+                    if (&>= key-len 2)
+                      let
+                          var-name $ &list:nth type-key 1
+                        if (string? var-name)
+                          if (map? type-env)
+                            match (&map:get type-env var-name)
+                              (:none) false
+                              (:some binding)
+                                if (list? binding)
+                                  if
+                                    &>= (&list:count binding) 3
+                                    let
+                                        bound-key $ &list:nth binding 0
+                                        bound-ns $ &list:nth binding 1
+                                        bound-env $ &list:nth binding 2
+                                      if (string? bound-ns) (js-value-matches-type-key-in-env? v bound-key bound-ns bound-env) false
+                                    , false
+                                  , false
+                            , false
+                          , false
+                      , false
                   (&= code 5)
                     if (&>= key-len 2)
                       let
                           elem-key $ &list:nth type-key 1
                         if (list? v)
-                          every? v $ fn (item) (js-value-matches-type-key? item elem-key owner-ns)
+                          every? v $ fn (item) (js-value-matches-type-key-in-env? item elem-key owner-ns type-env)
                           , false
                       , false
                   (&= code 6)
@@ -4227,7 +4267,7 @@
                           elem-key $ &list:nth type-key 1
                         if (set? v)
                           every? (&set:to-list v)
-                            fn (item) (js-value-matches-type-key? item elem-key owner-ns)
+                            fn (item) (js-value-matches-type-key-in-env? item elem-key owner-ns type-env)
                           , false
                       , false
                   (&= code 7)
@@ -4242,8 +4282,8 @@
                                 if
                                   &= (&list:count pair) 2
                                   and
-                                    js-value-matches-type-key? (&list:nth pair 0) k-key owner-ns
-                                    js-value-matches-type-key? (&list:nth pair 1) v-key owner-ns
+                                    js-value-matches-type-key-in-env? (&list:nth pair 0) k-key owner-ns type-env
+                                    js-value-matches-type-key-in-env? (&list:nth pair 1) v-key owner-ns type-env
                                   , false
                                 , false
                           , false
@@ -4261,7 +4301,7 @@
                                 loop
                                     idx 0
                                   if (&>= idx slot-len) true $ if
-                                    js-value-matches-type-key? (&list:nth v idx) (&list:nth slots idx) owner-ns
+                                    js-value-matches-type-key-in-env? (&list:nth v idx) (&list:nth slots idx) owner-ns type-env
                                     recur $ inc idx
                                     , false
                               , false
@@ -4276,7 +4316,7 @@
                           inner $ &list:nth type-key 2
                         or (nil? v)
                           and (&= origin |js-host) (identical? v js/undefined)
-                          js-value-matches-type-key? v inner owner-ns
+                          js-value-matches-type-key-in-env? v inner owner-ns type-env
                       , false
                   (&= code 12)
                     if (&>= key-len 2)
@@ -4313,32 +4353,92 @@
                               (:some v-def)
                                 if
                                   js-nominal-def-matches-key? (unsafe-coerce v-def respo.cursor/JsNominalDef) e-key
-                                  let
-                                      expected-owner $ &list:nth e-key 0
-                                    if (&= expected-owner |calcit.core/Option)
-                                      if (list? e-args)
-                                        if
-                                          &= (&list:count e-args) 1
-                                          match
-                                            unsafe-coerce v $ Option Dynamic
-                                            (:none) true
-                                            (:some inner)
-                                              js-value-matches-type-key? inner (&list:nth e-args 0) owner-ns
-                                          , false
-                                        , false
-                                      if (&= expected-owner |calcit.core/Result)
+                                  if
+                                    &>= (&list:count e-key) 5
+                                    let
+                                        expected-owner $ &list:nth e-key 0
+                                        generics $ &list:nth e-key 2
+                                        variants $ &list:nth e-key 4
+                                        enum-owner-ns $ if (string? expected-owner) (extract-owner-ns true expected-owner) owner-ns
+                                      if (list? generics)
                                         if (list? e-args)
-                                          if
-                                            &= (&list:count e-args) 2
-                                            match
-                                              unsafe-coerce v $ Result Dynamic Dynamic
-                                              (:ok ok-v)
-                                                js-value-matches-type-key? ok-v (&list:nth e-args 0) owner-ns
-                                              (:err err-v)
-                                                js-value-matches-type-key? err-v (&list:nth e-args 1) owner-ns
+                                          if (list? variants)
+                                            if
+                                              &= (&list:count generics) (&list:count e-args)
+                                              let
+                                                  gen-len $ &list:count generics
+                                                  child-env $ loop
+                                                      g-idx 0
+                                                      acc $ unsafe-coerce ({}) (Map String Dynamic)
+                                                    if (&>= g-idx gen-len) acc $ let
+                                                        g-name $ &list:nth generics g-idx
+                                                      if (string? g-name)
+                                                        recur (inc g-idx)
+                                                          &map:assoc acc g-name $ [] (&list:nth e-args g-idx) owner-ns type-env
+                                                        recur (inc g-idx) acc
+                                                  host-enum $ unsafe-coerce v respo.cursor/JsEnumValue
+                                                  active-tag host-enum.:tag
+                                                  payloads $ unsafe-coerce host-enum.:fields $ List Dynamic
+                                                  var-len $ &list:count variants
+                                                if (list? payloads)
+                                                  loop
+                                                      v-idx 0
+                                                    if (&>= v-idx var-len) false $ let
+                                                        variant-entry $ &list:nth variants v-idx
+                                                      if (list? variant-entry)
+                                                        if
+                                                          and
+                                                            &>= (&list:count variant-entry) 2
+                                                            &= (&list:nth variant-entry 0) active-tag
+                                                          let
+                                                              declared-payloads $ &list:nth variant-entry 1
+                                                            if (list? declared-payloads)
+                                                              if
+                                                                &= (&list:count payloads) (&list:count declared-payloads)
+                                                                let
+                                                                    p-len $ &list:count declared-payloads
+                                                                  loop
+                                                                      p-idx 0
+                                                                    if (&>= p-idx p-len) true $ if
+                                                                      js-value-matches-type-key-in-env? (&list:nth payloads p-idx) (&list:nth declared-payloads p-idx) enum-owner-ns child-env
+                                                                      recur $ inc p-idx
+                                                                      , false
+                                                                , false
+                                                              , false
+                                                          recur $ inc v-idx
+                                                        recur $ inc v-idx
+                                                  , false
+                                              , false
                                             , false
                                           , false
-                                        , true
+                                        , false
+                                    let
+                                        expected-owner $ &list:nth e-key 0
+                                      cond
+                                          &= expected-owner |calcit.core/Option
+                                          if (list? e-args)
+                                            if
+                                              &= (&list:count e-args) 1
+                                              match
+                                                unsafe-coerce v $ Option Dynamic
+                                                (:none) true
+                                                (:some inner)
+                                                  js-value-matches-type-key-in-env? inner (&list:nth e-args 0) owner-ns type-env
+                                              , false
+                                            , false
+                                        (&= expected-owner |calcit.core/Result)
+                                          if (list? e-args)
+                                            if
+                                              &= (&list:count e-args) 2
+                                              match
+                                                unsafe-coerce v $ Result Dynamic Dynamic
+                                                (:ok ok-v)
+                                                  js-value-matches-type-key-in-env? ok-v (&list:nth e-args 0) owner-ns type-env
+                                                (:err err-v)
+                                                  js-value-matches-type-key-in-env? err-v (&list:nth e-args 1) owner-ns type-env
+                                              , false
+                                            , false
+                                        true $ and (list? e-args) (empty? e-args)
                                   , false
                             , false
                           , false
@@ -4355,6 +4455,12 @@
                       , false
                   true false
               , false
+          :examples $ []
+          :schema $ quote $ Fn Dynamic Dynamic String Dynamic (-> Bool) (:features :erased-cache :js-ffi) (:open :decode)
+          :tags $ #{} :internal
+        'js-value-matches-type-key? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn js-value-matches-type-key? (v type-key owner-ns)
+            js-value-matches-type-key-in-env? v type-key owner-ns $ {}
           :examples $ []
           :schema $ quote $ Fn Dynamic Dynamic String (-> Bool) (:features :erased-cache :js-ffi) (:open :decode)
           :tags $ #{} :internal
@@ -4615,6 +4721,8 @@
                   states $ update-state-tree ({}) ([] :panel) initial
                   s-255 $ update-state-tree-kv states ([] :panel) :byte 255
                   s-mode $ update-state-tree-kv s-255 ([] :panel) :mode $ CursorNominalMode :beta
+                  s-num-density $ update-state-tree-kv s-mode ([] :panel) :density 4
+                  s-str-density $ update-state-tree-kv s-num-density ([] :panel) :density |wide
                   reject-256 $ try
                     do
                       update-state-tree-kv s-mode ([] :panel) :byte 256
@@ -4638,10 +4746,51 @@
                 assert=
                   Some $ respo.schema/state-value 255
                   get-state-at s-255 $ [] :panel :data :byte
+                assert=
+                  Some $ respo.schema/state-value 4
+                  get-state-at s-num-density $ [] :panel :data :density
+                assert=
+                  Some $ respo.schema/state-value |wide
+                  get-state-at s-str-density $ [] :panel :data :density
                 assert= true reject-256
                 assert= true reject-neg
                 assert= true reject-frac
                 assert= true reject-union-bool
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry
+              :name |allows-dynamic-fields-and-parameterized-enum-payloads
+              :code $ quote $ let
+                  initial $ CursorDynamicActionTestState :payload |seed :action $ respo.resource/resource-started 0
+                  states $ update-state-tree ({}) ([] :panel) initial
+                  s-dyn-kv $ update-state-tree-kv states ([] :panel) :payload 42
+                  s-dyn-merge $ update-state-tree-merge s-dyn-kv ([] :panel) initial $ {} (:payload true)
+                  s-ready $ update-state-tree-kv s-dyn-merge ([] :panel) :action $ respo.resource/resource-ready 1 |ok
+                  s-failed $ update-state-tree-merge s-ready ([] :panel) initial $ {}
+                    :action $ respo.resource/resource-failed 2 |boom
+                  reject-ready-num $ try
+                    do
+                      update-state-tree-kv s-failed ([] :panel) :action $ respo.resource/resource-ready 1 42
+                      , false
+                    fn (_e) true
+                  reject-failed-num $ try
+                    do
+                      update-state-tree-merge s-failed ([] :panel) initial $ {} $ :action (respo.resource/resource-failed 2 99)
+                      , false
+                    fn (_e) true
+                assert=
+                  Some $ respo.schema/state-value 42
+                  get-state-at s-dyn-kv $ [] :panel :data :payload
+                assert=
+                  Some $ respo.schema/state-value true
+                  get-state-at s-dyn-merge $ [] :panel :data :payload
+                assert=
+                  Some $ respo.schema/state-value $ respo.resource/resource-ready 1 |ok
+                  get-state-at s-ready $ [] :panel :data :action
+                assert=
+                  Some $ respo.schema/state-value $ respo.resource/resource-failed 2 |boom
+                  get-state-at s-failed $ [] :panel :data :action
+                assert= true reject-ready-num
+                assert= true reject-failed-num
               :tags $ #{} :regression :unit
         'update-state-tree-merge $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-state-tree-merge (states cursor state0 changes)
@@ -5164,6 +5313,16 @@
           :examples $ []
           :schema $ quote $ Ref
             Map Number $ Map Number $ List MemoBucketItem
+        '*js-component-caches $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *js-component-caches None
+          :examples $ []
+          :schema $ quote $ Ref (Option JsMemoCallbackMap)
+          :tags $ #{} :internal
+        '*js-frame-component-caches $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *js-frame-component-caches None
+          :examples $ []
+          :schema $ quote $ Ref (Option JsMemoCallbackMap)
+          :tags $ #{} :internal
         '*memo-dependency-stack $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *memo-dependency-stack ([])
           :examples $ []
@@ -5173,6 +5332,28 @@
           :code $ quote $ defref *memo-frame-active? false
           :examples $ []
           :schema $ quote $ Ref Bool
+        'JsMemoBucketMap $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ deftrait JsMemoBucketMap
+            .has? $ Fn T Number (-> Bool) (:generics T)
+            .get $ Fn T Number
+              -> $ List MemoBucketItem
+              :generics T
+            .set! $ Fn T Number (List MemoBucketItem) (-> JsObject) (:generics T)
+          :examples $ []
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:get |get) (:has? |has) (:set! |set)
+          :schema $ quote Trait
+          :tags $ #{} :internal
+        'JsMemoCallbackMap $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ deftrait JsMemoCallbackMap
+            .has? $ Fn T Number (-> Bool) (:generics T)
+            .get $ Fn T Number (-> respo.memo/JsMemoBucketMap) (:generics T)
+            .set! $ Fn T Number respo.memo/JsMemoBucketMap (-> JsObject) (:generics T)
+          :examples $ []
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:get |get) (:has? |has) (:set! |set)
+          :schema $ quote Trait
+          :tags $ #{} :internal
         'MemoBucketItem $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct MemoBucketItem (:cache-key respo.memo/MemoCacheKey) (:entry respo.memo/MemoEntry)
           :examples $ []
@@ -5191,7 +5372,12 @@
           :schema $ quote StructDef
         'abort-memo-frame! $ %{} 'CodeEntry (:doc "|丢弃失败渲染帧的临时条目和依赖栈，保留上一次成功提交的缓存。")
           :code $ quote $ defn abort-memo-frame! () (reset! *memo-frame-active? false)
-            reset! *frame-component-caches $ {}
+            if
+              &= (&get-calcit-backend) :js
+              js-memo-clear-frame!
+              do
+                reset! *frame-component-caches $ {}
+                , &unit
             reset! *frame-component-cache-count 0
             reset! *memo-dependency-stack $ []
             , &unit
@@ -5227,7 +5413,12 @@
             :tags $ #{} :unit
         'begin-memo-frame! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn begin-memo-frame! ()
-            reset! *frame-component-caches $ {}
+            if
+              &= (&get-calcit-backend) :js
+              js-memo-begin-frame!
+              do
+                reset! *frame-component-caches $ {}
+                , &unit
             reset! *frame-component-cache-count 0
             reset! *memo-frame-active? true
             reset! *memo-dependency-stack $ []
@@ -5332,14 +5523,124 @@
               :tags $ #{} :unit
         'finish-memo-frame! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn finish-memo-frame! ()
-            when @*memo-frame-active? (reset! *component-caches @*frame-component-caches) (reset! *component-cache-count @*frame-component-cache-count)
+            when @*memo-frame-active?
+              if
+                &= (&get-calcit-backend) :js
+                js-memo-commit-frame!
+                do (reset! *component-caches @*frame-component-caches) &unit
+              reset! *component-cache-count @*frame-component-cache-count
             reset! *memo-frame-active? false
-            reset! *frame-component-caches $ {}
+            if
+              &= (&get-calcit-backend) :js
+              js-memo-clear-frame!
+              do
+                reset! *frame-component-caches $ {}
+                , &unit
             reset! *frame-component-cache-count 0
             reset! *memo-dependency-stack $ []
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :state)
+        'js-memo-begin-frame! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn js-memo-begin-frame! ()
+            reset! *js-frame-component-caches $ Some $ new-js-memo-callback-map!
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit) (:features :js-ffi :state)
+          :tags $ #{} :internal
+        'js-memo-cache-get $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn js-memo-cache-get (caches-option cache-key)
+            match caches-option
+              (:none) None
+              (:some caches)
+                let
+                    cb-hash $ &hash $ :callback cache-key
+                  if (.has? caches cb-hash)
+                    let
+                        by-key-hash $ .get caches cb-hash
+                        key-hash $ &hash $ :key cache-key
+                      if (.has? by-key-hash key-hash)
+                        let
+                            bucket $ .get by-key-hash key-hash
+                            bucket-len $ &list:count bucket
+                          loop
+                              idx 0
+                            if (&>= idx bucket-len) None $ let
+                                item $ &list:nth bucket idx
+                              if
+                                memo-key-matches? (:cache-key item) cache-key
+                                Some $ :entry item
+                                recur $ inc idx
+                        , None
+                    , None
+          :examples $ []
+          :schema $ quote $ Fn (Option JsMemoCallbackMap) MemoCacheKey
+            -> $ Option MemoEntry
+            :features :js-ffi
+          :tags $ #{} :internal
+        'js-memo-clear-frame! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn js-memo-clear-frame! () (reset! *js-frame-component-caches None) &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit) (:features :js-ffi :state)
+          :tags $ #{} :internal
+        'js-memo-commit-frame! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn js-memo-commit-frame! () (reset! *js-component-caches @*js-frame-component-caches) &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit) (:features :js-ffi :state)
+          :tags $ #{} :internal
+        'js-memo-frame-put! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn js-memo-frame-put! (cache-key entry)
+            let
+                caches $ match @*js-frame-component-caches
+                  (:none)
+                    let
+                        fresh $ new-js-memo-callback-map!
+                      reset! *js-frame-component-caches $ Some fresh
+                      , fresh
+                  (:some existing) existing
+                cb-hash $ &hash $ :callback cache-key
+                key-hash $ &hash $ :key cache-key
+                new-item $ MemoBucketItem :cache-key cache-key :entry entry
+              if (.has? caches cb-hash)
+                let
+                    by-key-hash $ .get caches cb-hash
+                  if (.has? by-key-hash key-hash)
+                    let
+                        bucket $ .get by-key-hash key-hash
+                        bucket-len $ &list:count bucket
+                      loop
+                          idx 0
+                        if (&>= idx bucket-len)
+                          do
+                            .set! by-key-hash key-hash $ conj bucket new-item
+                            swap! *frame-component-cache-count inc
+                            , &unit
+                          let
+                              item $ &list:nth bucket idx
+                            if
+                              memo-key-matches? (:cache-key item) cache-key
+                              do
+                                .set! by-key-hash key-hash $ .assoc bucket idx new-item
+                                , &unit
+                              recur $ inc idx
+                    do
+                      .set! by-key-hash key-hash $ [] new-item
+                      swap! *frame-component-cache-count inc
+                      , &unit
+                let
+                    by-key-hash $ new-js-memo-bucket-map!
+                  .set! by-key-hash key-hash $ [] new-item
+                  .set! caches cb-hash by-key-hash
+                  swap! *frame-component-cache-count inc
+                  , &unit
+          :examples $ []
+          :schema $ quote $ Fn MemoCacheKey MemoEntry (-> Unit) (:features :js-ffi :state)
+          :tags $ #{} :internal
+        'js-memo-reset-caches! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn js-memo-reset-caches! () (reset! *js-component-caches None) (reset! *js-frame-component-caches None) &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit) (:features :js-ffi :state)
+          :tags $ #{} :internal
         'memo-cache-contains? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn memo-cache-contains? (caches cache-key)
             match (memo-cache-get caches cache-key)
@@ -5377,6 +5678,17 @@
             Map Number $ Map Number $ List MemoBucketItem
             , MemoCacheKey
               -> $ Option MemoEntry
+          :tags $ #{} :internal
+        'memo-committed-get $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn memo-committed-get (cache-key)
+            if
+              &= (&get-calcit-backend) :js
+              js-memo-cache-get @*js-component-caches cache-key
+              memo-cache-get @*component-caches cache-key
+          :examples $ []
+          :schema $ quote $ Fn MemoCacheKey
+            -> $ Option MemoEntry
+            :features :state
           :tags $ #{} :internal
         'memo-comp-by $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn memo-comp-by (key f & args)
@@ -5420,45 +5732,67 @@
             :value $ assert-type entry MemoEntry
           :examples $ []
           :schema $ quote $ Fn MemoEntry (-> respo.schema/StateValue)
+        'memo-frame-contains? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn memo-frame-contains? (cache-key)
+            match (memo-frame-get cache-key)
+              (:none) false
+              (:some _entry) true
+          :examples $ []
+          :schema $ quote $ Fn MemoCacheKey (-> Bool) (:features :state)
+          :tags $ #{} :internal
+        'memo-frame-get $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn memo-frame-get (cache-key)
+            if
+              &= (&get-calcit-backend) :js
+              js-memo-cache-get @*js-frame-component-caches cache-key
+              memo-cache-get @*frame-component-caches cache-key
+          :examples $ []
+          :schema $ quote $ Fn MemoCacheKey
+            -> $ Option MemoEntry
+            :features :state
+          :tags $ #{} :internal
         'memo-frame-put! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn memo-frame-put! (cache-key entry)
-            let
-                caches @*frame-component-caches
-                cb-hash $ &hash $ :callback cache-key
-                key-hash $ &hash $ :key cache-key
-                new-item $ MemoBucketItem :cache-key cache-key :entry entry
-              match (calcit.core/get caches cb-hash)
-                (:none)
-                  do
-                    reset! *frame-component-caches $ &map:assoc caches cb-hash $ {}
-                      key-hash $ [] new-item
-                    swap! *frame-component-cache-count inc
-                    , &unit
-                (:some by-key-hash)
-                  match (calcit.core/get by-key-hash key-hash)
-                    (:none)
-                      do
-                        reset! *frame-component-caches $ &map:assoc caches cb-hash $ &map:assoc by-key-hash key-hash ([] new-item)
-                        swap! *frame-component-cache-count inc
-                        , &unit
-                    (:some bucket)
-                      let
-                          bucket-len $ &list:count bucket
-                        loop
-                            idx 0
-                          if (&>= idx bucket-len)
-                            do
-                              reset! *frame-component-caches $ &map:assoc caches cb-hash $ &map:assoc by-key-hash key-hash (conj bucket new-item)
-                              swap! *frame-component-cache-count inc
-                              , &unit
-                            let
-                                item $ &list:nth bucket idx
-                              if
-                                memo-key-matches? (:cache-key item) cache-key
-                                do
-                                  reset! *frame-component-caches $ &map:assoc caches cb-hash $ &map:assoc by-key-hash key-hash (.assoc bucket idx new-item)
-                                  , &unit
-                                recur $ inc idx
+            if
+              &= (&get-calcit-backend) :js
+              js-memo-frame-put! cache-key entry
+              let
+                  caches @*frame-component-caches
+                  cb-hash $ &hash $ :callback cache-key
+                  key-hash $ &hash $ :key cache-key
+                  new-item $ MemoBucketItem :cache-key cache-key :entry entry
+                match (calcit.core/get caches cb-hash)
+                  (:none)
+                    do
+                      reset! *frame-component-caches $ &map:assoc caches cb-hash $ {}
+                        key-hash $ [] new-item
+                      swap! *frame-component-cache-count inc
+                      , &unit
+                  (:some by-key-hash)
+                    match (calcit.core/get by-key-hash key-hash)
+                      (:none)
+                        do
+                          reset! *frame-component-caches $ &map:assoc caches cb-hash $ &map:assoc by-key-hash key-hash ([] new-item)
+                          swap! *frame-component-cache-count inc
+                          , &unit
+                      (:some bucket)
+                        let
+                            bucket-len $ &list:count bucket
+                          loop
+                              idx 0
+                            if (&>= idx bucket-len)
+                              do
+                                reset! *frame-component-caches $ &map:assoc caches cb-hash $ &map:assoc by-key-hash key-hash (conj bucket new-item)
+                                swap! *frame-component-cache-count inc
+                                , &unit
+                              let
+                                  item $ &list:nth bucket idx
+                                if
+                                  memo-key-matches? (:cache-key item) cache-key
+                                  do
+                                    reset! *frame-component-caches $ &map:assoc caches cb-hash $ &map:assoc by-key-hash key-hash (.assoc bucket idx new-item)
+                                    , &unit
+                                  recur $ inc idx
           :examples $ []
           :schema $ quote $ Fn MemoCacheKey MemoEntry (-> Unit) (:features :state)
           :tags $ #{} :internal
@@ -5482,9 +5816,9 @@
                     cache-key $ MemoCacheKey :callback (unsafe-coerce f AnyFn) :key $ unsafe-coerce key respo.schema/StateValue
                   record-memo-child! cache-key
                   let
-                      frame-entry-option $ memo-cache-get @*frame-component-caches cache-key
+                      frame-entry-option $ memo-frame-get cache-key
                       entry-option $ match frame-entry-option
-                        (:none) (memo-cache-get @*component-caches cache-key)
+                        (:none) (memo-committed-get cache-key)
                         (:some entry) (Some entry)
                       hit? $ match entry-option
                         (:none) false
@@ -5681,6 +6015,18 @@
                 assert= 50 @calls-b
                 reset-component-caches!
               :tags $ #{} :regression :unit
+        'new-js-memo-bucket-map! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn new-js-memo-bucket-map! ()
+            unsafe-coerce (calcit.js/new js/Map) respo.memo/JsMemoBucketMap
+          :examples $ []
+          :schema $ quote $ Fn (-> JsMemoBucketMap) (:features :js-ffi)
+          :tags $ #{} :internal
+        'new-js-memo-callback-map! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn new-js-memo-callback-map! ()
+            unsafe-coerce (calcit.js/new js/Map) respo.memo/JsMemoCallbackMap
+          :examples $ []
+          :schema $ quote $ Fn (-> JsMemoCallbackMap) (:features :js-ffi)
+          :tags $ #{} :internal
         'next-data-key! $ %{} 'CodeEntry
           :doc "|Internal monotonic render token. Never reset or reuse IDs while DOM nodes may still exist; fail before integer precision can repeat a token."
           :code $ quote $ defn next-data-key! ()
@@ -5704,9 +6050,14 @@
           :tags $ #{} :internal
         'reset-component-caches! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reset-component-caches! ()
-            reset! *component-caches $ {}
+            if
+              &= (&get-calcit-backend) :js
+              js-memo-reset-caches!
+              do
+                reset! *component-caches $ {}
+                reset! *frame-component-caches $ {}
+                , &unit
             reset! *component-cache-count 0
-            reset! *frame-component-caches $ {}
             reset! *frame-component-cache-count 0
             reset! *memo-frame-active? false
             reset! *memo-dependency-stack $ []
@@ -5744,8 +6095,8 @@
             &doseq
               child-key $ :children entry
               when
-                not $ memo-cache-contains? @*frame-component-caches child-key
-                match (memo-cache-get @*component-caches child-key)
+                not $ memo-frame-contains? child-key
+                match (memo-committed-get child-key)
                   (:none) &unit
                   (:some child)
                     do (memo-frame-put! child-key child) (retain-memo-children! child)

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import * as c from '../js-out/calcit.core.mjs';
 import {
+  CursorDynamicActionTestState,
   CursorFlexTestState,
   CursorNominalMode as CursorOwnedMode,
   CursorNominalPeer as CursorOwnedPeer,
@@ -16,6 +17,11 @@ import {
   update_state_tree_kv,
   update_state_tree_merge,
 } from '../js-out/respo.cursor.mjs';
+import {
+  resource_failed,
+  resource_ready,
+  resource_started,
+} from '../js-out/respo.resource.mjs';
 import {
   CursorNominalMode as ForeignOwnedMode,
   CursorNominalPeer as ForeignOwnedPeer,
@@ -245,17 +251,53 @@ test('Struct field writes enforce UInt8 bounds, qualified Struct/Enum owners, an
   const unownedStructKey = c.arrayToList([13, c.arrayToList([null, 'CursorNominalPeer', c.arrayToList(['label'])]), c.arrayToList([])]);
   assert.equal(js_value_matches_type_key$q(ownedPeer, unownedStructKey, ''), false);
 
-  // Code-20 unlisted union & fallback codes (0, 4, 21, 99) fail closed rather than accepting true.
+  // Union-typed field (:density CursorUnlistedDensity = String | Number) accepts String/Number and rejects Bool.
+  const sDensityNum = update_state_tree_kv(sMode, path(tags.panel), f.density, 4);
+  assert.equal(stateAt(sDensityNum, path(tags.panel, tags.data, f.density)), 4);
+  const sDensityStr = update_state_tree_merge(sDensityNum, path(tags.panel), initial, c._$n__$M_(f.density, 'wide'));
+  assert.equal(stateAt(sDensityStr, path(tags.panel, tags.data, f.density)), 'wide');
   assert.throws(() => update_state_tree_kv(sMode, path(tags.panel), f.density, true), /Struct field type mismatch/);
   assert.throws(() => update_state_tree_merge(sMode, path(tags.panel), initial, c._$n__$M_(f.density, true)), /Struct field type mismatch/);
+
+  // Code-0 Dynamic encoding ([0]) accepts values; malformed [0, ...] and unresolvable keys fail closed.
+  assert.equal(js_value_matches_type_key$q(42, c.arrayToList([0]), 'app.schema'), true);
+  assert.equal(js_value_matches_type_key$q(true, c.arrayToList([0, 'extra']), 'app.schema'), false);
   for (const unresolvableKey of [
-    c.arrayToList([0]),
     c.arrayToList([4, 'T']),
     c.arrayToList([20, 'app.schema/Density', c.arrayToList([])]),
     c.arrayToList([21, 'slot']),
     c.arrayToList([99]),
   ]) {
     assert.equal(js_value_matches_type_key$q(true, unresolvableKey, 'app.schema'), false);
+  }
+});
+
+test('Struct field writes allow Dynamic fields and validate parameterized enum payloads', () => {
+  const f = c.init_tags(['payload', 'action']);
+  const initial = c._$n__PCT__$M_(
+    CursorDynamicActionTestState,
+    f.payload, 'seed',
+    f.action, resource_started(0),
+  );
+  const states = update_state_tree(c._$n__$M_(), path(tags.panel), initial);
+
+  const sDynNum = update_state_tree_kv(states, path(tags.panel), f.payload, 42);
+  assert.equal(stateAt(sDynNum, path(tags.panel, tags.data, f.payload)), 42);
+  const sDynBool = update_state_tree_merge(sDynNum, path(tags.panel), initial, c._$n__$M_(f.payload, true));
+  assert.equal(stateAt(sDynBool, path(tags.panel, tags.data, f.payload)), true);
+
+  const validReady = resource_ready(1, 'ok');
+  const sReady = update_state_tree_kv(sDynBool, path(tags.panel), f.action, validReady);
+  assert.equal(stateAt(sReady, path(tags.panel, tags.data, f.action)), validReady);
+  const validFailed = resource_failed(2, 'err');
+  const sFailed = update_state_tree_merge(sReady, path(tags.panel), initial, c._$n__$M_(f.action, validFailed));
+  assert.equal(stateAt(sFailed, path(tags.panel, tags.data, f.action)), validFailed);
+
+  const badReadyPayload = resource_ready(1, 42);
+  const badFailedPayload = resource_failed(2, 99);
+  for (const invalidAction of [badReadyPayload, badFailedPayload, 'not-an-enum']) {
+    assert.throws(() => update_state_tree_kv(sFailed, path(tags.panel), f.action, invalidAction), /Struct field type mismatch/);
+    assert.throws(() => update_state_tree_merge(sFailed, path(tags.panel), initial, c._$n__$M_(f.action, invalidAction)), /Struct field type mismatch/);
   }
 });
 
