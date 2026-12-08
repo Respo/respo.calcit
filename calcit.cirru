@@ -509,10 +509,20 @@
             respo.core :refer $ make-render-scheduler
     'respo.app.schema $ %{} 'FileEntry
       :defs $ {}
+        'AppDensity $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defunion AppDensity String Number
+          :examples $ []
+          :schema $ quote UnionDef
+          :tags $ #{} :internal
         'AppState $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion AppState respo.app.schema/TodoState respo.schema/StateValue
           :examples $ []
           :schema $ quote UnionDef
+        'CursorAppDensityTestState $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct CursorAppDensityTestState (:density respo.app.schema/AppDensity)
+          :examples $ []
+          :schema $ quote StructDef
+          :tags $ #{} :internal
         'CursorNominalMode $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defenum CursorNominalMode (:alpha) (:beta)
           :examples $ []
@@ -3787,6 +3797,15 @@
             :title String
           :examples $ []
           :schema $ quote StructDef
+        'CursorNestedGenericTestState $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct CursorNestedGenericTestState
+            :resource-action $ respo.resource/ResourceAction (respo.resource/ResourceState String String) String
+            :host-action $ respo.resource/ResourceAction JsObject String
+            :deep-actions $ List $ List
+              List $ respo.resource/ResourceAction String String
+          :examples $ []
+          :schema $ quote StructDef
+          :tags $ #{} :internal
         'CursorNominalMode $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defenum CursorNominalMode (:alpha) (:beta)
           :examples $ []
@@ -3826,6 +3845,22 @@
           :ffi $ {} (:backend :js) (:kind :external-object)
             :names $ {} (:cmp-key |cmpKey) (:has-owner |hasOwner) (:short-name |shortName)
           :schema $ quote Trait
+        'JsTypeRefValidatorMap $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ deftrait JsTypeRefValidatorMap
+            .has? $ Fn T String (-> Bool) (:generics T)
+            .get $ Fn T String
+              -> $ Fn respo.schema/StateValue $ -> Bool
+              :generics T
+            .set! $ Fn T String
+              Fn respo.schema/StateValue $ -> Bool
+              -> JsObject
+              :generics T
+            .delete! $ Fn T String (-> Bool) (:generics T)
+          :examples $ []
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:delete! |delete) (:get |get) (:has? |has) (:set! |set)
+          :schema $ quote Trait
+          :tags $ #{} :internal
         'assoc-struct-field $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn assoc-struct-field (state k v)
             let
@@ -3900,6 +3935,17 @@
                   fn (error) (assert= |[Respo/test]-expected-CursorTestState error) (swap! caught inc)
               assert= 5 @caught
             :tags $ #{} :unit
+        'create-js-type-ref-validators $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn create-js-type-ref-validators ()
+            if
+              &= (&get-calcit-backend) :js
+              Some $ unsafe-coerce (calcit.js/new js/Map) respo.cursor/JsTypeRefValidatorMap
+              , None
+          :examples $ []
+          :schema $ quote $ Fn
+            -> $ Option JsTypeRefValidatorMap
+            :features :js-ffi
+          :tags $ #{} :internal
         'extract-owner-ns $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn extract-owner-ns (has-owner? full-name)
             if has-owner?
@@ -4195,9 +4241,21 @@
               (&= qualified-ref |calcit.core/CirruNode) (js-cirru-node? v)
               (&= qualified-ref |respo.cursor/CursorUnlistedDensity)
                 or (string? v) (number? v)
-              true false
+              true $ match js-type-ref-validators
+                (:none) false
+                (:some registry)
+                  if (.has? registry qualified-ref)
+                    let
+                        validator $ .get registry qualified-ref
+                      validator $ unsafe-coerce v respo.schema/StateValue
+                    , false
           :examples $ []
           :schema $ quote $ Fn Dynamic String (-> Bool) (:features :erased-cache :js-ffi) (:open :decode)
+          :tags $ #{} :internal
+        'js-type-ref-validators $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ def js-type-ref-validators (create-js-type-ref-validators)
+          :examples $ []
+          :schema $ quote $ Option JsTypeRefValidatorMap
           :tags $ #{} :internal
         'js-value-matches-type-key-in-env? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn js-value-matches-type-key-in-env? (v type-key owner-ns type-env)
@@ -4222,6 +4280,8 @@
                           (&= kind |Tag) (tag? v)
                           (&= kind |Symbol) (symbol? v)
                           (&= kind |Buffer) (buffer? v)
+                          (&= kind |JsObject)
+                            &= (type-of v) :js-object
                           (&= kind |Never) false
                           true false
                       , false
@@ -4334,11 +4394,71 @@
                     if (&>= key-len 2)
                       let
                           s-key $ &list:nth type-key 1
+                          s-args $ if (&>= key-len 3) (&list:nth type-key 2) ([])
                         if (struct? v)
                           match (calcit.core/struct-definition v)
                             (:none) false
                             (:some v-def)
-                              js-nominal-def-matches-key? (unsafe-coerce v-def respo.cursor/JsNominalDef) s-key
+                              let
+                                  host-def $ unsafe-coerce v-def respo.cursor/JsNominalDef
+                                if (js-nominal-def-matches-key? host-def s-key)
+                                  let
+                                      full-s-key $ if
+                                        and (list? s-key)
+                                          &>= (&list:count s-key) 5
+                                        , s-key $ unsafe-coerce host-def.:cmp-key (List Dynamic)
+                                    if (list? full-s-key)
+                                      if
+                                        &>= (&list:count full-s-key) 5
+                                        let
+                                            expected-owner $ &list:nth full-s-key 0
+                                            field-names $ &list:nth full-s-key 2
+                                            field-types $ &list:nth full-s-key 3
+                                            generics $ &list:nth full-s-key 4
+                                            struct-owner-ns $ if (string? expected-owner) (extract-owner-ns true expected-owner) owner-ns
+                                          if (list? field-names)
+                                            if (list? field-types)
+                                              if (list? generics)
+                                                if (list? s-args)
+                                                  if
+                                                    and
+                                                      &= (&list:count field-names) (&list:count field-types)
+                                                      &= (&list:count generics) (&list:count s-args)
+                                                    let
+                                                        gen-len $ &list:count generics
+                                                        child-env $ loop
+                                                            g-idx 0
+                                                            acc $ unsafe-coerce ({}) (Map String Dynamic)
+                                                          if (&>= g-idx gen-len) acc $ let
+                                                              g-name $ &list:nth generics g-idx
+                                                            if (string? g-name)
+                                                              recur (inc g-idx)
+                                                                &map:assoc acc g-name $ [] (&list:nth s-args g-idx) owner-ns type-env
+                                                              recur (inc g-idx) acc
+                                                        fields-map $ &struct:to-map v
+                                                        f-len $ &list:count field-names
+                                                      loop
+                                                          f-idx 0
+                                                        if (&>= f-idx f-len) true $ let
+                                                            f-name $ &list:nth field-names f-idx
+                                                            f-type $ &list:nth field-types f-idx
+                                                          if (string? f-name)
+                                                            match
+                                                              &map:get fields-map $ turn-tag f-name
+                                                              (:none) false
+                                                              (:some f-val)
+                                                                if (js-value-matches-type-key-in-env? f-val f-type struct-owner-ns child-env)
+                                                                  recur $ inc f-idx
+                                                                  , false
+                                                            , false
+                                                    , false
+                                                  , false
+                                                , false
+                                              , false
+                                            , false
+                                        if (list? s-args) (empty? s-args) false
+                                      if (list? s-args) (empty? s-args) false
+                                  , false
                           , false
                       , false
                   (&= code 14)
@@ -4351,95 +4471,102 @@
                             match (calcit.core/enum-definition v)
                               (:none) false
                               (:some v-def)
-                                if
-                                  js-nominal-def-matches-key? (unsafe-coerce v-def respo.cursor/JsNominalDef) e-key
-                                  if
-                                    &>= (&list:count e-key) 5
+                                let
+                                    host-def $ unsafe-coerce v-def respo.cursor/JsNominalDef
+                                  if (js-nominal-def-matches-key? host-def e-key)
                                     let
-                                        expected-owner $ &list:nth e-key 0
-                                        generics $ &list:nth e-key 2
-                                        variants $ &list:nth e-key 4
-                                        enum-owner-ns $ if (string? expected-owner) (extract-owner-ns true expected-owner) owner-ns
-                                      if (list? generics)
-                                        if (list? e-args)
-                                          if (list? variants)
-                                            if
-                                              &= (&list:count generics) (&list:count e-args)
-                                              let
-                                                  gen-len $ &list:count generics
-                                                  child-env $ loop
-                                                      g-idx 0
-                                                      acc $ unsafe-coerce ({}) (Map String Dynamic)
-                                                    if (&>= g-idx gen-len) acc $ let
-                                                        g-name $ &list:nth generics g-idx
-                                                      if (string? g-name)
-                                                        recur (inc g-idx)
-                                                          &map:assoc acc g-name $ [] (&list:nth e-args g-idx) owner-ns type-env
-                                                        recur (inc g-idx) acc
-                                                  host-enum $ unsafe-coerce v respo.cursor/JsEnumValue
-                                                  active-tag host-enum.:tag
-                                                  payloads $ unsafe-coerce host-enum.:fields $ List Dynamic
-                                                  var-len $ &list:count variants
-                                                if (list? payloads)
-                                                  loop
-                                                      v-idx 0
-                                                    if (&>= v-idx var-len) false $ let
-                                                        variant-entry $ &list:nth variants v-idx
-                                                      if (list? variant-entry)
-                                                        if
-                                                          and
-                                                            &>= (&list:count variant-entry) 2
-                                                            &= (&list:nth variant-entry 0) active-tag
-                                                          let
-                                                              declared-payloads $ &list:nth variant-entry 1
-                                                            if (list? declared-payloads)
+                                        full-e-key $ if
+                                          &>= (&list:count e-key) 5
+                                          , e-key $ unsafe-coerce host-def.:cmp-key (List Dynamic)
+                                      if (list? full-e-key)
+                                        if
+                                          &>= (&list:count full-e-key) 5
+                                          let
+                                              expected-owner $ &list:nth full-e-key 0
+                                              generics $ &list:nth full-e-key 2
+                                              variants $ &list:nth full-e-key 4
+                                              enum-owner-ns $ if (string? expected-owner) (extract-owner-ns true expected-owner) owner-ns
+                                            if (list? generics)
+                                              if (list? e-args)
+                                                if (list? variants)
+                                                  if
+                                                    &= (&list:count generics) (&list:count e-args)
+                                                    let
+                                                        gen-len $ &list:count generics
+                                                        child-env $ loop
+                                                            g-idx 0
+                                                            acc $ unsafe-coerce ({}) (Map String Dynamic)
+                                                          if (&>= g-idx gen-len) acc $ let
+                                                              g-name $ &list:nth generics g-idx
+                                                            if (string? g-name)
+                                                              recur (inc g-idx)
+                                                                &map:assoc acc g-name $ [] (&list:nth e-args g-idx) owner-ns type-env
+                                                              recur (inc g-idx) acc
+                                                        host-enum $ unsafe-coerce v respo.cursor/JsEnumValue
+                                                        active-tag host-enum.:tag
+                                                        payloads $ unsafe-coerce host-enum.:fields $ List Dynamic
+                                                        var-len $ &list:count variants
+                                                      if (list? payloads)
+                                                        loop
+                                                            v-idx 0
+                                                          if (&>= v-idx var-len) false $ let
+                                                              variant-entry $ &list:nth variants v-idx
+                                                            if (list? variant-entry)
                                                               if
-                                                                &= (&list:count payloads) (&list:count declared-payloads)
+                                                                and
+                                                                  &>= (&list:count variant-entry) 2
+                                                                  &= (&list:nth variant-entry 0) active-tag
                                                                 let
-                                                                    p-len $ &list:count declared-payloads
-                                                                  loop
-                                                                      p-idx 0
-                                                                    if (&>= p-idx p-len) true $ if
-                                                                      js-value-matches-type-key-in-env? (&list:nth payloads p-idx) (&list:nth declared-payloads p-idx) enum-owner-ns child-env
-                                                                      recur $ inc p-idx
+                                                                    declared-payloads $ &list:nth variant-entry 1
+                                                                  if (list? declared-payloads)
+                                                                    if
+                                                                      &= (&list:count payloads) (&list:count declared-payloads)
+                                                                      let
+                                                                          p-len $ &list:count declared-payloads
+                                                                        loop
+                                                                            p-idx 0
+                                                                          if (&>= p-idx p-len) true $ if
+                                                                            js-value-matches-type-key-in-env? (&list:nth payloads p-idx) (&list:nth declared-payloads p-idx) enum-owner-ns child-env
+                                                                            recur $ inc p-idx
+                                                                            , false
                                                                       , false
-                                                                , false
-                                                              , false
-                                                          recur $ inc v-idx
-                                                        recur $ inc v-idx
+                                                                    , false
+                                                                recur $ inc v-idx
+                                                              recur $ inc v-idx
+                                                        , false
+                                                    , false
                                                   , false
+                                                , false
                                               , false
-                                            , false
-                                          , false
+                                          let
+                                              expected-owner $ &list:nth e-key 0
+                                            cond
+                                                &= expected-owner |calcit.core/Option
+                                                if (list? e-args)
+                                                  if
+                                                    &= (&list:count e-args) 1
+                                                    match
+                                                      unsafe-coerce v $ Option Dynamic
+                                                      (:none) true
+                                                      (:some inner)
+                                                        js-value-matches-type-key-in-env? inner (&list:nth e-args 0) owner-ns type-env
+                                                    , false
+                                                  , false
+                                              (&= expected-owner |calcit.core/Result)
+                                                if (list? e-args)
+                                                  if
+                                                    &= (&list:count e-args) 2
+                                                    match
+                                                      unsafe-coerce v $ Result Dynamic Dynamic
+                                                      (:ok ok-v)
+                                                        js-value-matches-type-key-in-env? ok-v (&list:nth e-args 0) owner-ns type-env
+                                                      (:err err-v)
+                                                        js-value-matches-type-key-in-env? err-v (&list:nth e-args 1) owner-ns type-env
+                                                    , false
+                                                  , false
+                                              true $ and (list? e-args) (empty? e-args)
                                         , false
-                                    let
-                                        expected-owner $ &list:nth e-key 0
-                                      cond
-                                          &= expected-owner |calcit.core/Option
-                                          if (list? e-args)
-                                            if
-                                              &= (&list:count e-args) 1
-                                              match
-                                                unsafe-coerce v $ Option Dynamic
-                                                (:none) true
-                                                (:some inner)
-                                                  js-value-matches-type-key-in-env? inner (&list:nth e-args 0) owner-ns type-env
-                                              , false
-                                            , false
-                                        (&= expected-owner |calcit.core/Result)
-                                          if (list? e-args)
-                                            if
-                                              &= (&list:count e-args) 2
-                                              match
-                                                unsafe-coerce v $ Result Dynamic Dynamic
-                                                (:ok ok-v)
-                                                  js-value-matches-type-key-in-env? ok-v (&list:nth e-args 0) owner-ns type-env
-                                                (:err err-v)
-                                                  js-value-matches-type-key-in-env? err-v (&list:nth e-args 1) owner-ns type-env
-                                              , false
-                                            , false
-                                        true $ and (list? e-args) (empty? e-args)
-                                  , false
+                                    , false
                             , false
                           , false
                       , false
@@ -4473,6 +4600,25 @@
                 raise $ str-spaced |unknown-state-to-merge state
           :examples $ []
           :schema $ quote $ Fn Dynamic respo.schema/StateValue respo.schema/StateValue (-> respo.schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
+        'register-type-ref-validator! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn register-type-ref-validator! (qualified-ref validator)
+            match js-type-ref-validators
+              (:none) &unit
+              (:some registry)
+                do (.set! registry qualified-ref validator) &unit
+          :examples $ []
+          :schema $ quote $ Fn String
+            Fn respo.schema/StateValue $ -> Bool
+            -> Unit
+            :features :js-ffi
+        'unregister-type-ref-validator! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn unregister-type-ref-validator! (qualified-ref)
+            match js-type-ref-validators
+              (:none) &unit
+              (:some registry)
+                do (.delete! registry qualified-ref) &unit
+          :examples $ []
+          :schema $ quote $ Fn String (-> Unit) (:features :js-ffi)
         'update-state-map $ %{} 'CodeEntry
           :doc "|Update a CoordKey state map while preserving its root type and legacy branch behavior."
           :code $ quote $ defn update-state-map (states cursor new-state)
@@ -4791,6 +4937,38 @@
                   get-state-at s-failed $ [] :panel :data :action
                 assert= true reject-ready-num
                 assert= true reject-failed-num
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry
+              :name |validates-nested-generic-struct-and-deep-enum-payloads
+              :code $ quote $ let
+                  ready-ok $ respo.resource/resource-ready 1 $ respo.resource/resource-idle (Some |ok)
+                  ready-bad $ respo.resource/resource-ready 1 $ respo.resource/resource-idle (Some 42)
+                  deep-ok $ [] $ []
+                    [] $ respo.resource/resource-ready 1 |ok
+                  deep-bad $ [] $ []
+                    [] $ respo.resource/resource-ready 1 42
+                  initial $ CursorNestedGenericTestState :resource-action (respo.resource/resource-started 0) :host-action (respo.resource/resource-started 0) :deep-actions $ []
+                  states $ update-state-tree ({}) ([] :panel) initial
+                  s-ok $ update-state-tree-kv states ([] :panel) :resource-action ready-ok
+                  s-deep $ update-state-tree-kv s-ok ([] :panel) :deep-actions deep-ok
+                  reject-bad-struct $ try
+                    do
+                      update-state-tree-kv s-deep ([] :panel) :resource-action ready-bad
+                      , false
+                    fn (_e) true
+                  reject-bad-deep $ try
+                    do
+                      update-state-tree-kv s-deep ([] :panel) :deep-actions deep-bad
+                      , false
+                    fn (_e) true
+                assert=
+                  Some $ respo.schema/state-value ready-ok
+                  get-state-at s-ok $ [] :panel :data :resource-action
+                assert=
+                  Some $ respo.schema/state-value deep-ok
+                  get-state-at s-deep $ [] :panel :data :deep-actions
+                assert= true reject-bad-struct
+                assert= true reject-bad-deep
               :tags $ #{} :regression :unit
         'update-state-tree-merge $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-state-tree-merge (states cursor state0 changes)

@@ -5,6 +5,7 @@ import * as c from '../js-out/calcit.core.mjs';
 import {
   CursorDynamicActionTestState,
   CursorFlexTestState,
+  CursorNestedGenericTestState,
   CursorNominalMode as CursorOwnedMode,
   CursorNominalPeer as CursorOwnedPeer,
   CursorStrictFieldTestState,
@@ -12,6 +13,8 @@ import {
   coerce_cursor_test_state,
   get_state_at,
   js_value_matches_type_key$q,
+  register_type_ref_validator_$x_,
+  unregister_type_ref_validator_$x_,
   update_state_map_path,
   update_state_tree,
   update_state_tree_kv,
@@ -19,10 +22,12 @@ import {
 } from '../js-out/respo.cursor.mjs';
 import {
   resource_failed,
+  resource_idle,
   resource_ready,
   resource_started,
 } from '../js-out/respo.resource.mjs';
 import {
+  CursorAppDensityTestState,
   CursorNominalMode as ForeignOwnedMode,
   CursorNominalPeer as ForeignOwnedPeer,
 } from '../js-out/respo.app.schema.mjs';
@@ -299,6 +304,82 @@ test('Struct field writes allow Dynamic fields and validate parameterized enum p
     assert.throws(() => update_state_tree_kv(sFailed, path(tags.panel), f.action, invalidAction), /Struct field type mismatch/);
     assert.throws(() => update_state_tree_merge(sFailed, path(tags.panel), initial, c._$n__$M_(f.action, invalidAction)), /Struct field type mismatch/);
   }
+});
+
+test('Struct field writes validate application-defined unions via registered validators and stay fail-closed when unregistered', () => {
+  const densityTag = c.turn_tag('density');
+  const initial = c._$n__PCT__$M_(CursorAppDensityTestState, densityTag, 'compact');
+  const states = update_state_tree(c._$n__$M_(), path(tags.panel), initial);
+
+  assert.throws(() => update_state_tree_kv(states, path(tags.panel), densityTag, 4), /Struct field type mismatch/);
+  assert.throws(() => update_state_tree_merge(states, path(tags.panel), initial, c._$n__$M_(densityTag, 4)), /Struct field type mismatch/);
+
+  register_type_ref_validator_$x_('respo.app.schema/AppDensity', v => typeof v === 'string' || typeof v === 'number');
+  try {
+    const sNum = update_state_tree_kv(states, path(tags.panel), densityTag, 4);
+    assert.equal(stateAt(sNum, path(tags.panel, tags.data, densityTag)), 4);
+    const sStr = update_state_tree_merge(sNum, path(tags.panel), initial, c._$n__$M_(densityTag, 'wide'));
+    assert.equal(stateAt(sStr, path(tags.panel, tags.data, densityTag)), 'wide');
+    assert.throws(() => update_state_tree_kv(sStr, path(tags.panel), densityTag, true), /Struct field type mismatch/);
+    assert.throws(() => update_state_tree_merge(sStr, path(tags.panel), initial, c._$n__$M_(densityTag, true)), /Struct field type mismatch/);
+  } finally {
+    unregister_type_ref_validator_$x_('respo.app.schema/AppDensity');
+  }
+
+  assert.throws(() => update_state_tree_kv(states, path(tags.panel), densityTag, 4), /Struct field type mismatch/);
+});
+
+test('Struct field writes validate nested generic structs, JsObject payloads, and depth > 4 parameterized enums', () => {
+  const f = c.init_tags(['resource-action', 'host-action', 'deep-actions']);
+  const optTags = c.init_tags(['none', 'some']);
+  const optSome = v => c._PCT__$o__$o_(c.Option, optTags.some, v);
+  const initial = c._$n__PCT__$M_(
+    CursorNestedGenericTestState,
+    f['resource-action'], resource_started(0),
+    f['host-action'], resource_started(0),
+    f['deep-actions'], c.arrayToList([]),
+  );
+  const states = update_state_tree(c._$n__$M_(), path(tags.panel), initial);
+
+  // Generic Struct inside Enum payload: ResourceState<String, String> validates fields recursively.
+  const validResourceAction = resource_ready(1, resource_idle(optSome('ok')));
+  const sRes = update_state_tree_kv(states, path(tags.panel), f['resource-action'], validResourceAction);
+  assert.equal(stateAt(sRes, path(tags.panel, tags.data, f['resource-action'])), validResourceAction);
+  const validResourceMerge = resource_ready(2, resource_idle(optSome('merged')));
+  const sResMerge = update_state_tree_merge(sRes, path(tags.panel), initial, c._$n__$M_(f['resource-action'], validResourceMerge));
+  assert.equal(stateAt(sResMerge, path(tags.panel, tags.data, f['resource-action'])), validResourceMerge);
+
+  const badResourceAction = resource_ready(1, resource_idle(optSome(42)));
+  assert.throws(() => update_state_tree_kv(sResMerge, path(tags.panel), f['resource-action'], badResourceAction), /Struct field type mismatch/);
+  assert.throws(() => update_state_tree_merge(sResMerge, path(tags.panel), initial, c._$n__$M_(f['resource-action'], badResourceAction)), /Struct field type mismatch/);
+
+  // JsObject payload in parameterized Enum ([1, "JsObject"]) accepts JS host objects and rejects Numbers/unrecognized primitives.
+  const hostObj = { ok: true };
+  const validHostAction = resource_ready(1, hostObj);
+  const sHost = update_state_tree_kv(sResMerge, path(tags.panel), f['host-action'], validHostAction);
+  assert.equal(stateAt(sHost, path(tags.panel, tags.data, f['host-action'])), validHostAction);
+  const hostObjMerged = { ok: false };
+  const mergedHostAction = resource_ready(2, hostObjMerged);
+  const sHostMerge = update_state_tree_merge(sHost, path(tags.panel), initial, c._$n__$M_(f['host-action'], mergedHostAction));
+  assert.equal(stateAt(sHostMerge, path(tags.panel, tags.data, f['host-action'])), mergedHostAction);
+
+  for (const invalidHostAction of [resource_ready(1, 42), resource_ready(1, 'text')]) {
+    assert.throws(() => update_state_tree_kv(sHostMerge, path(tags.panel), f['host-action'], invalidHostAction), /Struct field type mismatch/);
+    assert.throws(() => update_state_tree_merge(sHostMerge, path(tags.panel), initial, c._$n__$M_(f['host-action'], invalidHostAction)), /Struct field type mismatch/);
+  }
+  assert.equal(js_value_matches_type_key$q(hostObj, c.arrayToList([1, 'UnknownPrimitive']), 'app.schema'), false);
+
+  // Depth > 4 nested Enum (cmpKey omitted variants in field key) still resolves definition variants and keeps field type arguments.
+  const deepValid = c.arrayToList([c.arrayToList([c.arrayToList([resource_ready(1, 'ok')])])]);
+  const sDeep = update_state_tree_kv(sHostMerge, path(tags.panel), f['deep-actions'], deepValid);
+  assert.equal(stateAt(sDeep, path(tags.panel, tags.data, f['deep-actions'])), deepValid);
+  const deepValidMerge = c.arrayToList([c.arrayToList([c.arrayToList([resource_ready(2, 'ok-2')])])]);
+  const sDeepMerge = update_state_tree_merge(sDeep, path(tags.panel), initial, c._$n__$M_(f['deep-actions'], deepValidMerge));
+  assert.equal(stateAt(sDeepMerge, path(tags.panel, tags.data, f['deep-actions'])), deepValidMerge);
+
+  const deepInvalid = c.arrayToList([c.arrayToList([c.arrayToList([resource_ready(1, 42)])])]);
+  assert.throws(() => update_state_tree_kv(sDeepMerge, path(tags.panel), f['deep-actions'], deepInvalid), /Struct field type mismatch/);
+  assert.throws(() => update_state_tree_merge(sDeepMerge, path(tags.panel), initial, c._$n__$M_(f['deep-actions'], deepInvalid)), /Struct field type mismatch/);
 });
 
 test('native framework regressions emit no dynamic method or untyped host access warnings', () => {
