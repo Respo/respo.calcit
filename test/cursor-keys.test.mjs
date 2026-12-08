@@ -2,7 +2,24 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import * as c from '../js-out/calcit.core.mjs';
-import { CursorFlexTestState, CursorTestState, coerce_cursor_test_state, get_state_at, update_state_map_path, update_state_tree, update_state_tree_kv, update_state_tree_merge } from '../js-out/respo.cursor.mjs';
+import {
+  CursorFlexTestState,
+  CursorNominalMode as CursorOwnedMode,
+  CursorNominalPeer as CursorOwnedPeer,
+  CursorStrictFieldTestState,
+  CursorTestState,
+  coerce_cursor_test_state,
+  get_state_at,
+  js_value_matches_type_key$q,
+  update_state_map_path,
+  update_state_tree,
+  update_state_tree_kv,
+  update_state_tree_merge,
+} from '../js-out/respo.cursor.mjs';
+import {
+  CursorNominalMode as ForeignOwnedMode,
+  CursorNominalPeer as ForeignOwnedPeer,
+} from '../js-out/respo.app.schema.mjs';
 import { EventConfig, ListenerMode } from '../js-out/respo.schema.mjs';
 import { _GT__GT_ as child_states } from '../js-out/respo.core.mjs';
 
@@ -183,6 +200,63 @@ test('Struct field writes validate against declared union and nullable types and
   assert.throws(() => update_state_tree_merge(s3, path(tags.panel), original, c._$n__$M_(fields.title, 42)));
   assert.throws(() => update_state_tree_kv(s3, path(tags.panel), fields.title, null));
   assert.throws(() => update_state_tree_kv(s3, path(tags.panel), fields.size, true));
+});
+
+test('Struct field writes enforce UInt8 bounds, qualified Struct/Enum owners, and reject unresolved unions', () => {
+  const f = c.init_tags(['byte', 'density', 'peer', 'mode', 'label', 'alpha', 'beta']);
+  const ownedPeer = c._$n__PCT__$M_(CursorOwnedPeer, f.label, 'cursor-ns');
+  const ownedPeerNext = c._$n__PCT__$M_(CursorOwnedPeer, f.label, 'cursor-ns-2');
+  const foreignPeer = c._$n__PCT__$M_(ForeignOwnedPeer, f.label, 'app-schema-ns');
+  const ownedAlpha = c._PCT__$o__$o_(CursorOwnedMode, f.alpha);
+  const ownedBeta = c._PCT__$o__$o_(CursorOwnedMode, f.beta);
+  const foreignBeta = c._PCT__$o__$o_(ForeignOwnedMode, f.beta);
+
+  const initial = c._$n__PCT__$M_(
+    CursorStrictFieldTestState,
+    f.byte, 128,
+    f.density, 'compact',
+    f.peer, ownedPeer,
+    f.mode, ownedAlpha,
+  );
+  const states = update_state_tree(c._$n__$M_(), path(tags.panel), initial);
+
+  // Code-2 numeric refinement (UInt8): 0 and 255 stay valid; 256, negative, fractional, NaN reject.
+  const s0 = update_state_tree_kv(states, path(tags.panel), f.byte, 0);
+  assert.equal(stateAt(s0, path(tags.panel, tags.data, f.byte)), 0);
+  const s255 = update_state_tree_kv(s0, path(tags.panel), f.byte, 255);
+  assert.equal(stateAt(s255, path(tags.panel, tags.data, f.byte)), 255);
+  for (const outOfRange of [256, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(() => update_state_tree_kv(s255, path(tags.panel), f.byte, outOfRange), /Struct field type mismatch/);
+    assert.throws(() => update_state_tree_merge(s255, path(tags.panel), initial, c._$n__$M_(f.byte, outOfRange)), /Struct field type mismatch/);
+  }
+
+  // Code-13 Struct & Code-14 Enum: same shortName from a different namespace must be rejected.
+  const sPeer = update_state_tree_kv(s255, path(tags.panel), f.peer, ownedPeerNext);
+  assert.equal(stateAt(sPeer, path(tags.panel, tags.data, f.peer)), ownedPeerNext);
+  assert.throws(() => update_state_tree_kv(sPeer, path(tags.panel), f.peer, foreignPeer), /Struct field type mismatch/);
+  assert.throws(() => update_state_tree_merge(sPeer, path(tags.panel), initial, c._$n__$M_(f.peer, foreignPeer)), /Struct field type mismatch/);
+
+  const sMode = update_state_tree_kv(sPeer, path(tags.panel), f.mode, ownedBeta);
+  assert.equal(stateAt(sMode, path(tags.panel, tags.data, f.mode)), ownedBeta);
+  assert.throws(() => update_state_tree_kv(sMode, path(tags.panel), f.mode, foreignBeta), /Struct field type mismatch/);
+  assert.throws(() => update_state_tree_merge(sMode, path(tags.panel), initial, c._$n__$M_(f.mode, foreignBeta)), /Struct field type mismatch/);
+
+  // Unowned nominal definitions match only unowned type keys, never qualified expected owners.
+  const unownedStructKey = c.arrayToList([13, c.arrayToList([null, 'CursorNominalPeer', c.arrayToList(['label'])]), c.arrayToList([])]);
+  assert.equal(js_value_matches_type_key$q(ownedPeer, unownedStructKey, ''), false);
+
+  // Code-20 unlisted union & fallback codes (0, 4, 21, 99) fail closed rather than accepting true.
+  assert.throws(() => update_state_tree_kv(sMode, path(tags.panel), f.density, true), /Struct field type mismatch/);
+  assert.throws(() => update_state_tree_merge(sMode, path(tags.panel), initial, c._$n__$M_(f.density, true)), /Struct field type mismatch/);
+  for (const unresolvableKey of [
+    c.arrayToList([0]),
+    c.arrayToList([4, 'T']),
+    c.arrayToList([20, 'app.schema/Density', c.arrayToList([])]),
+    c.arrayToList([21, 'slot']),
+    c.arrayToList([99]),
+  ]) {
+    assert.equal(js_value_matches_type_key$q(true, unresolvableKey, 'app.schema'), false);
+  }
 });
 
 test('native framework regressions emit no dynamic method or untyped host access warnings', () => {

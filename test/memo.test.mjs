@@ -152,3 +152,48 @@ test('data identities resolve hash collisions and survive key reorder without re
   assert.throws(() => m.data_key(false), /requires-managed-memo-frame/);
   m.reset_component_caches_$x_();
 });
+
+test('bucketed memo index isolates callbacks, reuses large object-keyed lists without linear scan, and prunes inactive rows', () => {
+  m.reset_component_caches_$x_();
+  let callsA = 0;
+  let callsB = 0;
+  const renderA = (id, label) => { callsA++; return `A:${id}:${label}`; };
+  const renderB = (id, label) => { callsB++; return `B:${id}:${label}`; };
+  const rowCount = 600;
+  const rowKeys = Array.from({ length: rowCount }, (_, i) => c.arrayToList(['row', i]));
+
+  m.begin_memo_frame_$x_();
+  for (let i = 0; i < rowCount; i++) {
+    assert.equal(m.memo_value_by(rowKeys[i], renderA, i, 'v1'), `A:${i}:v1`);
+    assert.equal(m.memo_value_by(rowKeys[i], renderB, i, 'v1'), `B:${i}:v1`);
+  }
+  m.finish_memo_frame_$x_();
+  assert.equal(callsA, rowCount);
+  assert.equal(callsB, rowCount);
+  assert.equal(m.component_cache_size(), rowCount * 2);
+
+  // Reusing all 600 object-keyed rows with fresh equal List keys hits without recomputation.
+  m.begin_memo_frame_$x_();
+  for (let i = 0; i < rowCount; i++) {
+    const freshKey = c.arrayToList(['row', i]);
+    assert.equal(m.memo_value_by(freshKey, renderA, i, 'v1'), `A:${i}:v1`);
+    assert.equal(m.memo_value_by(freshKey, renderB, i, 'v1'), `B:${i}:v1`);
+  }
+  m.finish_memo_frame_$x_();
+  assert.equal(callsA, rowCount);
+  assert.equal(callsB, rowCount);
+  assert.equal(m.component_cache_size(), rowCount * 2);
+
+  // Changing one row's argument recomputes only that row, and omitting renderB prunes all B entries.
+  m.begin_memo_frame_$x_();
+  for (let i = 0; i < rowCount; i++) {
+    const freshKey = c.arrayToList(['row', i]);
+    const label = i === 42 ? 'v2' : 'v1';
+    assert.equal(m.memo_value_by(freshKey, renderA, i, label), `A:${i}:${label}`);
+  }
+  m.finish_memo_frame_$x_();
+  assert.equal(callsA, rowCount + 1);
+  assert.equal(callsB, rowCount);
+  assert.equal(m.component_cache_size(), rowCount);
+  m.reset_component_caches_$x_();
+});
