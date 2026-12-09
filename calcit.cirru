@@ -8175,10 +8175,10 @@
               if (starts-with? prop-str |data-)
                 if (calcit.core/non-nil? prop-value)
                   do
-                    -> target .-dataset $ js-set (.!slice prop-str 5) prop-value
+                    -> target .-dataset $ calcit.js/js-set (.!slice prop-str 5) prop-value
                     , &unit
                   do
-                    -> target .-dataset $ js-delete $ .!slice prop-str 5
+                    -> target .-dataset $ calcit.js/js-delete $ .!slice prop-str 5
                     , &unit
                 if (svg-target? target)
                   set-svg-prop! target p $ if (calcit.core/non-nil? prop-value)
