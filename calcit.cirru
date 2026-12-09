@@ -1364,7 +1364,9 @@
         '*dispatch-fn $ %{} 'CodeEntry
           :doc "|internal Ref storing the dispatch function. used to handle events and state updates throughout the application."
           :code $ quote $ defref *dispatch-fn
-            fn (op) (raise |[Respo]-dispatch-before-render)
+            fn (op)
+              hint-fn $ Fn *dispatch-op (-> Unit) (:features :io :state)
+              raise |[Respo]-dispatch-before-render
           :examples $ []
           :schema $ quote $ Ref
             Fn *dispatch-op (-> Unit) (:features :io :state)
@@ -9644,7 +9646,9 @@
               assert |JS-HTML-keeps-escaped-attributes-and-styles $ = "|<div data-name=\"y\" style=\"content:d&quot;e&quot;f;\" value=\"a&quot;b&quot;c\"></div>" $ make-string tree
             assert |JS-SSR-omits-ref-callbacks $ = |<div></div> $ make-string
               div $ {} $ :ref
-                fn (_target) &unit
+                fn (_target)
+                  hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit) (:features :js-ffi)
+                  , &unit
             assert |Node-without-Canvas-uses-zero-width $ = 0 $ text-width |demo 16 |sans-serif
             let
                 render-count $ ref 0
