@@ -81,6 +81,11 @@ jobs:
             calcit calcit.cirru analyze check-examples --ns "$ns" --js
           done
 
+      - name: Run resource and SSR smoke entry
+        run: |
+          calcit --init-fn respo.test.main/main! --reload-fn respo.test.main/reload! js
+          node test.mjs
+
       - name: Check framework definitions and dynamic methods
         run: yarn check-framework-types
 

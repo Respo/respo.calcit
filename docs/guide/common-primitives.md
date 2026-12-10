@@ -174,21 +174,23 @@ ref 适用于焦点、测量、第三方控件等命令式浏览器集成。不�
 `respo.resource` 将请求执行与应用状态分开。`load-resource!` 发出不可变的 `ResourceAction`，应用 updater 通过纯函数 `resource-reducer` 应用这些 action。
 
 ```cirru.no-check
-; 应用 schema 中
-defenum Op
-  :reload
-  :resource ResourceAction
+; 示例：将宿主结果验证为 String，再传入类型化的应用 action
+defn decode-resource-action (action)
+  hint-fn $ Fn (ResourceAction JsValue JsValue) (-> (ResourceAction String String)) (:features :js-ffi)
+  match action
+    (:started id) (resource-started id)
+    (:ready id raw)
+      match (js-value:as-string raw)
+        (:some value) (resource-ready id value)
+        (:none) (resource-failed id |expected-string)
+    (:failed id error)
+      resource-failed id $ :message $ shared/normalize-error error
 
-; updater 中
-(:resource action)
-update store :tasks-resource $ fn (state)
-  resource-reducer state action
-
-; 事件或 effect 边界中
+; 调用方声明 :io、:state、:js-ffi；d! 使用应用自己的类型化 dispatch
 load-resource!
-  fn () (js/fetch |/api/tasks)
+  fn () |example
   fn (action)
-    d! $ :: :resource action
+    d! $ :: :resource $ decode-resource-action action
 ```
 
 使用 `resource-idle` 创建初始状态。reducer 生成以下状态：
@@ -201,7 +203,7 @@ load-resource!
 | `:ready` | 最新请求完成 |
 | `:error` | 最新请求失败，保留旧数据 |
 
-每个请求有一个数字 ID。来自旧请求的完成或失败 action 会返回当前状态原值，防止过期响应覆盖新数据。`load-resource!` 接受普通值或兼容 Promise 的结果，并将同步抛出的错误转换为 `:failed` action。
+每个请求有一个数字 ID。来自旧请求的完成或失败 action 会返回当前状态原值，防止过期响应覆盖新数据。`load-resource!` 接受普通值或兼容 Promise 的结果，并将同步抛出的错误转换为 `:failed` action。成功值和错误以 `JsValue` 提供；应用应按自身合同验证，再转成具体类型。
 
 `load-resource!` 只调用一次 fetcher。Promise 链中的失败，包括发出 `:ready` action 时抛出的异常，都会转换为相同请求 ID 的 `:failed` action。已完成的 `:ready` 状态即使有效 payload 为 `nil`，后续加载也进入刷新流程；加载状态根据资源状态判断。
 

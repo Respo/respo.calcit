@@ -8775,21 +8775,21 @@
                     value $ fetch-resource
                   shared/promise-observe! value
                     fn (ready-value)
-                      hint-fn $ Fn Dynamic $ -> Unit
-                      emit-action! $ resource-ready request-id ready-value
+                      hint-fn $ Fn (JsNullish JsObject) (-> Unit) (:features :io :state :js-ffi)
+                      emit-action! $ resource-ready request-id $ js-value:from ready-value
                     fn (error)
-                      hint-fn $ Fn Dynamic $ -> Unit
-                      emit-action! $ resource-failed request-id error
+                      hint-fn $ Fn (JsNullish JsObject) (-> Unit) (:features :io :state :js-ffi)
+                      emit-action! $ resource-failed request-id $ js-value:from error
                 fn (error)
-                  emit-action! $ resource-failed request-id error
+                  emit-action! $ resource-failed request-id $ js-value:from error
               , request-id
           :examples $ []
           :schema $ quote $ Fn
-            Fn $ -> T
-            Fn (ResourceAction Dynamic Dynamic) (-> Unit)
+            Fn (-> T) (:features :io :state)
+            Fn (respo.resource/ResourceAction JsValue JsValue) (-> Unit) (:features :io :state)
             -> Number
             :generics T
-            :features :js-ffi
+            :features :io :js-ffi :state
         'next-resource-id! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn next-resource-id! ()
             let
@@ -9662,28 +9662,35 @@
             let
                 calls $ ref 0
                 actions $ ref $ assert-type ([])
-                  List $ respo.resource/ResourceAction Dynamic Dynamic
+                  List $ respo.resource/ResourceAction JsValue JsValue
                 request-id $ load-resource!
                   fn () (swap! calls inc) |ready
-                  fn (action) (swap! actions conj action) &unit
+                  fn (action)
+                    hint-fn $ Fn (respo.resource/ResourceAction JsValue JsValue) (-> Unit) (:features :js-ffi :state)
+                    swap! actions conj action
+                    , &unit
               assert |resource-fetcher-runs-once $ = 1 @calls
               assert |resource-load-starts-synchronously $ = (resource-started request-id)
                 assert-type
                     first @actions
                     , .unwrap
-                  respo.resource/ResourceAction Dynamic Dynamic
+                  respo.resource/ResourceAction JsValue JsValue
               shared/queue-microtask! $ fn () (swap! *async-checks inc)
-                assert |resolved-resource-emits-ready $ = (resource-ready request-id |ready)
+                assert |resolved-resource-emits-ready $ =
+                  resource-ready request-id $ js-value:from |ready
                   assert-type
                       get @actions 1
                       , .unwrap
-                    respo.resource/ResourceAction Dynamic Dynamic
+                    respo.resource/ResourceAction JsValue JsValue
             let
                 actions $ ref $ assert-type ([])
-                  List $ respo.resource/ResourceAction Dynamic Dynamic
+                  List $ respo.resource/ResourceAction JsValue JsValue
                 request-id $ load-resource!
                   fn () $ raise |offline
-                  fn (action) (swap! actions conj action) &unit
+                  fn (action)
+                    hint-fn $ Fn (respo.resource/ResourceAction JsValue JsValue) (-> Unit) (:features :js-ffi :state)
+                    swap! actions conj action
+                    , &unit
               assert |sync-fetch-failure-emits-two-actions $ = 2 $ count @actions
               match
                   last @actions
@@ -9695,10 +9702,12 @@
                 _ $ assert |expected-failed-resource-action false
             let
                 actions $ ref $ assert-type ([])
-                  List $ respo.resource/ResourceAction Dynamic Dynamic
+                  List $ respo.resource/ResourceAction JsValue JsValue
                 request-id $ load-resource!
                   fn () |ready
-                  fn (action) (swap! actions conj action)
+                  fn (action)
+                    hint-fn $ Fn (respo.resource/ResourceAction JsValue JsValue) (-> Unit) (:features :js-ffi :state)
+                    swap! actions conj action
                     match action
                       (:ready _id _value) (raise |emit-ready-failed)
                       _ &unit
@@ -9717,7 +9726,7 @@
               , 0
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :io :state)
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'nil-body-component $ %{} 'CodeEntry (:doc |)
           :code $ quote $ respo.core/defcomp nil-body-component ()
             .unwrap-or
