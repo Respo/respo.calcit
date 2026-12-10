@@ -8786,7 +8786,7 @@
           :examples $ []
           :schema $ quote $ Fn
             Fn (-> T) (:features :io :state)
-            Fn (respo.resource/ResourceAction JsValue JsValue) (-> Unit) (:features :io :state)
+            Fn (ResourceAction JsValue JsValue) (-> Unit) (:features :io :state)
             -> Number
             :generics T
             :features :io :js-ffi :state
