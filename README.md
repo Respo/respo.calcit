@@ -1,10 +1,10 @@
 ## Respo: A virtual DOM library in Calcit-js
 
-### 资源接口类型变更（候选）
+### 0.20.13 / Calcit 0.62.0-alpha.3
 
-`load-resource!` 的 `:ready` 和 `:failed` 载荷改为 `JsValue`，调用方需要先按实际宿主值解码，再转换为应用的 `ResourceAction T E`；原有泛型 reducer 保持不变。调用方和有状态或 IO 的回调需声明相应效果，配对 JS-FFI 0.2.43。成功值、异常和 Promise 拒绝的运行语义不变。此候选仍配对 Calcit 0.62.0-alpha.3，尚未完成 alpha.4 迁移。
+`load-resource!` 的 `:ready` 和 `:failed` 载荷改为 `JsValue`，调用方需要先按实际宿主值解码，再转换为应用的 `ResourceAction T E`；原有泛型 reducer 保持不变。调用方和有状态或 IO 的回调需声明相应效果，配对 JS-FFI 0.2.43。成功值、异常和 Promise 拒绝的运行语义不变。0.20.13 配对 Calcit / `@calcit/procs` 0.62.0-alpha.3，尚未完成 alpha.4 迁移。
 
-### 0.20.12 / Calcit 0.62.0-alpha.3
+### 已发布：0.20.12 / Calcit 0.62.0-alpha.3
 
 升级后需将 Calcit 与 `@calcit/procs` 同步到 0.62.0-alpha.3、JS-FFI 更新到 0.2.42，统一依赖图并重新生成 JavaScript。组件、事件和状态的既有运行行为不变，请使用对应的正式 Git 标签，不要将未发布的分支当作正式版本。
 
