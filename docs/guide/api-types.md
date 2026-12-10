@@ -167,13 +167,13 @@ effect 只在浏览器里运行（SSR 不执行 effect），所以回调和 `def
 | `resource-idle` | `Fn (Option T) (-> ResourceState T E)`，`:generics T E` | 初始数据可选 |
 | `resource-reducer` | `Fn (ResourceState T E) (ResourceAction T E) (-> ResourceState T E)` | 纯函数状态迁移 |
 | `resource-ready` / `resource-failed` | `Fn Number T (-> ResourceAction T E)` / `Fn Number E (-> ResourceAction T E)` | 构造结果 |
-| `load-resource!` | `Fn (Fn (-> T)) (Fn (ResourceAction Dynamic Dynamic) (-> Unit)) (-> Number)`，`:generics T` | 返回请求 id；fetcher 可能返回 Promise、错误来自宿主，所以发出的 action 是 `Dynamic` 负载 |
+| `load-resource!` | `Fn (Fn (-> T) (:features :io :state)) (Fn (ResourceAction JsValue JsValue) (-> Unit) (:features :io :state)) (-> Number)`，`:generics T`、`:features :io :js-ffi :state` | 返回请求 id；成功值和错误均为不透明宿主值，须在应用边界解码 |
 
 `ResourceState T E` 的 `:status` 是 Tag，`:request-id` 是 `Option Number`；`:data` 是
 `Option T`，`:error` 是 `Option E`。`:data` 初始为传给 `resource-idle` 的 Option（给了初始数据就是
 some，否则为 none），`:ready` 后为 `Option :some payload`（payload 可以是 nil）；`:error` 初始为
 none，`:failed` 后为 `Option :some error`。
-取出负载后在应用里用 `try-decode-map-as` 解码成自己的类型。
+`load-resource!` 的成功值和错误先作为 `JsValue` 接收；根据数据合同使用 `js-value:as-string` 等受检操作解码，再构造应用所需的 `ResourceAction T E`。宿主错误可用 `js-ffi.shared/normalize-error` 转为可读消息。
 
 ## 查看和检查
 
