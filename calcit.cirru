@@ -210,40 +210,42 @@
                         let
                             task-id $ :id task
                           respo.core/keyed-component task-id $ memo-comp-by task-id comp-task (>> states task-id) task
-                  if
-                    > (count tasks) 0
-                    Some $ div
-                      {}
-                        :spell-check $ respo.schema/state-value true
-                        :class-name $ respo.schema/state-value style-toolbar
-                      div
-                        {}
-                          :class-name $ respo.schema/state-value widget/style-button
-                          :on-click $ if (not locked?)
-                            respo.schema/state-value $ Some $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
-                                Fn Op (-> Unit) (:features :io :state)
-                                -> Unit
-                                :features :io :state
-                              d! $ Op :clear
-                            respo.schema/state-value $ assert-type None $ Option respo.schema/StateValue
-                        <> |Clear2
-                      space-x 8
-                      div
-                        {}
-                          :class-name $ respo.schema/state-value widget/style-button
-                          :on-click $ respo.schema/state-value $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
-                              Fn Op (-> Unit) (:features :io :state)
-                              -> Unit
-                              :features :io :state
-                            d! $ Op :states cursor $ .assoc state :locked?
-                              not $ :locked? state
-                        <> (str-spaced |Lock? locked?)
-                          {} $ :font-size 13
-                      space-x 8
-                      comp-wrap $ comp-zero
-                    , None
+                  let
+                      toolbar-node $ if
+                        > (count tasks) 0
+                        Some $ div
+                          {}
+                            :spell-check $ respo.schema/state-value true
+                            :class-name $ respo.schema/state-value style-toolbar
+                          div
+                            {}
+                              :class-name $ respo.schema/state-value widget/style-button
+                              :on-click $ if (not locked?)
+                                respo.schema/state-value $ Some $ fn (e d!)
+                                  hint-fn $ Fn respo.schema/RespoEvent
+                                    Fn Op (-> Unit) (:features :io :state)
+                                    -> Unit
+                                    :features :io :state
+                                  d! $ Op :clear
+                                respo.schema/state-value $ assert-type None $ Option respo.schema/StateValue
+                            <> |Clear2
+                          space-x 8
+                          div
+                            {}
+                              :class-name $ respo.schema/state-value widget/style-button
+                              :on-click $ respo.schema/state-value $ fn (e d!)
+                                hint-fn $ Fn respo.schema/RespoEvent
+                                  Fn Op (-> Unit) (:features :io :state)
+                                  -> Unit
+                                  :features :io :state
+                                d! $ Op :states cursor $ .assoc state :locked?
+                                  not $ :locked? state
+                            <> (str-spaced |Lock? locked?)
+                              {} $ :font-size 13
+                          space-x 8
+                          comp-wrap $ comp-zero
+                        , None
+                    , toolbar-node
                   comp-inspect |Tasks tasks $ {} (:left 500) (:top 20)
                   div
                     {} $ :style $ assert-type
@@ -1310,17 +1312,15 @@
         '&state-plain $ %{} 'CodeEntry
           :doc "|Internal helper of `pick-state`: turns Structs inside a stored state into Maps, recursively through Maps and Lists. Used only when decoding the shallow form fails, for states whose typed fields hold nested Structs."
           :code $ quote $ defn &state-plain (value)
-            if (struct? value)
-              &state-plain $ &struct:to-map value
-              if (map? value)
-                unsafe-coerce
-                  filter-map-kv value $ fn (k v)
-                    hint-fn $ Fn Dynamic Dynamic $ -> (MapEntryDecision Dynamic schema/StateValue)
-                    MapEntryDecision :keep k $ &state-plain v
-                  , respo.schema/StateValue
-                if (list? value)
-                  unsafe-coerce (map value &state-plain) respo.schema/StateValue
-                  unsafe-coerce value respo.schema/StateValue
+            let
+                target $ if (struct? value) (&struct:to-map value) value
+              if (map? target)
+                schema/state-value $ filter-map-kv target $ fn (k v)
+                  hint-fn $ Fn Dynamic Dynamic $ -> (MapEntryDecision Dynamic schema/StateValue)
+                  MapEntryDecision :keep k $ &state-plain v
+                if (list? target)
+                  schema/state-value $ map target &state-plain
+                  schema/state-value target
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
         '&state-raw $ %{} 'CodeEntry
