@@ -10,7 +10,7 @@ import test from 'node:test';
 // A handler checked against EventHandler must reject values that are not Op.
 const root = fileURLToPath(new URL('../', import.meta.url));
 const bin = process.env.CALCIT_BIN ?? 'calcit';
-const handlerSchema = `quote $ Fn (Map Tag Dynamic) (Fn *dispatch-op (-> Unit)) (-> Unit)`;
+const handlerSchema = `quote $ Fn respo.schema/RespoEvent (Fn *dispatch-op (-> Unit)) (-> Unit)`;
 
 // Each edit is [def, code, schema] written into respo.app.comp.task before checking.
 function check(edits) {

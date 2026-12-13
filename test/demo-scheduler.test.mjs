@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../js-out/calcit.core.mjs';
+import { $anyBox, $some } from '../js-out/$runtime.mjs';
 import { _$s_store, dispatch_$x_ } from '../js-out/respo.app.core.mjs';
 import { try_test_$x_, comp_todolist, on_keydown } from '../js-out/respo.app.comp.todolist.mjs';
 import { watch_render_$x_ } from '../js-out/respo.app.scheduler.mjs';
@@ -188,11 +189,16 @@ test('demo Ctrl+M listener checks payload and preserves shortcut and timer behav
   const originalWindow = globalThis.window, calls = [], timers = [];
   globalThis.window = { setTimeout(callback, delay) { timers.push([callback, delay]); } };
   const dispatch = op => { calls.push(op); };
+  const boxKeydown = (key, ctrl) => $anyBox(
+    Object.freeze({ __struct: 'respo.app.schema/KeydownPayload', key: $some(key), ctrl: $some(ctrl) }),
+    'struct:respo.app.schema/KeydownPayload[]',
+    '5159788935293243437',
+  );
   try {
-    handler(c.parse_cirru_edn(':: :keydown ({} (:key |m) (:ctrl false))'), dispatch);
-    handler(c.parse_cirru_edn(':: :keydown ({} (:key |x) (:ctrl true))'), dispatch);
+    handler(boxKeydown('m', false), dispatch);
+    handler(boxKeydown('x', true), dispatch);
     assert.deepEqual(calls, []);
-    handler(c.parse_cirru_edn(':: :keydown ({} (:key |m) (:ctrl true))'), dispatch);
+    handler(boxKeydown('m', true), dispatch);
     assert.equal(calls.length, 1);
     assert.match(c.format_cirru_edn(calls[0]), /Message changed by Ctrl\+M/);
     assert.equal(timers.length, 1);
@@ -200,8 +206,8 @@ test('demo Ctrl+M listener checks payload and preserves shortcut and timer behav
     timers[0][0]();
     assert.equal(calls.length, 2);
     assert.match(c.format_cirru_edn(calls[1]), /Press Ctrl\+M/);
-    for (const invalid of ['nil', '42', '{} (|key |m) (:ctrl true)']) {
-      assert.throws(() => handler(c.parse_cirru_edn(`:: :keydown (${invalid})`), dispatch));
+    for (const unrelated of [$anyBox(null, 'nil', '0'), $anyBox(42, 'number', '0')]) {
+      handler(unrelated, dispatch);
       assert.equal(calls.length, 2);
       assert.equal(timers.length, 1);
     }
