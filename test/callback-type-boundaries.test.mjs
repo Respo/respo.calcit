@@ -41,7 +41,7 @@ test('event handlers may invoke the effectful application dispatch', () => {
 test('component listeners may invoke the effectful application dispatch', () => {
   const result = evaluate(`let
     handler $ fn (event dispatch!)
-      hint-fn $ Fn AnyEnum (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state)
+      hint-fn $ Fn Any (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state)
       dispatch! $ respo.app.schema/Op :clear
     listener $ respo.schema/RespoListener :name :test :handler handler
   assert-type listener respo.schema/RespoListener`);
