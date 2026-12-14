@@ -423,7 +423,7 @@
           :doc "|Global state storage Ref for the Respo application.\n\nThis is a Ref containing all application state data, initialized with the structure defined by schema/store.\nIn Respo applications, all component states are stored in this global store and updated through the dispatch mechanism."
           :code $ quote $ defref *store schema/store
           :examples $ []
-          :schema $ quote $ Ref schema/Store (:open :cache)
+          :schema $ quote $ Ref schema/Store
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (op)
             if dev?
@@ -432,6 +432,7 @@
             let
                 store $ updater @*store op $ generate-id!
               reset! *store store
+              notify-render-watch!
             , &unit
           :examples $ []
           :schema $ quote $ Fn schema/Op (-> Unit) (:features :io :js-ffi :state)
@@ -459,8 +460,15 @@
             respo.schema :refer $ dev?
             respo.app.schema :as schema
             respo.app.updater :refer $ updater
+            respo.app.scheduler :refer $ notify-render-watch!
     'respo.app.scheduler $ %{} 'FileEntry
       :defs $ {}
+        '*render-schedule-fn $ %{} 'CodeEntry
+          :doc "|Active render scheduler callback invoked explicitly after store updates."
+          :code $ quote $ defref *render-schedule-fn None
+          :examples $ []
+          :schema $ quote $ Ref
+            Option $ Fn $ -> Unit
         '*render-watch-active? $ %{} 'CodeEntry
           :doc "|Whether the demo scheduler owns the rerender registration."
           :code $ quote $ defref *render-watch-active? false
@@ -471,10 +479,19 @@
           :code $ quote $ defref *render-watch-generation 0
           :examples $ []
           :schema $ quote $ Ref Number
+        'notify-render-watch! $ %{} 'CodeEntry
+          :doc "|Notify the active render scheduler after a store state update."
+          :code $ quote $ defn notify-render-watch! ()
+            match @*render-schedule-fn
+              (:some schedule!) (schedule!)
+              (:none) &unit
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit) (:features :state)
         'stop-render-watch! $ %{} 'CodeEntry
           :doc "|Invalidate queued render callbacks and remove the demo-owned watcher when active. Safe before installation and after repeated stops."
           :code $ quote $ defn stop-render-watch! () (swap! *render-watch-generation inc)
-            when @*render-watch-active? (remove-watch! *store :rerender) (reset! *render-watch-active? false)
+            when @*render-watch-active? (reset! *render-schedule-fn None) (reset! *render-watch-active? false)
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :state)
@@ -489,7 +506,7 @@
                     when (= generation @*render-watch-generation) (render!)
                     , &unit
                   , enqueue-option
-              calcit.core/add-watch! *store :rerender $ fn (_current _previous) (schedule!)
+              reset! *render-schedule-fn $ Some schedule!
             reset! *render-watch-active? true
             , &unit
           :examples $ []
@@ -503,9 +520,7 @@
           :tags $ #{} :internal
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.app.scheduler
-          :require
-            respo.app.core :refer $ *store
-            respo.core :refer $ make-render-scheduler
+          :require $ respo.core :refer $ make-render-scheduler
     'respo.app.schema $ %{} 'FileEntry
       :defs $ {}
         'AppDensity $ %{} 'CodeEntry (:doc |)
@@ -1152,10 +1167,8 @@
                       , &unit
           :examples $ []
           :schema $ quote $ Fn
-            Ref (Option respo.schema/Component) (:open :cache)
-            Ref
-              Fn *dispatch-op (-> Unit) (:features :io :state)
-              :open :cache
+            Ref $ Option respo.schema/Component
+            Ref $ Fn *dispatch-op (-> Unit) (:features :io :state)
             -> $ Fn (List respo.schema/CoordKey) Tag respo.schema/RespoEvent $ -> Unit
             :features :io :js-ffi :state
         'extract-listeners $ %{} 'CodeEntry (:doc |)
@@ -1355,7 +1368,6 @@
               println changes
           :schema $ quote $ Ref
             Option $ Fn schema/Component schema/Component (List schema/DomPatch) (-> Unit)
-            :open :cache
         '*dispatch-fn $ %{} 'CodeEntry
           :doc "|internal Ref storing the dispatch function. used to handle events and state updates throughout the application."
           :code $ quote $ defref *dispatch-fn
@@ -1365,24 +1377,21 @@
           :examples $ []
           :schema $ quote $ Ref
             Fn *dispatch-op (-> Unit) (:features :io :state)
-            :open :cache
         '*global-element $ %{} 'CodeEntry
           :doc "|internal Ref storing the current virtual DOM tree. used by render! to track and update the application state."
           :code $ quote $ defref *global-element None
           :examples $ []
-          :schema $ quote $ Ref (Option schema/Component) (:open :cache)
+          :schema $ quote $ Ref (Option schema/Component)
         '*patch-stack $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *patch-stack ([])
           :examples $ []
           :schema $ quote $ Ref
             List $ List schema/DomPatch
-            :open :cache
         '*scheduler-test-tasks $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *scheduler-test-tasks ([])
           :examples $ []
           :schema $ quote $ Ref
             List $ Fn $ -> Unit
-            :open :cache
           :tags $ #{} :internal
         '<> $ %{} 'CodeEntry
           :doc "|Create a text node with `span`.\n\nThe first argument is the content string. The optional second argument is a `respo.schema/TextStyle`: a class-name string or a style map `Map Tag CssValue`. A style def passed here needs a `Map Tag respo.schema/CssValue` schema; a bare `Map` schema is rejected."
@@ -2838,9 +2847,7 @@
             , &unit
           :examples $ []
           :schema $ quote $ Fn respo.dom/DomElement schema/Component
-            Ref
-              Fn *dispatch-op (-> Unit) (:features :io :state)
-              :open :cache
+            Ref $ Fn *dispatch-op (-> Unit) (:features :io :state)
             -> Unit
             :features :io :js-ffi :state
         'none-render-node $ %{} 'CodeEntry (:doc |)
@@ -3194,9 +3201,7 @@
             , &unit
           :examples $ []
           :schema $ quote $ Fn respo.dom/DomElement schema/Component
-            Ref
-              Fn *dispatch-op (-> Unit) (:features :io :state)
-              :open :cache
+            Ref $ Fn *dispatch-op (-> Unit) (:features :io :state)
             -> Unit
             :features :io :js-ffi :state
         'resolve-element-constructor $ %{} 'CodeEntry
@@ -5529,7 +5534,6 @@
           :examples $ []
           :schema $ quote $ Ref
             Map Number $ Map Number $ List MemoBucketItem
-            :open :cache
         '*data-key-counter $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *data-key-counter 0
           :examples $ []
@@ -5545,7 +5549,6 @@
           :examples $ []
           :schema $ quote $ Ref
             Map Number $ Map Number $ List MemoBucketItem
-            :open :cache
         '*js-component-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *js-component-caches None
           :examples $ []
@@ -5561,7 +5564,6 @@
           :examples $ []
           :schema $ quote $ Ref
             List $ List MemoCacheKey
-            :open :cache
         '*memo-frame-active? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *memo-frame-active? false
           :examples $ []
@@ -8233,13 +8235,11 @@
           :examples $ []
           :schema $ quote $ Ref
             Map (List Number) (List DomElement)
-            :open :cache
         '*patch-target-cache $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *patch-target-cache ({})
           :examples $ []
           :schema $ quote $ Ref
             Map (List Number) DomElement
-            :open :cache
         'MoveScrollState $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct MoveScrollState (:node respo.dom/DomElement) (:top Number) (:left Number)
           :examples $ []
@@ -8573,9 +8573,7 @@
                               Some child
           :examples $ []
           :schema $ quote $ Fn DomElement (List Number)
-            Ref
-              Map (List Number) DomElement
-              :open :cache
+            Ref $ Map (List Number) DomElement
             -> $ Option DomElement
             :features :js-ffi :state
           :tags $ #{} :internal
@@ -8614,9 +8612,7 @@
                     , next
           :examples $ []
           :schema $ quote $ Fn
-            Ref
-              Map (List Number) DomElement
-              :open :cache
+            Ref $ Map (List Number) DomElement
             List Number
             -> Unit
             :features :state
@@ -9107,7 +9103,7 @@
         '*test-patches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *test-patches ([])
           :examples $ []
-          :schema $ quote $ Ref (List DomPatch) (:open :cache)
+          :schema $ quote $ Ref (List DomPatch)
           :tags $ #{} :internal
         'AttrValue $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion AttrValue Bool Number String Tag
@@ -9433,19 +9429,19 @@
         '*test-dispatched $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *test-dispatched ([])
           :examples $ []
-          :schema $ quote $ Ref (List *dispatch-op) (:open :cache)
+          :schema $ quote $ Ref (List *dispatch-op)
         '*test-later-dispatched $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *test-later-dispatched ([])
           :examples $ []
-          :schema $ quote $ Ref (List *dispatch-op) (:open :cache)
+          :schema $ quote $ Ref (List *dispatch-op)
         '*test-mounts $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *test-mounts ([])
           :examples $ []
-          :schema $ quote $ Ref (List respo.dom/DomElement) (:open :cache)
+          :schema $ quote $ Ref (List respo.dom/DomElement)
         '*test-refs $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *test-refs ([])
           :examples $ []
-          :schema $ quote $ Ref (List respo.dom/DomElement) (:open :cache)
+          :schema $ quote $ Ref (List respo.dom/DomElement)
         'accept-dom-patches $ %{} 'CodeEntry
           :doc "|Typed test boundary used by compile-negative checks to prove application operations cannot be passed as DOM patches."
           :code $ quote $ defn accept-dom-patches (patches) &unit
@@ -10674,12 +10670,7 @@
                   calcit.core/non-nil? $ &list:nth pair 1
               fn (pair)
                 hint-fn $ Fn (Tuple Key Value) (-> Tag)
-                &let
-                  key $ &list:nth pair 0
-                  match (try-decode-map-as key Tag)
-                    (:ok tag) tag
-                    (:err _)
-                      raise $ str "|[Respo] expected a Tag key, got: " key
+                pair-tag-key pair
           :examples $ []
           :schema $ quote $ Fn (Map Key Value)
             -> $ List Tag
@@ -10913,6 +10904,7 @@
           :require
             respo.util.detect :refer $ component? element? component-tree element-event element-children element-ref
             respo.dom :refer $ DomEvent DomKeyboardEvent
+            respo.util.list :refer $ pair-tag-key
     'respo.util.list $ %{} 'FileEntry
       :defs $ {}
         'checked-pairs $ %{} 'CodeEntry (:doc "|在开放数据边界校验键值对列表。")

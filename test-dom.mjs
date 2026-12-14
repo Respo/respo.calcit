@@ -127,7 +127,7 @@ const availableDocument = globalThis.document
 try {
   Reflect.deleteProperty(globalThis, "document")
   if (document_available_$q_()) throw new Error("js-ffi document guard failed without a browser host")
-  assert.throws(() => query_selector("#query-div"), ReferenceError)
+  assert.throws(() => query_selector("#query-div"), TypeError)
 } finally {
   globalThis.document = availableDocument
 }

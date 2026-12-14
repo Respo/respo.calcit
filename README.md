@@ -410,16 +410,16 @@ Reset virtual DOM caching during hot code swapping, and rerender:
 
 ```cirru.no-run
 ; ns app.demo $ :require
-  respo.core :refer $ clear-cache!
+  respo.core :refer $ clear-cache! make-render-scheduler
 
 let
     *store $ ref $ {} (:point 0)
     render-app! $ fn () &unit
-  add-watch! *store :changes $ fn (_previous _next)
-    render-app!
-  remove-watch! *store :changes
-  add-watch! *store :changes $ fn (_previous _next)
-    render-app!
+    schedule-render! $ respo.core/make-render-scheduler render-app! None
+    dispatch! $ fn (next-store)
+      reset! *store next-store
+      schedule-render!
+  dispatch! $ {} (:point 1)
   respo.core/clear-cache!
   render-app!
 ```
