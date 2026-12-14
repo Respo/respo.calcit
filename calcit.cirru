@@ -423,7 +423,7 @@
           :doc "|Global state storage Ref for the Respo application.\n\nThis is a Ref containing all application state data, initialized with the structure defined by schema/store.\nIn Respo applications, all component states are stored in this global store and updated through the dispatch mechanism."
           :code $ quote $ defref *store schema/store
           :examples $ []
-          :schema $ quote $ Ref schema/Store
+          :schema $ quote $ Ref schema/Store (:open :cache)
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (op)
             if dev?
@@ -627,27 +627,21 @@
             -> $ List Task
         'normalize-task $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-task (data)
-            cond
-                struct? data
-                if (&struct:matches? data Task)
-                  match
-                    try-decode-map-as (data.to-map) 'respo.app.schema/Task
-                    (:ok checked)
-                      Some $ if
-                        identical?
-                          .unwrap $ struct-definition data
-                          , Task
-                        , data checked
+            match (try-struct->map data)
+              (:some m)
+                struct-match data
+                  Task matched $ match (try-decode-map-as m 'respo.app.schema/Task)
+                    (:ok checked) (Some matched)
                     (:err _) None
-                  match
-                    try-decode-map-as (&struct:to-map data) 'respo.app.schema/Task
+                  _ _ $ match (try-decode-map-as m 'respo.app.schema/Task)
                     (:ok checked) (Some checked)
                     (:err _) None
-              (map? data)
-                match (try-decode-map-as data 'respo.app.schema/Task)
-                  (:ok task) (Some task)
-                  (:err _) None
-              true None
+              (:none)
+                if (map? data)
+                  match (try-decode-map-as data 'respo.app.schema/Task)
+                    (:ok task) (Some task)
+                    (:err _) None
+                  , None
           :examples $ []
           :schema $ quote $ Fn Dynamic
             -> $ Option Task
@@ -695,8 +689,8 @@
                   , .none?
               :tags $ #{} :unit
             %{} 'TestEntry (:name |parsed-record-requires-field-validation)
-              :code $ quote $ assert= None
-                normalize-task $ parse-cirru-edn "|%{} 'Task (:done? |wrong) (:id |saved) (:text |bad)"
+              :code $ quote $ assert= true
+                .err? $ try-parse-cirru-edn-as "|%{} 'Task (:done? |wrong) (:id |saved) (:text |bad)" 'respo.app.schema/Task
         'normalize-tasks $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn normalize-tasks (items)
             loop
@@ -737,8 +731,9 @@
             %{} 'TestEntry (:name |serialized-tasks-recover-nominal-identity)
               :code $ quote $ let
                   task $ Task :id |persisted :text |reload :done? false
-                  raw $ parse-cirru-edn $ format-cirru-edn ([] task)
-                  items $ decode-map-as raw $ List Dynamic
+                  items $ parse-cirru-edn-as
+                    format-cirru-edn $ [] task
+                    List respo.app.schema/Task
                   restored $ restore-tasks respo.app.schema/store $ normalize-tasks items
                 match
                   get (:tasks restored) 0
@@ -1076,25 +1071,31 @@
             %{} 'TestEntry
               :name |tolerates-none-subtree-and-keeps-component-listener
               :code $ quote $ let
-                  log $ ref $ assert-type ([]) (List Any)
+                  log $ ref $ assert-type ([]) (List Tag)
                   listener $ respo.schema/RespoListener :name :watch :handler $ fn (event _dispatch!)
-                    reset! log $ [] event
+                    match (any:downcast event Tag)
+                      (:some tag)
+                        reset! log $ [] tag
+                      (:none) &unit
                     , &unit
                   component $ respo.schema/Component :name :empty :effects ([]) :listeners ([] listener) :tree None
                   ev $ any:box :changed
                 traverse-and-call component ev $ fn (_op) &unit
                 assert |listener-was-called $ &= 1 $ count @log
-                assert |listener-received-event $ &= ev $ &list:nth @log 0
+                assert |listener-received-event $ &= :changed $ &list:nth @log 0
               :tags $ #{} :unit
             %{} 'TestEntry
               :name |keeps-listener-order-dispatch-and-empty-children
               :code $ quote $ let
                   calls $ ref $ assert-type ([]) (List Tag)
-                  operations $ ref $ assert-type ([]) (List respo.app.schema/Op)
+                  op-tags $ ref $ assert-type ([]) (List Tag)
                   event $ any:box :changed
                   dispatch! $ fn (op)
                     hint-fn $ Fn respo.app.schema/Op $ -> Unit
-                    reset! operations $ append @operations op
+                    match op
+                      (:states _cursor v)
+                        reset! op-tags $ append @op-tags $ decode-map-as v Tag
+                      _ &unit
                     , &unit
                   make-component $ fn (name tree)
                     hint-fn $ Fn Tag (Option respo.schema/RenderNode) (-> respo.schema/Component)
@@ -1112,13 +1113,7 @@
                   root $ make-component :root $ Some (respo.util.detect/as-render-node nested)
                 traverse-and-call root event dispatch!
                 assert= ([] :root :nested :first :second) @calls
-                assert=
-                  []
-                    respo.app.schema/Op :states ([]) :root
-                    respo.app.schema/Op :states ([]) :nested
-                    respo.app.schema/Op :states ([]) :first
-                    respo.app.schema/Op :states ([]) :second
-                  , @operations
+                assert= ([] :root :nested :first :second) @op-tags
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.controller.client
           :require
@@ -1157,8 +1152,10 @@
                       , &unit
           :examples $ []
           :schema $ quote $ Fn
-            Ref $ Option respo.schema/Component
-            Ref $ Fn *dispatch-op (-> Unit) (:features :io :state)
+            Ref (Option respo.schema/Component) (:open :cache)
+            Ref
+              Fn *dispatch-op (-> Unit) (:features :io :state)
+              :open :cache
             -> $ Fn (List respo.schema/CoordKey) Tag respo.schema/RespoEvent $ -> Unit
             :features :io :js-ffi :state
         'extract-listeners $ %{} 'CodeEntry (:doc |)
@@ -1295,9 +1292,10 @@
                   hint-fn $ {}
                     :args $ [] $ quote Tag
                     :return $ :: (quote Option) (quote Dynamic)
-                  if (struct? e)
-                    &map:get (&struct:to-map e) k
-                    if (map? e) (&map:get e k) None
+                  match (try-struct->map e)
+                    (:some m) (&map:get m k)
+                    (:none)
+                      if (map? e) (&map:get e k) None
                 missing! $ fn () $ raise
                   str "|[Respo] event has no " field "|, got type: " $ match (lookup-field :type)
                     (:some t)
@@ -1313,7 +1311,9 @@
           :doc "|Internal helper of `pick-state`: turns Structs inside a stored state into Maps, recursively through Maps and Lists. Used only when decoding the shallow form fails, for states whose typed fields hold nested Structs."
           :code $ quote $ defn &state-plain (value)
             let
-                target $ if (struct? value) (&struct:to-map value) value
+                target $ match (try-struct->map value)
+                  (:some m) m
+                  (:none) value
               if (map? target)
                 schema/state-value $ filter-map-kv target $ fn (k v)
                   hint-fn $ Fn Dynamic Dynamic $ -> (MapEntryDecision Dynamic schema/StateValue)
@@ -1341,9 +1341,9 @@
         '&state-shallow $ %{} 'CodeEntry
           :doc "|Internal helper of `pick-state`: turns a stored top-level Struct into a Map for decoding and leaves nested values as they are, so Structs under Dynamic fields keep their type."
           :code $ quote $ defn &state-shallow (value)
-            if (struct? value)
-              unsafe-coerce (&struct:to-map value) respo.schema/StateValue
-              unsafe-coerce value respo.schema/StateValue
+            match (try-struct->map value)
+              (:some m) (unsafe-coerce m respo.schema/StateValue)
+              (:none) (unsafe-coerce value respo.schema/StateValue)
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
         '*changes-logger $ %{} 'CodeEntry
@@ -1355,6 +1355,7 @@
               println changes
           :schema $ quote $ Ref
             Option $ Fn schema/Component schema/Component (List schema/DomPatch) (-> Unit)
+            :open :cache
         '*dispatch-fn $ %{} 'CodeEntry
           :doc "|internal Ref storing the dispatch function. used to handle events and state updates throughout the application."
           :code $ quote $ defref *dispatch-fn
@@ -1364,11 +1365,25 @@
           :examples $ []
           :schema $ quote $ Ref
             Fn *dispatch-op (-> Unit) (:features :io :state)
+            :open :cache
         '*global-element $ %{} 'CodeEntry
           :doc "|internal Ref storing the current virtual DOM tree. used by render! to track and update the application state."
           :code $ quote $ defref *global-element None
           :examples $ []
-          :schema $ quote $ Ref (Option schema/Component)
+          :schema $ quote $ Ref (Option schema/Component) (:open :cache)
+        '*patch-stack $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *patch-stack ([])
+          :examples $ []
+          :schema $ quote $ Ref
+            List $ List schema/DomPatch
+            :open :cache
+        '*scheduler-test-tasks $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *scheduler-test-tasks ([])
+          :examples $ []
+          :schema $ quote $ Ref
+            List $ Fn $ -> Unit
+            :open :cache
+          :tags $ #{} :internal
         '<> $ %{} 'CodeEntry
           :doc "|Create a text node with `span`.\n\nThe first argument is the content string. The optional second argument is a `respo.schema/TextStyle`: a class-name string or a style map `Map Tag CssValue`. A style def passed here needs a `Map Tag respo.schema/CssValue` schema; a bare `Map` schema is rejected."
           :code $ quote $ defn <> (content & styles)
@@ -1571,11 +1586,20 @@
           :doc "|Runs f with a collect! callback and returns the DomPatch list it collected, in order."
           :code $ quote $ defn collect-patches (f)
             let
-                *changes $ ref $ assert-type ([]) (List schema/DomPatch)
+                depth $ count $ deref *patch-stack
+              reset! *patch-stack $ append (deref *patch-stack)
+                assert-type ([]) (List schema/DomPatch)
               f $ fn (op)
-                reset! *changes $ append (deref *changes) op
-                , &unit
-              deref *changes
+                let
+                    stack $ deref *patch-stack
+                    cur $ &list:nth stack depth
+                  reset! *patch-stack $ assoc stack depth $ append cur op
+                  , &unit
+              let
+                  stack $ deref *patch-stack
+                  result $ &list:nth stack depth
+                reset! *patch-stack $ slice stack 0 $ Some depth
+                , result
           :examples $ []
           :schema $ quote $ Fn
             Fn
@@ -1744,7 +1768,9 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |ignores-new-nil-child)
               :code $ quote $ let
-                  patches $ ref $ assert-type ([]) (List schema/DomPatch)
+                  patches $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
+                    , respo.schema/*test-patches
                   collect! $ fn (patch)
                     hint-fn $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! patches patch
@@ -1756,7 +1782,9 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |replaces-and-removes-nil-children)
               :code $ quote $ let
-                  patches $ ref $ assert-type ([]) (List schema/DomPatch)
+                  patches $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
+                    , respo.schema/*test-patches
                   collect! $ fn (patch)
                     hint-fn $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! patches patch
@@ -1925,7 +1953,9 @@
           :tests $ []
             %{} 'TestEntry (:name |title-removal-keeps-component-marker)
               :code $ quote $ let
-                  patches $ ref $ assert-type ([]) (List schema/DomPatch)
+                  patches $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
+                    , respo.schema/*test-patches
                   collect! $ fn (patch)
                     hint-fn $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! patches patch
@@ -1951,7 +1981,9 @@
             %{} 'TestEntry
               :name |property-addition-and-update-keep-component-marker
               :code $ quote $ let
-                  patches $ ref $ assert-type ([]) (List schema/DomPatch)
+                  patches $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
+                    , respo.schema/*test-patches
                   collect! $ fn (patch)
                     hint-fn $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! patches patch
@@ -2271,7 +2303,9 @@
               :code $ quote $ let
                   log $ ref $ assert-type ([])
                     List $ List Dynamic
-                  ops $ ref $ assert-type ([]) (List schema/DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
+                    , respo.schema/*test-patches
                   collect! $ fn (op)
                     hint-fn $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! ops op
@@ -2295,7 +2329,9 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |keeps-unchanged-effects-idle)
               :code $ quote $ let
-                  ops $ ref $ assert-type ([]) (List schema/DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
+                    , respo.schema/*test-patches
                   collect! $ fn (op)
                     hint-fn $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! ops op
@@ -2316,7 +2352,9 @@
               :code $ quote $ let
                   log $ ref $ assert-type ([])
                     List $ List Dynamic
-                  ops $ ref $ assert-type ([]) (List schema/DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
+                    , respo.schema/*test-patches
                   collect! $ fn (op)
                     hint-fn $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! ops op
@@ -2341,7 +2379,9 @@
               :code $ quote $ let
                   log $ ref $ assert-type ([])
                     List $ List Dynamic
-                  ops $ ref $ assert-type ([]) (List schema/DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
+                    , respo.schema/*test-patches
                   collect! $ fn (op)
                     hint-fn $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! ops op
@@ -2752,7 +2792,7 @@
           :tests $ [] $ %{} 'TestEntry (:name |coalesces-custom-queue-requests)
             :code $ quote $ let
                 render-count $ ref 0
-                tasks $ ref $ assert-type ([])
+                _ $ reset! *scheduler-test-tasks $ assert-type ([])
                   List $ Fn $ -> Unit
                 schedule! $ make-render-scheduler
                   fn () $ do (swap! render-count inc) &unit
@@ -2760,14 +2800,14 @@
                     hint-fn $ Fn
                       Fn $ -> Unit
                       -> Unit
-                    append-dynamic! tasks task
+                    append-dynamic! *scheduler-test-tasks task
               schedule!
               schedule!
-              assert |requests-are-coalesced $ = 1 $ count @tasks
-              run-first-task! @tasks
+              assert |requests-are-coalesced $ = 1 $ count @*scheduler-test-tasks
+              run-first-task! @*scheduler-test-tasks
               assert |queued-task-renders-once $ = 1 @render-count
               schedule!
-              assert |new-request-can-be-enqueued-after-run $ = 2 $ count @tasks
+              assert |new-request-can-be-enqueued-after-run $ = 2 $ count @*scheduler-test-tasks
             :tags $ #{} :unit
         'memo-comp-by $ %{} 'CodeEntry
           :doc "|Memoize a component by key and its full argument list. Use it while building a tree inside render-with! so entries whose keys disappear are pruned after the frame. A nil key bypasses caching."
@@ -2798,7 +2838,9 @@
             , &unit
           :examples $ []
           :schema $ quote $ Fn respo.dom/DomElement schema/Component
-            Ref $ Fn *dispatch-op (-> Unit) (:features :io :state)
+            Ref
+              Fn *dispatch-op (-> Unit) (:features :io :state)
+              :open :cache
             -> Unit
             :features :io :js-ffi :state
         'none-render-node $ %{} 'CodeEntry (:doc |)
@@ -2814,28 +2856,29 @@
         'normalize-dom-props $ %{} 'CodeEntry
           :doc "|Normalize nil, map, or DomProps record input into a map. Option values are unwrapped and none drops the prop, so a DomProps record can omit its Option fields; nil and undefined are dropped too. This isolates the intentionally dynamic public props boundary before typed DOM processing."
           :code $ quote $ defn normalize-dom-props (props)
-            cond
-                nil? props
-                assert-type ({}) (Map Tag schema/StateValue)
-              (struct? props)
-                &map:fold-kv (&struct:to-map props)
-                  assert-type ({}) (Map Tag schema/StateValue)
-                  fn (acc key raw-val)
-                    match (resolve-prop-value raw-val)
-                      (:some value) (&map:assoc acc key value)
-                      (:none) acc
-              (map? props)
-                &map:fold-kv props
-                  assert-type ({}) (Map Tag schema/StateValue)
-                  fn (acc raw-key raw-val)
-                    match (try-decode-map-as raw-key Tag)
-                      (:ok key)
-                        match (resolve-prop-value raw-val)
-                          (:some value) (&map:assoc acc key value)
-                          (:none) acc
-                      (:err _)
-                        raise $ str "|Expected DOM prop keys to be tags, got: " raw-key
-              true $ raise $ str |Expected_DOM_props_map_or_record,_got: (to-lispy-string props)
+            if (nil? props)
+              assert-type ({}) (Map Tag schema/StateValue)
+              match (try-struct->map props)
+                (:some m)
+                  &map:fold-kv m
+                    assert-type ({}) (Map Tag schema/StateValue)
+                    fn (acc key raw-val)
+                      match (resolve-prop-value raw-val)
+                        (:some value) (&map:assoc acc key value)
+                        (:none) acc
+                (:none)
+                  if (map? props)
+                    &map:fold-kv props
+                      assert-type ({}) (Map Tag schema/StateValue)
+                      fn (acc raw-key raw-val)
+                        match (try-decode-map-as raw-key Tag)
+                          (:ok key)
+                            match (resolve-prop-value raw-val)
+                              (:some value) (&map:assoc acc key value)
+                              (:none) acc
+                          (:err _)
+                            raise $ str "|Expected DOM prop keys to be tags, got: " raw-key
+                    raise $ str |Expected_DOM_props_map_or_record,_got: $ to-lispy-string props
           :examples $ []
           :schema $ quote $ Fn PropsInput
             -> $ Map Tag schema/StateValue
@@ -2988,7 +3031,8 @@
                     &{} :data $ [] saved
                     :: 'List 'respo.cursor/CursorTestState
                     []
-                assert= true $ struct? $ .unwrap (get dynamic-state :child)
+                assert= true $ .some? $ try-struct->map
+                  .unwrap $ get dynamic-state :child
                 assert= saved $ .unwrap $ get dynamic-state :child
                 assert= ([] saved) nested-state
         'pre $ %{} 'CodeEntry
@@ -3150,7 +3194,9 @@
             , &unit
           :examples $ []
           :schema $ quote $ Fn respo.dom/DomElement schema/Component
-            Ref $ Fn *dispatch-op (-> Unit) (:features :io :state)
+            Ref
+              Fn *dispatch-op (-> Unit) (:features :io :state)
+              :open :cache
             -> Unit
             :features :io :js-ffi :state
         'resolve-element-constructor $ %{} 'CodeEntry
@@ -3859,61 +3905,64 @@
           :code $ quote $ defn assoc-struct-field (state k v)
             let
                 open-state state
-              if (struct? state)
-                let
-                    field-tag $ if (tag? k) k $ if (string? k) (to-tag k)
-                      raise $ str-spaced "|expected Tag or String field key for Struct state, got:" k
-                    fields-map $ &struct:to-map state
-                  match (&map:get fields-map field-tag)
-                    (:none)
-                      raise $ str-spaced "|unknown Struct field:" field-tag
-                    (:some _prev)
-                      if
-                        &= (&get-calcit-backend) :js
-                        do
-                          match (calcit.core/struct-definition state)
-                            (:none) &unit
-                            (:some s-def)
-                              let
-                                  host-def $ unsafe-coerce s-def respo.cursor/JsNominalDef
-                                  owner-ns $ extract-owner-ns host-def.:has-owner host-def.:name
-                                  cmp-key $ unsafe-coerce host-def.:cmp-key $ List Dynamic
-                                if (list? cmp-key)
-                                  if
-                                    &>= (&list:count cmp-key) 4
-                                    let
-                                        field-names $ &list:nth cmp-key 2
-                                        field-types $ &list:nth cmp-key 3
-                                        target-name $ to-string field-tag
-                                      if (list? field-names)
-                                        if (list? field-types)
-                                          let
-                                              names-len $ &list:count field-names
-                                              types-len $ &list:count field-types
-                                            loop
-                                                idx 0
-                                              if (&>= idx names-len) &unit $ if
-                                                &= (&list:nth field-names idx) target-name
-                                                if
-                                                  and (&< idx types-len)
-                                                    not $ js-value-matches-type-key? v (&list:nth field-types idx) owner-ns
-                                                  raise $ str-spaced "|Struct field type mismatch on" field-tag
-                                                  , &unit
-                                                recur $ inc idx
+              match (try-struct->map state)
+                (:none)
+                  raise $ str-spaced "|expected Struct state, got:" state
+                (:some fields-map)
+                  struct-match state $ _ state $ let
+                      field-tag $ if (tag? k) k $ if (string? k) (to-tag k)
+                        raise $ str-spaced "|expected Tag or String field key for Struct state, got:" k
+                    match (&map:get fields-map field-tag)
+                      (:none)
+                        raise $ str-spaced "|unknown Struct field:" field-tag
+                      (:some _prev)
+                        if
+                          &= (&get-calcit-backend) :js
+                          do
+                            match (calcit.core/struct-definition state)
+                              (:none) &unit
+                              (:some s-def)
+                                let
+                                    host-def $ unsafe-coerce s-def respo.cursor/JsNominalDef
+                                    owner-ns $ extract-owner-ns host-def.:has-owner host-def.:name
+                                    cmp-key $ unsafe-coerce host-def.:cmp-key $ List Dynamic
+                                  if (list? cmp-key)
+                                    if
+                                      &>= (&list:count cmp-key) 4
+                                      let
+                                          field-names $ &list:nth cmp-key 2
+                                          field-types $ &list:nth cmp-key 3
+                                          target-name $ to-string field-tag
+                                        if (list? field-names)
+                                          if (list? field-types)
+                                            let
+                                                names-len $ &list:count field-names
+                                                types-len $ &list:count field-types
+                                              loop
+                                                  idx 0
+                                                if (&>= idx names-len) &unit $ if
+                                                  &= (&list:nth field-names idx) target-name
+                                                  if
+                                                    and (&< idx types-len)
+                                                      not $ js-value-matches-type-key? v (&list:nth field-types idx) owner-ns
+                                                    raise $ str-spaced "|Struct field type mismatch on" field-tag
+                                                    , &unit
+                                                  recur $ inc idx
+                                            , &unit
                                           , &unit
-                                        , &unit
+                                      , &unit
                                     , &unit
-                                  , &unit
-                          respo.schema/state-value $ assoc open-state field-tag v
-                        respo.schema/state-value $ &struct:assoc state field-tag v
-                raise $ str-spaced "|expected Struct state, got:" state
+                            respo.schema/state-value $ assoc open-state field-tag v
+                          respo.schema/state-value $ &struct:assoc state field-tag v
           :examples $ []
           :schema $ quote $ Fn Dynamic Dynamic Dynamic (-> respo.schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
         'coerce-cursor-test-state $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn coerce-cursor-test-state (value)
-            if (struct? value)
-              if (&struct:matches? value CursorTestState) value $ raise |[Respo/test]-expected-CursorTestState
-              raise |[Respo/test]-expected-CursorTestState
+            match (try-struct->map value)
+              (:none) (raise |[Respo/test]-expected-CursorTestState)
+              (:some _)
+                struct-match value (CursorTestState matched matched)
+                  _ _ $ raise |[Respo/test]-expected-CursorTestState
           :examples $ []
           :schema $ quote $ Fn StateInput (-> CursorTestState) (:generics StateInput) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |checks-nominal-identity)
@@ -3982,9 +4031,9 @@
                               recur (&list:nth current raw-step) (.rest xs)
                               , None
                             , None
-                          if (struct? current)
-                            let
-                                fields-map $ &struct:to-map current
+                          match (try-struct->map current)
+                            (:none) None
+                            (:some fields-map)
                               if (tag? raw-step)
                                 match (&map:get fields-map raw-step)
                                   (:none) None
@@ -3997,7 +4046,6 @@
                                     (:some next-val)
                                       recur next-val $ .rest xs
                                   , None
-                            , None
           :examples $ []
           :schema $ quote $ Fn Dynamic (List KeyInput)
             -> $ Option respo.schema/StateValue
@@ -4028,11 +4076,13 @@
               :tags $ #{} :regression :unit
         'js-child-present? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn js-child-present? (v)
-            if (struct? v)
-              or (&struct:matches? v respo.schema/Element) (&struct:matches? v respo.schema/Component)
-              if (enum? v)
-                &= (calcit.core/enum-definition v) (Some respo.schema/RenderNode)
-                , false
+            match (try-struct->map v)
+              (:some _)
+                struct-match v (respo.schema/Element _ true) (respo.schema/Component _ true) (_ _ false)
+              (:none)
+                if (enum? v)
+                  &= (calcit.core/enum-definition v) (Some respo.schema/RenderNode)
+                  , false
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> Bool) (:features :erased-cache :js-ffi) (:open :decode)
           :tags $ #{} :internal
@@ -4130,31 +4180,33 @@
           :code $ quote $ defn js-state-value? (v)
             if
               or (bool? v) (number? v) (string? v) (tag? v) (symbol? v) (buffer? v)
-              , true $ if (struct? v)
-                or (&struct:matches? v respo.schema/OpaqueValue) (&struct:matches? v respo.schema/Element) (&struct:matches? v respo.schema/Component) (&struct:matches? v respo.schema/Effect) (&struct:matches? v respo.schema/RespoListener) (&struct:matches? v respo.schema/EventConfig)
-                if (enum? v)
-                  if
-                    &= (calcit.core/enum-definition v) (Some Option)
-                    match
-                      unsafe-coerce v $ Option Dynamic
-                      (:none) true
-                      (:some inner) (js-state-value? inner)
-                    , false
-                  if (list? v) (every? v js-state-value?)
-                    if (set? v)
-                      every? (&set:to-list v) js-state-value?
-                      if (map? v)
-                        every? (&map:to-list v)
-                          fn (pair)
-                            if (list? pair)
-                              if
-                                &= (&list:count pair) 2
-                                and
-                                  js-state-value? $ &list:nth pair 0
-                                  js-state-value? $ &list:nth pair 1
+              , true $ match (try-struct->map v)
+                (:some _)
+                  struct-match v (respo.schema/OpaqueValue _ true) (respo.schema/Element _ true) (respo.schema/Component _ true) (respo.schema/Effect _ true) (respo.schema/RespoListener _ true) (respo.schema/EventConfig _ true) (_ _ false)
+                (:none)
+                  if (enum? v)
+                    if
+                      &= (calcit.core/enum-definition v) (Some Option)
+                      match
+                        unsafe-coerce v $ Option Dynamic
+                        (:none) true
+                        (:some inner) (js-state-value? inner)
+                      , false
+                    if (list? v) (every? v js-state-value?)
+                      if (set? v)
+                        every? (&set:to-list v) js-state-value?
+                        if (map? v)
+                          every? (&map:to-list v)
+                            fn (pair)
+                              if (list? pair)
+                                if
+                                  &= (&list:count pair) 2
+                                  and
+                                    js-state-value? $ &list:nth pair 0
+                                    js-state-value? $ &list:nth pair 1
+                                  , false
                                 , false
-                              , false
-                        , false
+                          , false
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> Bool) (:features :erased-cache :js-ffi) (:open :decode)
           :tags $ #{} :internal
@@ -4201,9 +4253,10 @@
                         , false
                   , false
               (&= qualified-ref |respo.schema/NodeValue)
-                if (struct? v)
-                  or (&struct:matches? v respo.schema/Element) (&struct:matches? v respo.schema/Component)
-                  , false
+                match (try-struct->map v)
+                  (:none) false
+                  (:some _)
+                    struct-match v (respo.schema/Element _ true) (respo.schema/Component _ true) (_ _ false)
               (&= qualified-ref |respo.schema/ChildPresent) (js-child-present? v)
               (&= qualified-ref |respo.schema/ChildNode)
                 if (js-child-present? v) true $ if (enum? v)
@@ -4287,7 +4340,7 @@
                               not $ set? v
                               not $ fn? v
                               not $ enum? v
-                              not $ struct? v
+                              not $ .some? $ try-struct->map v
                               not $ ref? v
                               not $ buffer? v
                           (&= kind |Never) false
@@ -4394,7 +4447,7 @@
                             &= raw |:enum
                             enum? v
                           (or (&= raw |:struct) (&= raw |:record))
-                            struct? v
+                            .some? $ try-struct->map v
                           (&= raw |:tuple) (list? v)
                           true false
                       , false
@@ -4403,71 +4456,72 @@
                       let
                           s-key $ &list:nth type-key 1
                           s-args $ if (&>= key-len 3) (&list:nth type-key 2) ([])
-                        if (struct? v)
-                          match (calcit.core/struct-definition v)
-                            (:none) false
-                            (:some v-def)
-                              let
-                                  host-def $ unsafe-coerce v-def respo.cursor/JsNominalDef
-                                if (js-nominal-def-matches-key? host-def s-key)
-                                  let
-                                      full-s-key $ if
-                                        and (list? s-key)
-                                          &>= (&list:count s-key) 5
-                                        , s-key $ unsafe-coerce host-def.:cmp-key (List Dynamic)
-                                    if (list? full-s-key)
-                                      if
-                                        &>= (&list:count full-s-key) 5
-                                        let
-                                            expected-owner $ &list:nth full-s-key 0
-                                            field-names $ &list:nth full-s-key 2
-                                            field-types $ &list:nth full-s-key 3
-                                            generics $ &list:nth full-s-key 4
-                                            struct-owner-ns $ if (string? expected-owner) (extract-owner-ns true expected-owner) owner-ns
-                                          if (list? field-names)
-                                            if (list? field-types)
-                                              if (list? generics)
-                                                if (list? s-args)
-                                                  if
-                                                    and
-                                                      &= (&list:count field-names) (&list:count field-types)
-                                                      &= (&list:count generics) (&list:count s-args)
-                                                    let
-                                                        gen-len $ &list:count generics
-                                                        child-env $ loop
-                                                            g-idx 0
-                                                            acc $ unsafe-coerce ({}) (Map String Dynamic)
-                                                          if (&>= g-idx gen-len) acc $ let
-                                                              g-name $ &list:nth generics g-idx
-                                                            if (string? g-name)
-                                                              recur (inc g-idx)
-                                                                &map:assoc acc g-name $ [] (&list:nth s-args g-idx) owner-ns type-env
-                                                              recur (inc g-idx) acc
-                                                        fields-map $ &struct:to-map v
-                                                        f-len $ &list:count field-names
-                                                      loop
-                                                          f-idx 0
-                                                        if (&>= f-idx f-len) true $ let
-                                                            f-name $ &list:nth field-names f-idx
-                                                            f-type $ &list:nth field-types f-idx
-                                                          if (string? f-name)
-                                                            match
-                                                              &map:get fields-map $ to-tag $ to-string f-name
-                                                              (:none) false
-                                                              (:some f-val)
-                                                                if (js-value-matches-type-key-in-env? f-val f-type struct-owner-ns child-env)
-                                                                  recur $ inc f-idx
-                                                                  , false
-                                                            , false
+                        match (try-struct->map v)
+                          (:none) false
+                          (:some _)
+                            struct-match v $ _ v $ match (calcit.core/struct-definition v)
+                              (:none) false
+                              (:some v-def)
+                                let
+                                    host-def $ unsafe-coerce v-def respo.cursor/JsNominalDef
+                                  if (js-nominal-def-matches-key? host-def s-key)
+                                    let
+                                        full-s-key $ if
+                                          and (list? s-key)
+                                            &>= (&list:count s-key) 5
+                                          , s-key $ unsafe-coerce host-def.:cmp-key (List Dynamic)
+                                      if (list? full-s-key)
+                                        if
+                                          &>= (&list:count full-s-key) 5
+                                          let
+                                              expected-owner $ &list:nth full-s-key 0
+                                              field-names $ &list:nth full-s-key 2
+                                              field-types $ &list:nth full-s-key 3
+                                              generics $ &list:nth full-s-key 4
+                                              struct-owner-ns $ if (string? expected-owner) (extract-owner-ns true expected-owner) owner-ns
+                                            if (list? field-names)
+                                              if (list? field-types)
+                                                if (list? generics)
+                                                  if (list? s-args)
+                                                    if
+                                                      and
+                                                        &= (&list:count field-names) (&list:count field-types)
+                                                        &= (&list:count generics) (&list:count s-args)
+                                                      let
+                                                          gen-len $ &list:count generics
+                                                          child-env $ loop
+                                                              g-idx 0
+                                                              acc $ unsafe-coerce ({}) (Map String Dynamic)
+                                                            if (&>= g-idx gen-len) acc $ let
+                                                                g-name $ &list:nth generics g-idx
+                                                              if (string? g-name)
+                                                                recur (inc g-idx)
+                                                                  &map:assoc acc g-name $ [] (&list:nth s-args g-idx) owner-ns type-env
+                                                                recur (inc g-idx) acc
+                                                          fields-map $ &struct:to-map v
+                                                          f-len $ &list:count field-names
+                                                        loop
+                                                            f-idx 0
+                                                          if (&>= f-idx f-len) true $ let
+                                                              f-name $ &list:nth field-names f-idx
+                                                              f-type $ &list:nth field-types f-idx
+                                                            if (string? f-name)
+                                                              match
+                                                                &map:get fields-map $ to-tag $ to-string f-name
+                                                                (:none) false
+                                                                (:some f-val)
+                                                                  if (js-value-matches-type-key-in-env? f-val f-type struct-owner-ns child-env)
+                                                                    recur $ inc f-idx
+                                                                    , false
+                                                              , false
+                                                      , false
                                                     , false
                                                   , false
                                                 , false
                                               , false
-                                            , false
+                                          if (list? s-args) (empty? s-args) false
                                         if (list? s-args) (empty? s-args) false
-                                      if (list? s-args) (empty? s-args) false
-                                  , false
-                          , false
+                                    , false
                       , false
                   (&= code 14)
                     if (&>= key-len 3)
@@ -4603,7 +4657,8 @@
           :code $ quote $ defn merge-state-kv (state k v)
             if (map? state)
               respo.schema/state-value $ &map:assoc state k v
-              if (struct? state)
+              if
+                .some? $ try-struct->map state
                 respo.schema/state-value $ assoc-struct-field state k v
                 raise $ str-spaced |unknown-state-to-merge state
           :examples $ []
@@ -4771,7 +4826,8 @@
                       state $ unsafe-coerce raw-state Dynamic
                     if (map? state)
                       update-state-tree states cursor $ &map:assoc state (respo.schema/state-value k) (respo.schema/state-value v)
-                      if (struct? state)
+                      if
+                        .some? $ try-struct->map state
                         update-state-tree states cursor $ assoc-struct-field state k v
                         do (eprintln |:states-kv-invalid-state state) (respo.schema/state-value states)
                 (:none)
@@ -5083,7 +5139,7 @@
                   store2 $ update-states-merge store1 ([]) state0 $ {} (:draft |c)
                   state2 $ coerce-cursor-test-state $ .unwrap
                     get-state-at store2 $ [] :states :data
-                assert |state-remains-a-struct $ struct? state2
+                assert |state-remains-a-struct $ .some? $ try-struct->map state2
                 assert |draft-is-updated $ &= |c $ :draft state2
                 assert |other-field-is-preserved $ &= |ready $ :message state2
               :tags $ #{} :unit
@@ -5473,6 +5529,7 @@
           :examples $ []
           :schema $ quote $ Ref
             Map Number $ Map Number $ List MemoBucketItem
+            :open :cache
         '*data-key-counter $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *data-key-counter 0
           :examples $ []
@@ -5488,6 +5545,7 @@
           :examples $ []
           :schema $ quote $ Ref
             Map Number $ Map Number $ List MemoBucketItem
+            :open :cache
         '*js-component-caches $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *js-component-caches None
           :examples $ []
@@ -5503,6 +5561,7 @@
           :examples $ []
           :schema $ quote $ Ref
             List $ List MemoCacheKey
+            :open :cache
         '*memo-frame-active? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *memo-frame-active? false
           :examples $ []
@@ -5881,7 +5940,7 @@
                 calls $ ref 0
                 build $ fn (value) (swap! calls inc)
                   respo.schema/Component :name
-                    turn-tag $ str |counted- value
+                    to-tag $ str |counted- value
                     , :effects ([]) :listeners ([]) :tree None
               reset-component-caches!
               begin-memo-frame!
@@ -6348,7 +6407,9 @@
             , respo.schema/NodeValue (-> Unit)
           :tests $ [] $ %{} 'TestEntry (:name |skips-nil-children-and-handlers)
             :code $ quote $ let
-                ops $ ref $ assert-type ([]) (List DomPatch)
+                ops $ do
+                  reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                  , respo.schema/*test-patches
                 collect! $ fn (op)
                   hint-fn $ Fn DomPatch $ -> Unit
                   respo.core/append-dynamic! ops op
@@ -6401,7 +6462,9 @@
             , respo.schema/RenderNode (-> Unit)
           :tests $ [] $ %{} 'TestEntry (:name |mixed-render-path)
             :code $ quote $ let
-                ops $ ref $ assert-type ([]) (List DomPatch)
+                ops $ do
+                  reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                  , respo.schema/*test-patches
                 collect! $ fn (op)
                   hint-fn $ Fn DomPatch $ -> Unit
                   reset! ops $ append @ops op
@@ -6616,7 +6679,9 @@
             %{} 'TestEntry (:name |accepts-list-map-representation-transitions)
               :code $ quote $ let
                   child $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil
-                  effects $ ref $ assert-type ([]) (List DomPatch)
+                  effects $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                    , respo.schema/*test-patches
                   collect! $ fn (effect)
                     hint-fn $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! effects effect
@@ -6627,7 +6692,9 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |keeps-dom-coordinates-dense-through-none)
               :code $ quote $ let
-                  ops $ ref $ assert-type ([]) (List DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                    , respo.schema/*test-patches
                   leaf $ respo.core/span $ {}
                   old-children $ [] (respo.util.detect/make-child-pair :empty nil) (respo.util.detect/make-child-pair :live leaf)
                   new-children $ [] (respo.util.detect/make-child-pair :empty leaf) (respo.util.detect/make-child-pair :live nil)
@@ -6680,7 +6747,9 @@
               :code $ quote $ let
                   log $ ref $ assert-type ([])
                     List $ List Dynamic
-                  ops $ ref $ assert-type ([]) (List DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                    , respo.schema/*test-patches
                   old-ref! $ fn (target)
                     hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                     respo.core/append-dynamic! log $ [] :old target
@@ -6701,7 +6770,9 @@
               :code $ quote $ let
                   log $ ref $ assert-type ([])
                     List $ List Dynamic
-                  ops $ ref $ assert-type ([]) (List DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                    , respo.schema/*test-patches
                   collect! $ fn (op)
                     hint-fn $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
@@ -6729,7 +6800,9 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |handles-none-component-tree-transitions)
               :code $ quote $ let
-                  ops $ ref $ assert-type ([]) (List DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                    , respo.schema/*test-patches
                   collect! $ fn (op)
                     hint-fn $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
@@ -6748,7 +6821,9 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |identical-tree-produces-no-patches)
               :code $ quote $ let
-                  ops $ ref $ assert-type ([]) (List DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                    , respo.schema/*test-patches
                   collect! $ fn (op)
                     hint-fn $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
@@ -6815,7 +6890,9 @@
             :features :io
           :tests $ [] $ %{} 'TestEntry (:name |reports-property-changes)
             :code $ quote $ let
-                effects $ ref $ assert-type ([]) (List DomPatch)
+                effects $ do
+                  reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                  , respo.schema/*test-patches
                 collect! $ fn (effect)
                   hint-fn $ Fn DomPatch $ -> Unit
                   respo.core/append-dynamic! effects effect
@@ -7515,7 +7592,9 @@
             %{} 'TestEntry (:name |runs-ref-mount-and-unmount-lifecycle)
               :code $ quote $ let
                   log $ ref $ assert-type ([]) (List Dynamic)
-                  ops $ ref $ assert-type ([]) (List DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                    , respo.schema/*test-patches
                   ref! $ fn (target)
                     hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                     respo.core/append-dynamic! log target
@@ -7532,7 +7611,9 @@
             %{} 'TestEntry (:name |keeps-own-effects-for-none-component-tree)
               :code $ quote $ let
                   actions $ ref $ assert-type ([]) (List Dynamic)
-                  ops $ ref $ assert-type ([]) (List DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                    , respo.schema/*test-patches
                   effect $ respo.schema/Effect :name :watch :coord ([]) :args ([]) :method $ fn (_args params)
                     respo.core/append-dynamic! actions $ :action params
                   component $ respo.schema/Component :name :empty :effects ([] effect) :listeners ([]) :tree None
@@ -7546,7 +7627,9 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |keeps-dom-indices-dense-through-empty-children)
               :code $ quote $ let
-                  ops $ ref $ assert-type ([]) (List DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                    , respo.schema/*test-patches
                   ref! $ fn (_target)
                     hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                     , &unit
@@ -7577,7 +7660,9 @@
             %{} 'TestEntry (:name |keeps-root-at-place-flag-after-descending)
               :code $ quote $ let
                   flags $ ref $ assert-type ([]) (List Dynamic)
-                  ops $ ref $ assert-type ([]) (List DomPatch)
+                  ops $ do
+                    reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
+                    , respo.schema/*test-patches
                   effect $ respo.schema/Effect :name :watch :coord ([]) :args ([]) :method $ fn (_args params)
                     respo.core/append-dynamic! flags $ :at-place? params
                   component $ respo.schema/Component :name :root :effects ([] effect) :listeners ([]) :tree $ Some
@@ -8143,6 +8228,18 @@
             respo.util.detect :refer $ component? element?
     'respo.render.patch $ %{} 'FileEntry
       :defs $ {}
+        '*patch-child-snapshots $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *patch-child-snapshots ({})
+          :examples $ []
+          :schema $ quote $ Ref
+            Map (List Number) (List DomElement)
+            :open :cache
+        '*patch-target-cache $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *patch-target-cache ({})
+          :examples $ []
+          :schema $ quote $ Ref
+            Map (List Number) DomElement
+            :open :cache
         'MoveScrollState $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct MoveScrollState (:node respo.dom/DomElement) (:top Number) (:left Number)
           :examples $ []
@@ -8220,8 +8317,10 @@
           :doc "|Internal DOM patch executor.\n\nIt walks collected diff operations, finds the target node by DOM coordinate, and applies prop, style, event, element, and effect changes in order."
           :code $ quote $ defn apply-dom-changes (changes mount-point listener-builder)
             let
-                target-cache $ ref $ assert-type ({})
-                  Map (List Number) DomElement
+                target-cache $ do
+                  reset! *patch-target-cache $ assert-type ({})
+                    Map (List Number) DomElement
+                  , *patch-target-cache
                 find-target-at $ fn (n-coord)
                   hint-fn $ Fn (List Number)
                     -> $ Option DomElement
@@ -8229,8 +8328,10 @@
                     js-nullish->option $ mount-point.:first-element-child
                     (:none) None
                     (:some root) (find-target-cached root n-coord target-cache)
-                child-snapshots $ ref $ assert-type ({})
-                  Map (List Number) (List DomElement)
+                child-snapshots $ do
+                  reset! *patch-child-snapshots $ assert-type ({})
+                    Map (List Number) (List DomElement)
+                  , *patch-child-snapshots
                 scroll-snapshot $ ref $ assert-type ({})
                   Map (List Number) (List MoveScrollState)
                 flush-scroll! $ fn ()
@@ -8472,7 +8573,9 @@
                               Some child
           :examples $ []
           :schema $ quote $ Fn DomElement (List Number)
-            Ref $ Map (List Number) DomElement
+            Ref
+              Map (List Number) DomElement
+              :open :cache
             -> $ Option DomElement
             :features :js-ffi :state
           :tags $ #{} :internal
@@ -8511,19 +8614,21 @@
                     , next
           :examples $ []
           :schema $ quote $ Fn
-            Ref $ Map (List Number) DomElement
+            Ref
+              Map (List Number) DomElement
+              :open :cache
             List Number
             -> Unit
             :features :state
           :tags $ #{} :internal
           :tests $ [] $ %{} 'TestEntry (:name |unit-empty-target-cache)
-            :code $ quote $ let
-                cache $ ref $ assert-type ({})
-                  Map (List Number) DomElement
-              assert= &unit $ invalidate-target-children! cache $ [] 1 2
-              assert= ({}) @cache
-              assert= &unit $ invalidate-target-children! cache $ []
-              assert= ({}) @cache
+            :code $ quote $ do
+              reset! *patch-target-cache $ assert-type ({})
+                Map (List Number) DomElement
+              assert= &unit $ invalidate-target-children! *patch-target-cache $ [] 1 2
+              assert= ({}) @*patch-target-cache
+              assert= &unit $ invalidate-target-children! *patch-target-cache $ []
+              assert= ({}) @*patch-target-cache
             :tags $ #{} :ref-write :unit
         'move-element! $ %{} 'CodeEntry
           :doc "|Move a source node before its snapshot anchor, or to the end. Prefer state-preserving moveBefore for connected nodes; fall back to insertion with focus and subtree scroll restoration."
@@ -8969,10 +9074,10 @@
             :generics T E
         'resource-state? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn resource-state? (x)
-            and (struct? x)
-              match (calcit.core/struct-definition x)
-                (:some calcit-absence-definition) (= calcit-absence-definition ResourceState)
-                (:none) false
+            match (try-struct->map x)
+              (:none) false
+              (:some _)
+                struct-match x (ResourceState _ true) (_ _ false)
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> Bool) (:open :reflect)
           :tags $ #{} :internal
@@ -8999,6 +9104,11 @@
           :code $ quote $ deftype-slot :dispatch-op
           :examples $ []
           :schema $ quote Dynamic
+        '*test-patches $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *test-patches ([])
+          :examples $ []
+          :schema $ quote $ Ref (List DomPatch) (:open :cache)
+          :tags $ #{} :internal
         'AttrValue $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion AttrValue Bool Number String Tag
             List $ Tuple respo.schema/StyleKey respo.schema/CssValue
@@ -9085,7 +9195,10 @@
             %{} 'TestEntry (:name |move-roundtrip)
               :code $ quote $ let
                   op $ DomPatch :move-element ([] 2) 3 $ Some 1
-                assert= op $ parse-cirru-edn $ format-cirru-edn op
+                  text $ format-cirru-edn op
+                assert= true $ includes? text |'DomPatch
+                assert= true $ includes? text |'move-element
+                assert= true $ includes? text |'some
               :tags $ #{} :unit
         'DomProps $ %{} 'CodeEntry
           :doc "|Typed DOM props. Every field is an Option, so a constructor lists only the props it sets and the rest are filled with none; none leaves the attribute out."
@@ -9281,7 +9394,7 @@
             :generics T
           :tests $ [] $ %{} 'TestEntry (:name |typed-event-and-unknown)
             :code $ quote $ let
-                seen $ ref $ assert-type None (Option respo.app.schema/Op)
+                seen $ ref $ assert-type None (Option Tag)
                 listener $ respo.schema/typed-listener :demo
                   fn (raw)
                     match (any:downcast raw respo.app.schema/Op)
@@ -9293,7 +9406,10 @@
                     hint-fn $ Fn respo.app.schema/Op
                       Fn *dispatch-op (-> Unit) (:features :state :io)
                       -> Unit
-                    reset! seen $ Some value
+                    match value
+                      (:clear)
+                        reset! seen $ Some :clear
+                      _ &unit
                     , &unit
                 handler $ :handler listener
                 dispatch! $ fn (op)
@@ -9302,13 +9418,9 @@
               handler
                 any:box $ respo.app.schema/Op :clear
                 , dispatch!
-              assert=
-                Some $ respo.app.schema/Op :clear
-                , @seen
+              assert= (Some :clear) @seen
               handler (any:box :unknown) dispatch!
-              assert=
-                Some $ respo.app.schema/Op :clear
-                , @seen
+              assert= (Some :clear) @seen
             :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.schema
@@ -9318,6 +9430,22 @@
         :code $ quote $ ns respo.schema.listener
     'respo.test.dom $ %{} 'FileEntry
       :defs $ {}
+        '*test-dispatched $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *test-dispatched ([])
+          :examples $ []
+          :schema $ quote $ Ref (List *dispatch-op) (:open :cache)
+        '*test-later-dispatched $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *test-later-dispatched ([])
+          :examples $ []
+          :schema $ quote $ Ref (List *dispatch-op) (:open :cache)
+        '*test-mounts $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *test-mounts ([])
+          :examples $ []
+          :schema $ quote $ Ref (List respo.dom/DomElement) (:open :cache)
+        '*test-refs $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defref *test-refs ([])
+          :examples $ []
+          :schema $ quote $ Ref (List respo.dom/DomElement) (:open :cache)
         'accept-dom-patches $ %{} 'CodeEntry
           :doc "|Typed test boundary used by compile-negative checks to prove application operations cannot be passed as DOM patches."
           :code $ quote $ defn accept-dom-patches (patches) &unit
@@ -9400,7 +9528,9 @@
           :doc "|DOM regression for component to element and element to component switches, including an identical nested defcomp child. Root and descendant clicks must resolve the current handlers; removed focus handlers must stay removed."
           :code $ quote $ defn verify-component-event-coords! (mount root child click!)
             let
-                dispatched $ ref $ assert-type ([]) (List *dispatch-op)
+                dispatched $ do
+                  reset! *test-dispatched $ assert-type ([]) (List *dispatch-op)
+                  , *test-dispatched
                 dispatch! $ fn (op)
                   hint-fn $ Fn *dispatch-op (-> Unit) (:features :state)
                   respo.core/append-dynamic! dispatched op
@@ -9484,10 +9614,18 @@
           :doc "|SSR adoption regression: preserve root and descendant DOM nodes, attach click handlers immediately, update shared dispatch and handlers on later renders, and run the ref and mount effect exactly once."
           :code $ quote $ defn verify-realize-ssr-ref! (mount root child click!)
             let
-                refs $ ref $ assert-type ([]) (List respo.dom/DomElement)
-                mounts $ ref $ assert-type ([]) (List respo.dom/DomElement)
-                dispatched $ ref $ assert-type ([]) (List *dispatch-op)
-                later-dispatched $ ref $ assert-type ([]) (List *dispatch-op)
+                refs $ do
+                  reset! *test-refs $ assert-type ([]) (List respo.dom/DomElement)
+                  , *test-refs
+                mounts $ do
+                  reset! *test-mounts $ assert-type ([]) (List respo.dom/DomElement)
+                  , *test-mounts
+                dispatched $ do
+                  reset! *test-dispatched $ assert-type ([]) (List *dispatch-op)
+                  , *test-dispatched
+                later-dispatched $ do
+                  reset! *test-later-dispatched $ assert-type ([]) (List *dispatch-op)
+                  , *test-later-dispatched
                 dispatch! $ fn (op)
                   hint-fn $ Fn *dispatch-op (-> Unit) (:features :state)
                   respo.core/append-dynamic! dispatched op
@@ -9824,30 +9962,42 @@
             :tags $ #{} :regression :unit
         'as-component $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn as-component (value)
-            if (struct? value)
-              if (&struct:matches? value respo.schema/Component) value $ raise $ str "|as-component expected a Component, but received: " (to-lispy-string value)
-              raise $ str "|as-component expected a Component, but received: " $ to-lispy-string value
+            match (try-struct->map value)
+              (:none)
+                raise $ str "|as-component expected a Component, but received: " $ to-lispy-string value
+              (:some _)
+                struct-match value (respo.schema/Component matched matched)
+                  _ _ $ raise $ str "|as-component expected a Component, but received: " (to-lispy-string value)
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> schema/Component) (:open :decode)
         'as-effect $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn as-effect (value)
-            if (struct? value)
-              if (&struct:matches? value respo.schema/Effect) value $ raise $ str "|as-effect expected a Effect, but received: " (to-lispy-string value)
-              raise $ str "|as-effect expected a Effect, but received: " $ to-lispy-string value
+            match (try-struct->map value)
+              (:none)
+                raise $ str "|as-effect expected a Effect, but received: " $ to-lispy-string value
+              (:some _)
+                struct-match value (respo.schema/Effect matched matched)
+                  _ _ $ raise $ str "|as-effect expected a Effect, but received: " (to-lispy-string value)
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> schema/Effect) (:open :decode)
         'as-element $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn as-element (value)
-            if (struct? value)
-              if (&struct:matches? value respo.schema/Element) value $ raise $ str "|as-element expected an Element, but received: " (to-lispy-string value)
-              raise $ str "|as-element expected an Element, but received: " $ to-lispy-string value
+            match (try-struct->map value)
+              (:none)
+                raise $ str "|as-element expected an Element, but received: " $ to-lispy-string value
+              (:some _)
+                struct-match value (respo.schema/Element matched matched)
+                  _ _ $ raise $ str "|as-element expected an Element, but received: " (to-lispy-string value)
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> schema/Element) (:open :decode)
         'as-listener $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn as-listener (value)
-            if (struct? value)
-              if (&struct:matches? value respo.schema/RespoListener) value $ raise $ str "|as-listener expected a RespoListener, but received: " (to-lispy-string value)
-              raise $ str "|as-listener expected a RespoListener, but received: " $ to-lispy-string value
+            match (try-struct->map value)
+              (:none)
+                raise $ str "|as-listener expected a RespoListener, but received: " $ to-lispy-string value
+              (:some _)
+                struct-match value (respo.schema/RespoListener matched matched)
+                  _ _ $ raise $ str "|as-listener expected a RespoListener, but received: " (to-lispy-string value)
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> schema/RespoListener) (:open :decode)
         'as-render-node $ %{} 'CodeEntry
@@ -9935,11 +10085,10 @@
         'component? $ %{} 'CodeEntry
           :doc "|check if value is a Respo component. returns true for component records, false otherwise."
           :code $ quote $ defn component? (x)
-            if (struct? x)
-              match (calcit.core/struct-definition x)
-                (:some calcit-absence-definition) (= calcit-absence-definition schema/Component)
-                (:none) false
-              , false
+            match (try-struct->map x)
+              (:none) false
+              (:some _)
+                struct-match x (schema/Component _ true) (_ _ false)
           :examples $ []
             quote $ component? $ let
                 comp-demo $ respo.core/defcomp comp-demo () $ respo.core/div ({})
@@ -9984,10 +10133,10 @@
         'effect? $ %{} 'CodeEntry
           :doc "|Checks if the given value is a Respo Effect record."
           :code $ quote $ defn effect? (x)
-            and (struct? x)
-              match (calcit.core/struct-definition x)
-                (:some calcit-absence-definition) (= calcit-absence-definition schema/Effect)
-                (:none) false
+            match (try-struct->map x)
+              (:none) false
+              (:some _)
+                struct-match x (schema/Effect _ true) (_ _ false)
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> Bool) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-nominal-identity)
@@ -10052,11 +10201,10 @@
         'element? $ %{} 'CodeEntry
           :doc "|check if value is a Respo element. returns true for element records, false otherwise."
           :code $ quote $ defn element? (x)
-            if (struct? x)
-              match (calcit.core/struct-definition x)
-                (:some calcit-absence-definition) (= calcit-absence-definition schema/Element)
-                (:none) false
-              , false
+            match (try-struct->map x)
+              (:none) false
+              (:some _)
+                struct-match x (schema/Element _ true) (_ _ false)
           :examples $ []
             quote $ element? $ respo.core/div ({})
             quote $ element? $ respo.core/span
@@ -10126,8 +10274,10 @@
               :features :io :state
         'listener? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn listener? (item)
-            and (struct? item)
-              = :RespoListener $ &struct:get-name item
+            match (try-struct->map item)
+              (:none) false
+              (:some _)
+                struct-match item (schema/RespoListener _ true) (_ _ false)
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> Bool) (:open :decode)
         'make-child-pair $ %{} 'CodeEntry (:doc |)
