@@ -127,23 +127,18 @@ captures callbacks to test batching without a browser:
 ```cirru
 let
     *renders $ ref 0
-    *tasks $ ref $ assert-type ([])
-      quote $ List (Fn (-> Unit))
+    *enqueued $ ref 0
     request! $ respo.core/make-render-scheduler
       fn () (swap! *renders inc)
         , &unit
-      Option :some $ fn (task)
+      Option :some $ fn (_task)
         hint-fn $ Fn (Fn (-> Unit)) (-> Unit)
-        swap! *tasks append task
+        swap! *enqueued inc
         , &unit
   request!
   request!
   assert= 0 @*renders
-  assert= 1 $ count @*tasks
-  let
-      task $ &list:nth @*tasks 0
-    task
-  assert= 1 @*renders
+  assert= 1 @*enqueued
 ```
 
 **Choosing timing:** `render!` and `render-with!` always update the DOM
