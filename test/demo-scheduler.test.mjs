@@ -8,7 +8,8 @@ import { watch_render_$x_ } from '../js-out/respo.app.scheduler.mjs';
 import { verifyDemoScheduler, verifyManualQueue, stopWatching, taskCount, addTask } from './demo-scheduler-fixture.mjs';
 import { normalize_task } from '../js-out/respo.app.task.mjs';
 import { Task, TodoState } from '../js-out/respo.app.schema.mjs';
-import { span, run_effect_ops_$x_, run_first_task_$x_ } from '../js-out/respo.core.mjs';
+import { run_effect_ops_$x_, run_first_task_$x_ } from '../js-out/respo.core.mjs';
+import { span } from './tag-helpers.mjs';
 import { comp_task } from '../js-out/respo.app.comp.task.mjs';
 import { DomPatch } from '../js-out/respo.schema.mjs';
 

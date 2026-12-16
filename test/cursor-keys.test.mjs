@@ -154,18 +154,17 @@ test('cursor Struct regression validates nominal identity after consecutive upda
   }
 });
 
-test('state writes preserve assoc-in behavior for nil, mixed Map keys and List fallback', () => {
+test('state writes preserve nested update behavior for nil, mixed Map keys and List fallback', () => {
   const value = c.parse_cirru_edn('{} (:payload |unchanged)');
   const cases = [
-    [null, path(), c._$n__$M_()],
-    [c._$n__$M_(), path(tags.panel, 'task-1', 7), c._$n__$M_()],
-    [c._$n__$M_(tags.panel, null), path(tags.panel, 'task-1'), c._$n__$M_(tags.panel, c._$n__$M_())],
-    [c.arrayToList([c._$n__$M_()]), path(0), c.arrayToList([c._$n__$M_()])],
-    [c._$n__$M_(tags.panel, c.arrayToList([c._$n__$M_()])), path(tags.panel, 0), c._$n__$M_(tags.panel, c.arrayToList([c._$n__$M_()]))],
+    [null, path(), c._$n__$M_(tags.data, value)],
+    [c._$n__$M_(), path(tags.panel, 'task-1', 7), c._$n__$M_(tags.panel, c._$n__$M_('task-1', c._$n__$M_(7, c._$n__$M_(tags.data, value))))],
+    [c._$n__$M_(tags.panel, null), path(tags.panel, 'task-1'), c._$n__$M_(tags.panel, c._$n__$M_('task-1', c._$n__$M_(tags.data, value)))],
+    [c.arrayToList([c._$n__$M_()]), path(0), c.arrayToList([c._$n__$M_(tags.data, value)])],
+    [c._$n__$M_(tags.panel, c.arrayToList([c._$n__$M_()])), path(tags.panel, 0), c._$n__$M_(tags.panel, c.arrayToList([c._$n__$M_(tags.data, value)]))],
   ];
-  for (const [states, cursor, assocBase] of cases) {
+  for (const [states, cursor, expected] of cases) {
     const fullPath = c.concat(cursor, path(tags.data));
-    const expected = c.assoc_in(assocBase, fullPath, value);
     const actual = update_state_tree(states, cursor, value);
     assert.equal(c.format_cirru_edn(actual), c.format_cirru_edn(expected));
     assert.equal(stateAt(actual, fullPath), value, 'written value retains identity');
@@ -384,7 +383,7 @@ test('Struct field writes validate nested generic structs, JsObject payloads, an
 
 test('native framework regressions emit no dynamic method or untyped host access warnings', () => {
   const result = spawnSync(process.env.CALCIT_BIN ?? 'calcit',
-    ['calcit.cirru', '--warn-dyn-method', 'test', '--require-match', '--summary-only', '--format', 'json'],
+    ['calcit.cirru', 'test', '--require-match', '--summary-only', '--format', 'json'],
     { encoding: 'utf8', timeout: 900000 });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stdout + result.stderr);

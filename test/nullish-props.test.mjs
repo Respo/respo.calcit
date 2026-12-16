@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as c from '../js-out/calcit.core.mjs';
 import { DomProps } from '../js-out/respo.schema.mjs';
-import { input, normalize_dom_props } from '../js-out/respo.core.mjs';
+import { normalize_dom_props } from '../js-out/respo.core.mjs';
+import { input } from './tag-helpers.mjs';
 import { make_string } from '../js-out/respo.render.html.mjs';
 import { optionStruct } from './dom-props.mjs';
 

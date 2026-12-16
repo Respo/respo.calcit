@@ -8,7 +8,7 @@ const c = await import('../js-out/calcit.core.mjs');
 const { DomPatch, DomProps } = await import('../js-out/respo.schema.mjs');
 const { apply_dom_changes } = await import('../js-out/respo.render.patch.mjs');
 const { first_duplicate_key, detect_keys_dup } = await import('../js-out/respo.render.diff.mjs');
-const { div } = await import('../js-out/respo.core.mjs');
+const { div } = await import('./tag-helpers.mjs');
 const list = c.arrayToList;
 const patch = (tag, coord, ...args) => c._PCT__$o__$o_(DomPatch, c.turn_tag(tag), list([]), list(coord), ...args);
 const prop = (coord, value) => patch('replace-prop', coord, c.turn_tag('title'), value);

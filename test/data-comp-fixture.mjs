@@ -1,6 +1,7 @@
 import { DomProps } from '../js-out/respo.schema.mjs';
 import * as c from '../js-out/calcit.core.mjs';
-import { a, span, realize_ssr_$x_, render_$x_ } from '../js-out/respo.core.mjs';
+import { realize_ssr_$x_, render_$x_ } from '../js-out/respo.core.mjs';
+import { a, span } from './tag-helpers.mjs';
 import { comp_event_shell } from '../js-out/respo.test.dom.mjs';
 import { make_string } from '../js-out/respo.render.html.mjs';
 import { optionStruct } from './dom-props.mjs';
