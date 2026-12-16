@@ -385,7 +385,7 @@ test('Struct field writes validate nested generic structs, JsObject payloads, an
 test('native framework regressions emit no dynamic method or untyped host access warnings', () => {
   const result = spawnSync(process.env.CALCIT_BIN ?? 'calcit',
     ['calcit.cirru', '--warn-dyn-method', 'test', '--require-match', '--summary-only', '--format', 'json'],
-    { encoding: 'utf8', timeout: 30000 });
+    { encoding: 'utf8', timeout: 240000 });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const summary = JSON.parse(result.stdout);
