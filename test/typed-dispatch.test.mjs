@@ -50,7 +50,7 @@ const checkDispatchFn = body =>
 
 for (const [name, body] of [
   ['an Op constructor', 'd! $ respo.app.schema/Op :clear'],
-  ['a tuple naming an Op variant', 'd! $ :: :toggle |task-id'],
+  ['an Op constructor with payload', 'd! $ respo.app.schema/Op :toggle |task-id'],
 ]) {
   test(`d! accepts ${name}`, () => {
     const result = checkHandler(body);
@@ -60,9 +60,9 @@ for (const [name, body] of [
 
 for (const [name, body, diagnostic] of [
   ['a Number', 'd! 42', /calling `d!` arg 1 expects type `type-slot\(dispatch-op\)`, but got `:number`/],
-  ['an unknown variant', 'd! $ :: :not-an-op', /Enum `Op` does not have variant `:not-an-op`/],
-  ['a wrong variant payload', 'd! $ :: :toggle 1', /Op::toggle.*payload 1 expects type.*string.*number/],
-  ['a missing variant payload', 'd! $ :: :toggle', /Op::toggle.*expects 1 payload.*got 0/],
+  ['an unknown variant', 'd! $ respo.app.schema/Op :not-an-op', /enum `Op` does not have variant `:not-an-op`/i],
+  ['a wrong variant payload', 'd! $ respo.app.schema/Op :toggle 1', /Op::toggle.*payload 1 expects type.*string.*number/],
+  ['a missing variant payload', 'd! $ respo.app.schema/Op :toggle', /Op::toggle.*expects 1 payload.*got 0/],
   ['the removed cursor shorthand', 'd! ([] :field) :value', /Function `'d!` expects 1 args, got 2/],
 ]) {
   test(`d! rejects ${name}`, () => {
@@ -72,8 +72,8 @@ for (const [name, body, diagnostic] of [
   });
 }
 
-test('dispatch-fn accepts a tuple naming an Op variant', () => {
-  const result = checkDispatchFn('match (try-decode-map-as value String) ((:ok text) (d! $ :: :toggle text)) ((:err _) &unit)');
+test('dispatch-fn accepts an Op constructor with payload', () => {
+  const result = checkDispatchFn('match (try-decode-map-as value String) ((:ok text) (d! $ respo.app.schema/Op :toggle text)) ((:err _) &unit)');
   assert.equal(result.status, 0, result.output);
 });
 
