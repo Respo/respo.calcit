@@ -10092,6 +10092,7 @@
                     fn (_name)
                       fn (_event _coord) &unit
                     []
+                    , false
                 append-element host
                   with-attrs
                     create-element :circle $ {}
