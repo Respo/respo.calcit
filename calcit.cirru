@@ -683,7 +683,12 @@
             %{} 'TestEntry (:name |rejects-invalid-task-fields)
               :code $ quote $ do
                 assert |invalid-task-shape-or-field-is-rejected $
-                  normalize-task nil
+                  normalize-task $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
                   , .none?
                 assert |invalid-task-shape-or-field-is-rejected $
                   normalize-task 42
@@ -1123,7 +1128,7 @@
                   second-component $ make-component :second None
                   element $ &struct:assoc
                     respo.core/div $ {}
-                    , :children $ [] (respo.util.detect/make-child-pair :first first-component) (respo.util.detect/make-child-pair :empty nil) (respo.util.detect/make-child-pair :second second-component)
+                    , :children $ [] (respo.util.detect/make-child-pair :first first-component) (respo.schema/ChildPair :key :empty :node None) (respo.util.detect/make-child-pair :second second-component)
                   nested $ make-component :nested $ Some (respo.util.detect/as-render-node element)
                   root $ make-component :root $ Some (respo.util.detect/as-render-node nested)
                 traverse-and-call root event dispatch!
@@ -1450,7 +1455,14 @@
                 assert= (contains? branch |7) false
             %{} 'TestEntry (:name |nil-state-seed)
               :code $ quote $ do
-                assert= (>> nil |task-1)
+                assert=
+                  >>
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                    , |task-1
                   {} $ :cursor $ [] |task-1
                 assert=
                   >> ({}) 7
@@ -1459,7 +1471,16 @@
               :code $ quote $ do
                 assert=
                   &{} :cursor $ [] :child
-                  >> (&{} :cursor nil :child nil) :child
+                  >>
+                    &{} :cursor
+                      (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                      , :child $
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish Number
+                            :features :js-ffi
+                          , nil
+                    , :child
                 assert=
                   &{} :data false :cursor $ [] :child
                   >>
@@ -1573,7 +1594,7 @@
                   Fn *dispatch-op (-> Unit) (:features :io :state)
                   -> Unit
                   :features :io :state
-                d! $ :: :clear
+                d! $ respo.app.schema/Op :clear
               <> "|Click me"
           :schema $ quote $ Fn PropsInput
             & $ JsNullish schema/ChildNode
@@ -1651,7 +1672,18 @@
                 assert= None $ confirm-child None
                 assert= (Some node)
                   confirm-child $ Some node
-                assert= nil $ confirm-child nil
+                assert=
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  confirm-child $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
               :tags $ #{} :unit
             %{} 'TestEntry (:name |accepts-render-node-children)
               :code $ quote $ let
@@ -1725,7 +1757,8 @@
             :code $ quote $ assert=
               create-element :div ({})
                 span $ {}
-                , nil $ span $ {} (:class-name |b)
+                (fn () (hint-fn (Fn (-> (JsNullish schema/ChildNode)) (:features :js-ffi))) nil)
+                span $ {} $ :class-name |b
               create-element :div ({})
                 Some $ span $ {}
                 , None $ Some $ span
@@ -1748,7 +1781,13 @@
                 child $ span $ {}
               assert=
                 list-> ({})
-                  [] ([] :a child) ([] :gone nil)
+                  [] ([] :a child)
+                    [] :gone $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
                 keyed-> ({})
                   [] (keyed-element :a child) (respo.schema/ChildPair :key :gone :node None)
             :tags $ #{} :unit
@@ -1785,7 +1824,12 @@
                     append-dynamic! patches patch
                   empty-tree $ list-> ({}) ([])
                   nil-tree $ list-> ({})
-                    [] $ [] :missing nil
+                    [] $ [] :missing $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
                 respo.render.diff/find-element-diffs collect! ([]) ([]) empty-tree nil-tree
                 assert= ([]) @patches
               :tags $ #{} :unit
@@ -1801,7 +1845,12 @@
                   live-tree $ list-> ({})
                     [] $ [] :live child
                   nil-tree $ list-> ({})
-                    [] $ [] :live nil
+                    [] $ [] :live $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
                   empty-tree $ list-> ({}) ([])
                 respo.render.diff/find-element-diffs collect! ([]) ([]) live-tree nil-tree
                 assert=
@@ -1819,7 +1868,20 @@
               :code $ quote $ let
                   child $ span $ {}
                   tree $ list-> ({})
-                    [] ([] :nil-before nil) ([] :live child) ([] :nil-after nil)
+                    []
+                      [] :nil-before $
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish Number
+                            :features :js-ffi
+                          , nil
+                      [] :live child
+                      [] :nil-after $
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish Number
+                            :features :js-ffi
+                          , nil
                   caught-key? $ ref false
                   caught-child? $ ref false
                   caught-bool-key? $ ref false
@@ -1828,7 +1890,13 @@
                   respo.util.detect/element-children tree
                 try
                   list-> ({})
-                    [] $ [] nil nil
+                    [] $ []
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish Number
+                            :features :js-ffi
+                          , nil
+                      (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                   fn (_error) (reset! caught-key? true)
                 try
                   list-> ({})
@@ -1836,7 +1904,12 @@
                   fn (_error) (reset! caught-child? true)
                 try
                   list-> ({})
-                    [] $ [] true nil
+                    [] $ [] true $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
                   fn (_error) (reset! caught-bool-key? true)
                 assert |nil-key-is-rejected-before-filtering @caught-key?
                 assert |bool-key-is-rejected-before-filtering @caught-bool-key?
@@ -1851,13 +1924,24 @@
                   optional $ list-> ({})
                     [] ([] :before none)
                       [] :kept $ Some child
-                      [] :after nil
+                      [] :after $
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish Number
+                            :features :js-ffi
+                          , nil
                   caught-key? $ ref false
                   caught-child? $ ref false
                 assert= (respo.util.detect/element-children plain) (respo.util.detect/element-children optional)
                 try
                   list-> ({})
-                    [] $ [] nil none
+                    [] $ []
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish Number
+                            :features :js-ffi
+                          , nil
+                      , none
                   fn (_error) (reset! caught-key? true)
                 try
                   list-> ({})
@@ -2161,9 +2245,9 @@
                 , &unit
           :examples $ []
             quote $ dispatch-fn (d!)
-              d! $ :: :clear
+              d! $ respo.app.schema/Op :clear
             quote $ dispatch-fn (d!)
-              d! $ :: :toggle |task-id
+              d! $ respo.app.schema/Op :toggle |task-id
           :schema $ quote $ Macro SyntaxList
             & $ Expr Dynamic
             -> $ Expr Fn
@@ -2318,7 +2402,12 @@
                   collect! $ fn (op)
                     hint-fn $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! ops op
-                  element $ schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil
+                  element $ schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                        :features :js-ffi
+                      , nil
                   old-effect $ effect-watch ([] 1)
                     fn (target)
                       append-dynamic! log $ [] :setup 1 target
@@ -2344,7 +2433,12 @@
                   collect! $ fn (op)
                     hint-fn $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! ops op
-                  element $ schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil
+                  element $ schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                        :features :js-ffi
+                      , nil
                   old-effect $ effect-watch ([] 1)
                     fn (_target) &unit
                     , None
@@ -2367,7 +2461,12 @@
                   collect! $ fn (op)
                     hint-fn $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! ops op
-                  element $ schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil
+                  element $ schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                        :features :js-ffi
+                      , nil
                   watch $ effect-watch ([])
                     fn (target)
                       append-dynamic! log $ [] :setup target
@@ -2394,7 +2493,12 @@
                   collect! $ fn (op)
                     hint-fn $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! ops op
-                  element $ schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil
+                  element $ schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                        :features :js-ffi
+                      , nil
                   old-effect $ effect-watch ([])
                     fn (_target) &unit
                     some-effect-callback $ fn (target)
@@ -2588,7 +2692,12 @@
                       , item
                     fn (_item _idx)
                       hint-fn $ Fn Tag Number $ -> schema/Element
-                      schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil
+                      schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                            :features :js-ffi
+                          , nil
                 assert |keys-preserve-input-order $ &= ([] :a :b) (map pairs respo.util.list/pair-key)
                 assert |all-items-are-rendered $ = 2 $ count pairs
               let
@@ -2596,11 +2705,18 @@
                 try
                   for-keyed ([] 1)
                     fn (_item)
-                      hint-fn $ Fn Number $ -> Nil
+                      hint-fn $ Fn Number
+                        -> $ JsNullish Number
+                        :features :js-ffi
                       , nil
                     fn (_item _idx)
                       hint-fn $ Fn Number Number $ -> schema/Element
-                      schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil
+                      schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                            :features :js-ffi
+                          , nil
                   fn (_error) (reset! caught? true)
                 assert |nil-key-reports-index @caught?
             :tags $ #{} :unit
@@ -2911,7 +3027,12 @@
                   :title $ Some |
                   :disabled $ Some false
                   :id None
-                  :href nil
+                  :href $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
               :tags $ #{} :unit
             %{} 'TestEntry (:name |dom-props-omits-option-fields)
               :code $ quote $ assert=
@@ -2940,8 +3061,27 @@
                   callback $ fn (_target)
                     hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                     , &unit
-                assert= nil $ normalize-ref None |expected-ref
-                assert= nil $ normalize-ref (Some nil) |expected-ref
+                assert=
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  normalize-ref None |expected-ref
+                assert=
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  normalize-ref
+                    Some $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                    , |expected-ref
                 assert |ref-identity-preserved $ identical? callback $ normalize-ref (Some callback) |expected-ref
               :tags $ #{} :unit
             %{} 'TestEntry (:name |rejects-invalid-ref)
@@ -3004,9 +3144,22 @@
               :code $ quote $ let
                   fallback $ respo.cursor/CursorTestState :draft | :locked? false :message |hint
                   saved $ respo.cursor/CursorTestState :draft |saved :locked? true :message |m
-                assert= fallback $ pick-state nil respo.cursor/CursorTestState fallback
+                assert= fallback $ pick-state
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , respo.cursor/CursorTestState fallback
                 assert= fallback $ pick-state ({}) respo.cursor/CursorTestState fallback
-                assert= fallback $ pick-state (&{} :data nil) respo.cursor/CursorTestState fallback
+                assert= fallback $ pick-state
+                  &{} :data $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , respo.cursor/CursorTestState fallback
                 assert= saved $ pick-state (&{} :data saved) respo.cursor/CursorTestState fallback
                 assert= saved $ pick-state
                   &{} :cursor ([] :todolist) :data $ {} (:draft |saved) (:locked? true) (:message |m)
@@ -3082,7 +3235,14 @@
               assert=
                 [] ([] :color |red) ([] :width 4)
                 style-entries $ props-style-map $ Some
-                  {} (:width 4) (:color |red) (:height nil) (:margin None)
+                  {} (:width 4) (:color |red)
+                    :height $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                    :margin None
               assert=
                 [] $ [] :display :block
                 style-entries $ props-style-map $ Some
@@ -3094,7 +3254,13 @@
                 props-style-map $ Some $ {} (1 |red)
                 fn (error) (str error)
               assert |rejects-number-key-with-absent-value $ string? $ try
-                props-style-map $ Some $ {} (1 nil)
+                props-style-map $ Some $ {}
+                  1 $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
                 fn (error) (str error)
             :tags $ #{} :unit
         'realize-ssr! $ %{} 'CodeEntry
@@ -3147,7 +3313,13 @@
                 caught? $ ref false
                 component $ respo.schema/Component :name :empty :effects ([]) :listeners ([]) :tree None
               try
-                render! nil component $ fn (op) &unit
+                render!
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish respo.dom/DomElement
+                        :features :js-ffi
+                      , nil
+                  , component $ fn (op) &unit
                 fn (error) (assert= |[Respo/render!]-expected-mount-target error) (reset! caught? true)
               assert |nil-mount-target-rejected @caught?
             :tags $ #{} :unit
@@ -3172,7 +3344,12 @@
               memo/memo-value-by :kept derive 1
               memo/finish-memo-frame!
               try
-                render-with! nil
+                render-with!
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish respo.dom/DomElement
+                        :features :js-ffi
+                      , nil
                   fn () (memo/memo-value-by :new derive 2) component
                   fn (op) &unit
                 fn (error) (assert= |[Respo/render!]-expected-mount-target error) (reset! caught? true)
@@ -3381,7 +3558,13 @@
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |reads-cursor)
             :code $ quote $ do
-              assert= ([]) (state-cursor nil)
+              assert= ([])
+                state-cursor $
+                  fn ()
+                    hint-fn $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
               assert= ([])
                 state-cursor $ &{} :data 1
               assert= ([] :tasks |task-1)
@@ -3530,6 +3713,11 @@
           :ffi $ {} (:backend :js) (:kind :external-object)
             :names $ {} $ :inner-html |innerHTML
           :schema $ quote Trait
+        'StyleSymbolMeta $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstruct StyleSymbolMeta (:ns String) (:val String) (:at-def String) (:kind Tag)
+            :location $ List Number
+          :examples $ []
+          :schema $ quote StructDef
         'cache-node-style! $ %{} 'CodeEntry
           :doc "|Store one CSS block per style name in Node, preserving first registration order. Repeated blocks reuse their position; changed blocks replace it. Clearing the public CSS list resets the index cache on the next registration."
           :code $ quote $ defn cache-node-style! (style-name css-block)
@@ -3594,7 +3782,11 @@
           :doc "|a macro for turning CSS rules into className, and only works for JavaScript.\n\nuse `defstyle` like:\n\n```cirru\ndefstyle style-demo $ {}\n  |& $ {} (:color :red)\n  \"|&:hover\" $ {}\n    :background-color :blue\n```\n\nwhere `&` refers to current element.\n\nIn the rules, it's nested hashmaps. `|&` and `|&:hover` are CSS queries. and in nested hashmaps there are CSS properties defined in calcit data.\n"
           :code $ quote $ defmacro defstyle (style-name rules) (warn-style-literals rules) &unit &unit
             let
-                style-ns $ calcit.core/get (&extract-code-into-edn style-name) :ns
+                style-ns $ match
+                  try-decode-map-as (&extract-code-into-edn style-name) StyleSymbolMeta
+                  (:ok meta)
+                    Some $ :ns meta
+                  (:err _) None
                 ns-str $ match style-ns
                   (:some style-ns)
                     match (try-decode-map-as style-ns String)
@@ -3976,9 +4168,15 @@
                 caught $ ref 0
               assert |same-state $ identical? original $ coerce-cursor-test-state original
               &doseq
-                value $ [] nil 42 ({})
-                  {} (:draft |a) (:locked? false) (:message |ready)
-                  respo.schema/Component :name :other :effects ([]) :listeners ([]) :tree None
+                value $ []
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , 42 ({})
+                    {} (:draft |a) (:locked? false) (:message |ready)
+                    respo.schema/Component :name :other :effects ([]) :listeners ([]) :tree None
                 try (coerce-cursor-test-state value)
                   fn (error) (assert= |[Respo/test]-expected-CursorTestState error) (swap! caught inc)
               assert= 5 @caught
@@ -4707,7 +4905,13 @@
           :tests $ [] $ %{} 'TestEntry (:name |preserves-root-and-legacy-branches)
             :code $ quote $ let
                 states $ decode-map-as
-                  {} (:extra |keep) (|panel nil)
+                  {} (:extra |keep)
+                    |panel $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
                   Map respo.schema/CoordKey Dynamic
                 cursor $ [] |panel 7
               assert= (update-state-tree states cursor false) (update-state-map states cursor false)
@@ -4800,22 +5004,54 @@
               :tags $ #{} :regression :unit
             %{} 'TestEntry (:name |absence-migration-state-branches)
               :code $ quote $ do
-                assert= (&{} :data nil)
-                  update-state-tree nil ([]) nil
+                assert=
+                  &{} :data $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  update-state-tree
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                    []
+                    (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                 assert=
                   &{} :child $ &{} :data false
                   update-state-tree (&{}) ([] :child) false
                 assert=
                   &{} :child $ &{} :data false
-                  update-state-tree (&{} :child nil) ([] :child) false
+                  update-state-tree
+                    &{} :child $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                    [] :child
+                    , false
                 assert=
                   &{} :child $ &{} 7 $ &{} |leaf (&{} :data |)
-                  update-state-tree (&{} :child nil) ([] :child 7 |leaf) |
+                  update-state-tree
+                    &{} :child $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                    [] :child 7 |leaf
+                    , |
                 let
                     original $ &{} :child $ &{} :data false :kept 0
                   assert=
-                    &{} :child $ &{} :data nil :kept 0
-                    update-state-tree original ([] :child) nil
+                    &{} :child $ &{} :data
+                      (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                      , :kept 0
+                    update-state-tree original ([] :child)
+                      (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                   assert=
                     &{} :child $ &{} :data false :kept 0
                     , original
@@ -4892,7 +5128,12 @@
                   initial $ CursorFlexTestState :size |auto :note |memo :title |doc
                   states $ update-state-tree ({}) ([] :panel) initial
                   s1 $ update-state-tree-kv states ([] :panel) :size 4
-                  s2 $ update-state-tree-kv s1 ([] :panel) :note nil
+                  s2 $ update-state-tree-kv s1 ([] :panel) :note $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
                   s3 $ update-state-tree-merge s2 ([] :panel) initial $ {} (:size :fit) (:note |restored)
                   reject-kv-num $ try
                     do
@@ -5049,9 +5290,10 @@
             %{} 'TestEntry (:name |preserves-tree-on-invalid-base)
               :code $ quote $ let
                   result $ update-state-tree-merge ({}) ([]) 1 $ {}
-                match (get result :data)
+                match
+                  get-state-at result $ [] :data
                   (:some value)
-                    assert |invalid-base-preserves-state $ &= 1 value
+                    assert |invalid-base-preserves-state $ &= (respo.schema/state-value 1) value
                   (:none) (assert |invalid-base-keeps-data false)
               :tags $ #{} :regression :unit
             %{} 'TestEntry (:name |merges-mixed-key-map-without-rewriting-path)
@@ -5161,7 +5403,12 @@
             %{} 'TestEntry (:name |absence-migration-state-branches)
               :code $ quote $ let
                   seed $ &{} :ready? false :count 0
-                  changes $ &{} :message | :nullable nil
+                  changes $ &{} :message | :nullable $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
                   as-store $ fn (m)
                     hint-fn $ Fn
                       Map Tag $ JsNullish respo.schema/StateValue
@@ -5170,7 +5417,12 @@
                   result $ as-store $ {}
                     :other $ respo.schema/state-value 7
                     :states $ respo.schema/state-value $ &{} :data
-                      &{} :ready? false :count 0 :message | :nullable nil
+                      &{} :ready? false :count 0 :message | :nullable $
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish Number
+                            :features :js-ffi
+                          , nil
                 assert= result $ update-states-merge
                   as-store $ {} $ :other (respo.schema/state-value 7)
                   []
@@ -5178,7 +5430,12 @@
                 assert= result $ update-states-merge
                   as-store $ {}
                     :other $ respo.schema/state-value 7
-                    :states nil
+                    :states $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
                   []
                   , seed changes
                 assert= result $ update-states-merge
@@ -5191,18 +5448,34 @@
                   as-store $ {}
                     :other $ respo.schema/state-value 7
                     :states $ respo.schema/state-value $ &{} :child
-                      &{} :data $ &{} :ready? false :count 0 :message | :nullable nil
+                      &{} :data $ &{} :ready? false :count 0 :message | :nullable $
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish Number
+                            :features :js-ffi
+                          , nil
                   update-states-merge
                     as-store $ {}
                       :other $ respo.schema/state-value 7
-                      :states $ respo.schema/state-value $ &{} :child (&{} :data nil)
+                      :states $ respo.schema/state-value $ &{} :child
+                        &{} :data $
+                          fn ()
+                            hint-fn $ Fn
+                              -> $ JsNullish Number
+                              :features :js-ffi
+                            , nil
                     [] :child
                     , seed changes
                 assert=
                   as-store $ {}
                     :other $ respo.schema/state-value 7
                     :states $ respo.schema/state-value $ &{} :child
-                      &{} :data $ &{} :ready? false :count 0 :message | :nullable nil
+                      &{} :data $ &{} :ready? false :count 0 :message | :nullable $
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish Number
+                            :features :js-ffi
+                          , nil
                   update-states-merge
                     as-store $ {} $ :other (respo.schema/state-value 7)
                     [] :child
@@ -5211,11 +5484,17 @@
                   as-store $ {}
                     :other $ respo.schema/state-value 7
                     :states $ respo.schema/state-value $ &{} :child
-                      &{} :data $ &{} :ready? false :count 0 :message | :nullable nil
+                      &{} :data $ &{} :ready? false :count 0 :message | :nullable $
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish Number
+                            :features :js-ffi
+                          , nil
                   update-states-merge
                     as-store $ {}
                       :other $ respo.schema/state-value 7
-                      :states $ respo.schema/state-value $ &{} :child nil
+                      :states $ respo.schema/state-value $ &{} :child
+                        (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                     [] :child
                     , seed changes
                 let
@@ -5227,7 +5506,12 @@
                     as-store $ {}
                       :other $ respo.schema/state-value 7
                       :states $ respo.schema/state-value $ &{} :child
-                        &{} :data $ &{} :preserved false :message | :nullable nil
+                        &{} :data $ &{} :preserved false :message | :nullable $
+                          fn ()
+                            hint-fn $ Fn
+                              -> $ JsNullish Number
+                              :features :js-ffi
+                            , nil
                     update-states-merge existing ([] :child) seed changes
               :tags $ #{} :regression :unit
       :ns $ %{} 'NsEntry (:doc |)
@@ -5751,7 +6035,13 @@
                 try (data-key false)
                   fn (error) (assert= |[Respo/data-list->]-requires-managed-memo-frame error) (swap! caught inc)
                 begin-memo-frame!
-                try (data-key nil)
+                try
+                  data-key $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
                   fn (error) (assert= |[Respo/data-list->]-expected-non-nil-data-key error) (swap! caught inc)
                 abort-memo-frame!
                 assert= 2 @caught
@@ -6096,8 +6386,20 @@
                 reset-component-caches!
                 reset! calls 0
                 begin-memo-frame!
-                memo-value-by nil derive 1
-                memo-value-by nil derive 1
+                memo-value-by
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , derive 1
+                memo-value-by
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , derive 1
                 finish-memo-frame!
                 assert |nil-key-bypasses-cache $ = 2 @calls
                 assert |nil-key-is-not-retained $ = 0 $ component-cache-size
@@ -6415,15 +6717,25 @@
                 collect! $ fn (op)
                   hint-fn $ Fn DomPatch $ -> Unit
                   respo.core/append-dynamic! ops op
-                leaf $ respo.schema/Element :name :span :coord None :attrs ([]) :style ([]) :ref nil :children ([]) :event $ {}
-                  :click $ fn (_event _d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
-                      Fn *dispatch-op (-> Unit) (:features :io :state)
-                      -> Unit
-                    , &unit
-                  :focus $ assert-type nil $ JsNullish respo.schema/EventHandler
+                leaf $ respo.schema/Element :name :span :coord None :attrs ([]) :style ([]) :ref
+                  (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                  , :children ([]) :event $ {}
+                    :click $ fn (_event _d!)
+                      hint-fn $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
+                        -> Unit
+                      , &unit
+                    :focus $ assert-type
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish respo.schema/EventHandler
+                            :features :js-ffi
+                          , nil
+                      JsNullish respo.schema/EventHandler
                 wrapped $ respo.schema/Component :name :inner :effects ([]) :listeners ([]) :tree $ Some (respo.util.detect/as-render-node leaf)
-                root $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :ref nil :event ({}) :children $ [] (respo.util.detect/make-child-pair :empty nil) (respo.util.detect/make-child-pair :live wrapped)
+                root $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :ref
+                  (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                  , :event ({}) :children $ [] (respo.schema/ChildPair :key :empty :node None) (respo.util.detect/make-child-pair :live wrapped)
               collect-event-refreshing collect! ([] :app) ([]) root
               assert=
                 [] $ DomPatch :set-event ([] :app :live :inner) ([] 0) :click
@@ -6471,15 +6783,25 @@
                   hint-fn $ Fn DomPatch $ -> Unit
                   reset! ops $ append @ops op
                   , &unit
-                leaf $ respo.schema/Element :name :span :coord None :attrs ([]) :style ([]) :ref nil :children ([]) :event $ {}
-                  :click $ fn (_event _d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
-                      Fn *dispatch-op (-> Unit) (:features :io :state)
-                      -> Unit
-                    , &unit
-                  :focus $ assert-type nil $ JsNullish respo.schema/EventHandler
+                leaf $ respo.schema/Element :name :span :coord None :attrs ([]) :style ([]) :ref
+                  (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                  , :children ([]) :event $ {}
+                    :click $ fn (_event _d!)
+                      hint-fn $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
+                        -> Unit
+                      , &unit
+                    :focus $ assert-type
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish respo.schema/EventHandler
+                            :features :js-ffi
+                          , nil
+                      JsNullish respo.schema/EventHandler
                 wrapped $ respo.schema/Component :name :inner :effects ([]) :listeners ([]) :tree $ Some (respo.util.detect/as-render-node leaf)
-                root $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :ref nil :event ({}) :children $ [] (respo.util.detect/make-child-pair :empty nil) (respo.util.detect/make-child-pair |task wrapped) (respo.util.detect/make-child-pair 7 leaf)
+                root $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :ref
+                  (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                  , :event ({}) :children $ [] (respo.schema/ChildPair :key :empty :node None) (respo.util.detect/make-child-pair |task wrapped) (respo.util.detect/make-child-pair 7 leaf)
               assert= &unit $ collect-event-refreshing-node collect! ([] :app 3) ([]) (respo.util.detect/as-render-node root)
               assert=
                 []
@@ -6680,7 +7002,12 @@
           :tests $ []
             %{} 'TestEntry (:name |accepts-list-map-representation-transitions)
               :code $ quote $ let
-                  child $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil
+                  child $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                        :features :js-ffi
+                      , nil
                   effects $ do
                     reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
                     , respo.schema/*test-patches
@@ -6698,8 +7025,8 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
                     , respo.schema/*test-patches
                   leaf $ respo.core/span $ {}
-                  old-children $ [] (respo.util.detect/make-child-pair :empty nil) (respo.util.detect/make-child-pair :live leaf)
-                  new-children $ [] (respo.util.detect/make-child-pair :empty leaf) (respo.util.detect/make-child-pair :live nil)
+                  old-children $ [] (respo.schema/ChildPair :key :empty :node None) (respo.util.detect/make-child-pair :live leaf)
+                  new-children $ [] (respo.util.detect/make-child-pair :empty leaf) (respo.schema/ChildPair :key :live :node None)
                 find-children-diffs
                   fn (op) (swap! ops append op) &unit
                   [] :parent
@@ -6766,7 +7093,14 @@
                 find-element-diffs collect! ([]) ([]) old-element new-element
                 respo.core/run-effect-ops! @ops $ respo.core/stub-dom-target :dom-node
                 assert |both-ref-actions-run $ &= 2 $ count @log
-                assert |old-ref-runs-first $ &= ([] :old nil) (&list:nth @log 0)
+                assert |old-ref-runs-first $ &=
+                  [] :old $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  &list:nth @log 0
               :tags $ #{} :unit
             %{} 'TestEntry (:name |handles-component-element-boundaries-once)
               :code $ quote $ let
@@ -6778,7 +7112,12 @@
                   collect! $ fn (op)
                     hint-fn $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
-                  plain $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil
+                  plain $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                        :features :js-ffi
+                      , nil
                   inner $ .assoc plain :ref $ fn (target)
                     respo.core/append-dynamic! log $ [] :ref target
                   watch $ respo.schema/Effect :name :effect-watch :coord ([]) :args ([]) :method $ fn (_args params)
@@ -6808,7 +7147,12 @@
                   collect! $ fn (op)
                     hint-fn $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
-                  inner $ respo.schema/Element :name :span :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil
+                  inner $ respo.schema/Element :name :span :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                        :features :js-ffi
+                      , nil
                   plain $ .assoc inner :name :div
                   empty-old $ respo.schema/Component :name :same :effects ([]) :listeners ([]) :tree None
                   empty-new $ respo.schema/Component :name :same :effects ([]) :listeners ([]) :tree None
@@ -6831,7 +7175,12 @@
                     respo.core/append-dynamic! ops op
                   tree $ respo.schema/Element :name :div :coord None :attrs
                     [] $ [] :inner-text |same
-                    , :style ([]) :event ({}) :children ([]) :ref nil
+                    , :style ([]) :event ({}) :children ([]) :ref $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                          :features :js-ffi
+                        , nil
                 find-element-diffs collect! ([]) ([]) tree tree
                 assert |identical-tree-emits-no-dom-mutation $ empty? @ops
               :tags $ #{} :unit
@@ -7374,7 +7723,12 @@
               assert= true $ owns-inner-content? $ respo.core/div
                 {} $ :inner-text |
               assert= false $ owns-inner-content? $ respo.core/div
-                {} $ :inner-text nil
+                {} $ :inner-text $
+                  fn ()
+                    hint-fn $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
               assert= false $ owns-inner-content? $ respo.core/div
                 {} $ :title |t
             :tags $ #{} :unit
@@ -7409,7 +7763,13 @@
               assert=
                 [] $ [] :title |hello
                 props-as-list $ {} $ :title |hello
-              assert= ([]) (props-as-list nil)
+              assert= ([])
+                props-as-list $
+                  fn ()
+                    hint-fn $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
               let
                   caught? $ ref false
                 try
@@ -7640,7 +8000,7 @@
                     , :ref ref!
                   parent $ &struct:assoc
                     respo.core/div $ {}
-                    , :children $ [] (respo.util.detect/make-child-pair :empty nil) (respo.util.detect/make-child-pair |leaf leaf)
+                    , :children $ [] (respo.schema/ChildPair :key :empty :node None) (respo.util.detect/make-child-pair |leaf leaf)
                   collect! $ fn (op)
                     hint-fn $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
@@ -7974,7 +8334,13 @@
           :tests $ [] $ %{} 'TestEntry (:name |preserves-mixed-and-empty-pair-lists)
             :code $ quote $ let
                 callback $ fn (value) value
-                pairs $ [] ([] :id |probe) ([] :count 42) ([] :handler callback) ([] :missing nil)
+                pairs $ [] ([] :id |probe) ([] :count 42) ([] :handler callback)
+                  [] :missing $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
                 result $ coerce-pairs pairs
                 empty-pairs $ []
               assert |same-pair-list $ identical? pairs result
@@ -8013,20 +8379,40 @@
                 assert |plain-element $ = "|<div class=\"test\"></div>" $ element->string
                   respo.schema/Element :name :div :coord None :attrs
                     [] $ [] :class-name |test
-                    , :style ([]) :event ({}) :children ([]) :ref nil
+                    , :style ([]) :event ({}) :children ([]) :ref $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                          :features :js-ffi
+                        , nil
                 assert |textarea-content-is-escaped $ = "|<textarea value=\"a&#13;&#10;&quot;b&quot;\">a&#13;&#10;&quot;b&quot;</textarea>" $ element->string
                   respo.schema/Element :name :textarea :coord None :attrs
                     [] $ [] :value "|a\n\"b\""
-                    , :style ([]) :event ({}) :children ([]) :ref nil
+                    , :style ([]) :event ({}) :children ([]) :ref $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                          :features :js-ffi
+                        , nil
               :tags $ #{} :unit
             %{} 'TestEntry (:name |serializes-nested-html-document)
               :code $ quote $ let
                   child $ respo.schema/Element :name :span :coord None :attrs
                     [] $ [] :inner-text |Demo
-                    , :style ([]) :event ({}) :children ([]) :ref nil
+                    , :style ([]) :event ({}) :children ([]) :ref $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                          :features :js-ffi
+                        , nil
                   parent $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children
                     [] $ respo.util.detect/make-child-pair :child child
-                    , :ref nil
+                    , :ref $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                          :features :js-ffi
+                        , nil
                 assert |nested-document-is-serialized-in-child-order $ = |<div><span>Demo</span></div> $ element->string parent
               :tags $ #{} :unit
         'element-content $ %{} 'CodeEntry (:doc |)
@@ -8048,14 +8434,34 @@
             %{} 'TestEntry (:name |absence-migration-html-values)
               :code $ quote $ do
                 assert= |ab $ element-content :textarea (&{}) ([] |a |b)
-                assert= |ab $ element-content :textarea (&{} :value nil) ([] |a |b)
+                assert= |ab $ element-content :textarea
+                  &{} :value $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  [] |a |b
                 assert= |false $ element-content :textarea (&{} :value false) ([] |ignored)
                 assert= |0 $ element-content :textarea (&{} :value 0) ([] |ignored)
                 assert= | $ element-content :textarea (&{} :value |) ([] |ignored)
                 assert= |&lt; $ element-content :textarea (&{} :value |<) ([] |ignored)
                 assert= |ab $ element-content :div (&{}) ([] |a |b)
-                assert= |safe $ element-content :div (&{} :innerHTML nil :inner-text |safe) ([] |ignored)
-                assert= |ab $ element-content :div (&{} :innerHTML nil :inner-text nil) ([] |a |b)
+                assert= |safe $ element-content :div
+                  &{} :innerHTML
+                    (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                    , :inner-text |safe
+                  [] |ignored
+                assert= |ab $ element-content :div
+                  &{} :innerHTML
+                    (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                    , :inner-text $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                  [] |a |b
                 assert= |false $ element-content :div (&{} :innerHTML false :inner-text |ignored) ([] |ignored)
                 assert= |0 $ element-content :div (&{} :inner-text 0) ([] |ignored)
                 assert= | $ element-content :div (&{} :innerHTML | :inner-text |ignored) ([] |ignored)
@@ -8077,7 +8483,14 @@
                   {} (|extra |x) (:value 0)
                   [] |A |B
                 assert= |safe $ element-content :div
-                  {} (1 |one) (:innerHTML nil) (:inner-text |safe)
+                  {} (1 |one)
+                    :innerHTML $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                    :inner-text |safe
                   [] |A |B
                 assert= | $ element-content :div
                   {} (|extra 1) (:innerHTML |)
@@ -8136,7 +8549,12 @@
                         Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
                       , &unit
-                    , :children ([]) :ref nil
+                    , :children ([]) :ref $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                          :features :js-ffi
+                        , nil
                   component $ respo.schema/Component :name :root :effects ([]) :listeners ([]) :tree $ Some (respo.util.detect/as-render-node element)
                 assert |component-root-is-serialized $ &= |<div></div> $ make-string component
               :tags $ #{} :unit
@@ -8145,7 +8563,7 @@
                   leaf $ respo.core/span $ {} (:inner-text |leaf)
                   parent $ &struct:assoc
                     respo.core/div $ {}
-                    , :children $ [] (respo.util.detect/make-child-pair :before nil) (respo.util.detect/make-child-pair :leaf leaf) (respo.util.detect/make-child-pair :after nil)
+                    , :children $ [] (respo.schema/ChildPair :key :before :node None) (respo.util.detect/make-child-pair :leaf leaf) (respo.schema/ChildPair :key :after :node None)
                 assert= |<div><span>leaf</span></div> $ make-string parent
         'present-attr-option $ %{} 'CodeEntry
           :doc "|Reads an HTML attribute from a map as an Option, treating nil as absent."
@@ -8917,14 +9335,25 @@
           :tags $ #{} :internal
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-nominal-identity)
             :code $ quote $ do
-              assert= true $ respo.resource/resource-action? $ ResourceAction :ready 1 nil
-              assert= false $ respo.resource/resource-action? $ Some nil
-              assert= false $ respo.resource/resource-action? nil
+              assert= true $ respo.resource/resource-action? $ ResourceAction :ready 1
+                (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+              assert= false $ respo.resource/resource-action? $ Some
+                  fn ()
+                    hint-fn $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
+              assert= false $ respo.resource/resource-action? $
+                fn ()
+                  hint-fn $ Fn
+                    -> $ JsNullish Number
+                    :features :js-ffi
+                  , nil
               assert= false $ respo.resource/resource-action? false
               assert= false $ respo.resource/resource-action? 0
               assert= false $ respo.resource/resource-action? |
               assert= false $ respo.resource/resource-action? $ &{}
-              assert= false $ respo.resource/resource-action? $ :: :ready 1 nil
+              assert= false $ respo.resource/resource-action? $ Result :ok 1
             :tags $ #{} :regression :unit
         'resource-failed $ %{} 'CodeEntry
           :doc "|Creates a :failed ResourceAction carrying the failure value."
@@ -8949,7 +9378,12 @@
                 payload $ {} $ :items ([])
                 supplied $ resource-idle $ Some payload
                 absent $ resource-idle None
-                nil-payload $ resource-idle $ Some nil
+                nil-payload $ resource-idle $ Some
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
               assert= :idle $ :status supplied
               assert |idle-has-no-request $ .none? $ :request-id supplied
               assert |payload-identity $ identical? payload $
@@ -8958,7 +9392,14 @@
               assert |absent-data-is-none $
                 :data absent
                 , .none?
-              assert |some-nil-is-kept $ = (Some nil) (:data nil-payload)
+              assert |some-nil-is-kept $ =
+                Some $
+                  fn ()
+                    hint-fn $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
+                :data nil-payload
             :tags $ #{} :regression :unit
         'resource-loading? $ %{} 'CodeEntry
           :doc "|Returns true for :pending and :refreshing ResourceState values."
@@ -9036,9 +9477,17 @@
             %{} 'TestEntry (:name |ready-nil-payload-is-present)
               :code $ quote $ let
                   pending $ resource-reducer (resource-idle None) (resource-started 3)
-                  ready $ resource-reducer pending $ resource-ready 3 nil
+                  ready $ resource-reducer pending $ resource-ready 3
+                    (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                 assert= :ready $ :status ready
-                assert= (Some nil) (:data ready)
+                assert=
+                  Some $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  :data ready
                 assert= None $ :error ready
                 assert= :refreshing $ :status $ resource-reducer ready (resource-started 4)
               :tags $ #{} :unit
@@ -9081,12 +9530,17 @@
             :code $ quote $ do
               assert= true $ respo.resource/resource-state? $ resource-idle None
               assert= false $ respo.resource/resource-state? $ respo.schema/Component :name :probe :effects ([]) :listeners ([])
-              assert= false $ respo.resource/resource-state? nil
+              assert= false $ respo.resource/resource-state? $
+                fn ()
+                  hint-fn $ Fn
+                    -> $ JsNullish Number
+                    :features :js-ffi
+                  , nil
               assert= false $ respo.resource/resource-state? false
               assert= false $ respo.resource/resource-state? 0
               assert= false $ respo.resource/resource-state? |
               assert= false $ respo.resource/resource-state? $ &{}
-              assert= false $ respo.resource/resource-state? $ :: :ready 1 nil
+              assert= false $ respo.resource/resource-state? $ Result :ok 1
             :tags $ #{} :regression :unit
       :ns $ %{} 'NsEntry
         :doc "|Immutable async resource helpers. Network completion emits ResourceAction values; applications keep ResourceState in their own store and apply resource-reducer from the updater."
@@ -9180,7 +9634,12 @@
               :code $ quote $ let
                   coord $ [] :root
                   n-coord $ [] 0
-                  element $ Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil
+                  element $ Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                        :features :js-ffi
+                      , nil
                   run! $ fn (_target) &unit
                   patches $ [] (DomPatch :replace-prop coord n-coord :title |next) (DomPatch :add-prop coord n-coord :title |new) (DomPatch :rm-prop coord n-coord :title) (DomPatch :add-style coord n-coord :color |red) (DomPatch :replace-style coord n-coord :color |blue) (DomPatch :rm-style coord n-coord :color) (DomPatch :set-event coord n-coord :click) (DomPatch :rm-event coord n-coord :click) (DomPatch :add-element coord n-coord element) (DomPatch :rm-element coord n-coord) (DomPatch :replace-element coord n-coord element) (DomPatch :append-element coord n-coord element) (DomPatch :move-element n-coord 0 None) (DomPatch :effect-mount coord n-coord run!) (DomPatch :effect-unmount coord n-coord run!) (DomPatch :effect-update coord n-coord run!) (DomPatch :effect-before-update coord n-coord run!)
                 assert |all-variants-construct $ = 17 $ count patches
@@ -9353,9 +9812,10 @@
           :schema $ quote UnionDef
         'cache-info $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def cache-info
-            {} (:value nil) (:initial-loop nil) (:last-hit nil) (:hit-times 0)
+            {} (:value None) (:initial-loop None) (:last-hit None)
+              :hit-times $ Some 0
           :examples $ []
-          :schema $ quote $ Map Tag (JsNullish Number)
+          :schema $ quote $ Map Tag (Option Number)
         'dev? $ %{} 'CodeEntry
           :doc "|Boolean flag indicating if the application is running in development mode."
           :code $ quote $ def dev?
@@ -9442,6 +9902,10 @@
           :code $ quote $ defref *test-refs ([])
           :examples $ []
           :schema $ quote $ Ref (List respo.dom/DomElement)
+        'TestOp $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum TestOp (:tag Tag)
+          :examples $ []
+          :schema $ quote EnumDef
         'accept-dom-patches $ %{} 'CodeEntry
           :doc "|Typed test boundary used by compile-negative checks to prove application operations cannot be passed as DOM patches."
           :code $ quote $ defn accept-dom-patches (patches) &unit
@@ -9541,7 +10005,7 @@
                       Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
                       :features :io :state
-                    d! $ unsafe-coerce (:: op) *dispatch-op
+                    d! $ unsafe-coerce (TestOp :tag op) *dispatch-op
                 noop-focus $ fn (_event _d!)
                   hint-fn $ Fn respo.schema/RespoEvent
                     Fn *dispatch-op (-> Unit) (:features :io :state)
@@ -9568,19 +10032,19 @@
               click! root
               click! child
               assert |wrapped-events-before-switch $ &=
-                [] (:: :wrapped-root) (:: :child)
+                [] (TestOp :tag :wrapped-root) (TestOp :tag :child)
                 , @dispatched
               respo.core/render! mount (make-app plain) dispatch!
               click! root
               click! child
               assert |component-to-element-refreshes-descendant-coords $ &=
-                [] (:: :wrapped-root) (:: :child) (:: :plain-root) (:: :child)
+                [] (TestOp :tag :wrapped-root) (TestOp :tag :child) (TestOp :tag :plain-root) (TestOp :tag :child)
                 , @dispatched
               respo.core/render! mount (make-app rewrapped) dispatch!
               click! root
               click! child
               assert |element-to-component-refreshes-descendant-coords $ &=
-                [] (:: :wrapped-root) (:: :child) (:: :plain-root) (:: :child) (:: :rewrapped-root) (:: :child)
+                [] (TestOp :tag :wrapped-root) (TestOp :tag :child) (TestOp :tag :plain-root) (TestOp :tag :child) (TestOp :tag :rewrapped-root) (TestOp :tag :child)
                 , @dispatched
               , &unit
           :examples $ []
@@ -9640,7 +10104,7 @@
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                           :features :io :state
-                        d! $ unsafe-coerce (:: op) *dispatch-op
+                        d! $ unsafe-coerce (TestOp :tag op) *dispatch-op
                       child-element $ span $ respo.schema/DomProps :on-click (Some handler)
                       element $ div
                         {}
@@ -9656,22 +10120,22 @@
               click! root
               click! child
               assert |SSR-events-work-during-adoption $ &=
-                [] (:: :adopted) (:: :adopted)
+                [] (TestOp :tag :adopted) (TestOp :tag :adopted)
                 , @dispatched
               respo.core/render! mount component later-dispatch!
               click! root
               click! child
               assert |SSR-first-render-updates-dispatch $ &=
-                [] (:: :adopted) (:: :adopted)
+                [] (TestOp :tag :adopted) (TestOp :tag :adopted)
                 , @later-dispatched
               respo.core/render! mount (make-component :updated) later-dispatch!
               click! root
               click! child
               assert |SSR-later-render-updates-handlers $ &=
-                [] (:: :adopted) (:: :adopted) (:: :updated) (:: :updated)
+                [] (TestOp :tag :adopted) (TestOp :tag :adopted) (TestOp :tag :updated) (TestOp :tag :updated)
                 , @later-dispatched
               assert |SSR-old-dispatch-is-no-longer-used $ &=
-                [] (:: :adopted) (:: :adopted)
+                [] (TestOp :tag :adopted) (TestOp :tag :adopted)
                 , @dispatched
               assert |SSR-ref-is-not-remounted $ &= ([] root) @refs
               assert |SSR-effect-is-not-remounted $ &= ([] root) @mounts
@@ -9691,7 +10155,7 @@
                 element $ respo.core/div $ {}
                 children $ []
                   respo.util.detect/make-child-pair |first $ respo.core/span $ {}
-                  respo.util.detect/make-child-pair |empty nil
+                  respo.schema/ChildPair :key |empty :node None
                 changed $ with-fixture-children element children
               assert= children $ :children changed
               assert= 0 $ count $ :children element
@@ -9707,7 +10171,13 @@
             :code $ quote $ let
                 element $ respo.core/span $ {}
                 callback $ fn () &unit
-                events $ {} (:click callback) (:focus nil)
+                events $ {} (:click callback)
+                  :focus $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish respo.schema/EventHandler
+                        :features :js-ffi
+                      , nil
                 changed $ with-fixture-events element events
               assert= events $ :event changed
               assert= 0 $ count $ :event element
@@ -9724,12 +10194,18 @@
             :code $ quote $ let
                 element $ respo.core/span $ {}
                 callback $ fn (_target)
-                  hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Dynamic)
-                  , nil
+                  hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                  , &unit
                 changed $ with-fixture-ref element callback
               assert |ref-identity-preserved $ identical? callback $ :ref changed
               assert |original-ref-untouched $ js-nullish? $ :ref element
-              assert |ref-cleared $ js-nullish? $ :ref (with-fixture-ref changed nil)
+              assert |ref-cleared $ js-nullish? $ :ref
+                with-fixture-ref changed $
+                  fn ()
+                    hint-fn $ Fn
+                      -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                      :features :js-ffi
+                    , nil
             :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.test.dom
@@ -9855,10 +10331,7 @@
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'nil-body-component $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ respo.core/defcomp nil-body-component ()
-            .unwrap-or
-              calcit.core/get ({}) :missing
-              , nil
+          :code $ quote $ respo.core/defcomp nil-body-component () None
           :examples $ []
           :schema $ quote $ Fn (-> respo.schema/Component)
           :tests $ [] $ %{} 'TestEntry (:name |normalizes-nil-body-to-renderable-span)
@@ -9951,10 +10424,50 @@
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-values)
             :code $ quote $ do
               assert= true $ respo.util.detect/=seq ([]) ([])
-              assert= true $ respo.util.detect/=seq ([] nil false 0 |) ([] nil false 0 |)
-              assert= false $ respo.util.detect/=seq ([] nil) ([] false)
-              assert= false $ respo.util.detect/=seq ([]) ([] nil)
-              assert= false $ respo.util.detect/=seq ([] nil) ([] nil 1)
+              assert= true $ respo.util.detect/=seq
+                []
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , false 0 |
+                []
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , false 0 |
+              assert= false $ respo.util.detect/=seq
+                [] $
+                  fn ()
+                    hint-fn $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
+                [] false
+              assert= false $ respo.util.detect/=seq ([])
+                [] $
+                  fn ()
+                    hint-fn $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
+              assert= false $ respo.util.detect/=seq
+                [] $
+                  fn ()
+                    hint-fn $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
+                []
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , 1
             :tags $ #{} :regression :unit
         'as-component $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn as-component (value)
@@ -10095,13 +10608,19 @@
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-nominal-identity)
             :code $ quote $ do
               assert= true $ respo.util.detect/component? $ respo.schema/Component :name :probe :effects ([]) :listeners ([])
-              assert= false $ respo.util.detect/component? $ respo.schema/Element :name :div :attrs ([]) :style ([]) :event (&{}) :children ([]) :ref nil
-              assert= false $ respo.util.detect/component? nil
+              assert= false $ respo.util.detect/component? $ respo.schema/Element :name :div :attrs ([]) :style ([]) :event (&{}) :children ([]) :ref
+                (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+              assert= false $ respo.util.detect/component? $
+                fn ()
+                  hint-fn $ Fn
+                    -> $ JsNullish Number
+                    :features :js-ffi
+                  , nil
               assert= false $ respo.util.detect/component? false
               assert= false $ respo.util.detect/component? 0
               assert= false $ respo.util.detect/component? |
               assert= false $ respo.util.detect/component? $ &{}
-              assert= false $ respo.util.detect/component? $ :: :ready 1 nil
+              assert= false $ respo.util.detect/component? $ Result :ok 1
             :tags $ #{} :regression :unit
         'effect-args $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn effect-args (value)
@@ -10142,12 +10661,17 @@
                   hint-fn $ Fn (List Dynamic) schema/EffectParams $ -> Unit
                   , &unit
               assert= false $ respo.util.detect/effect? $ respo.schema/Component :name :probe :effects ([]) :listeners ([])
-              assert= false $ respo.util.detect/effect? nil
+              assert= false $ respo.util.detect/effect? $
+                fn ()
+                  hint-fn $ Fn
+                    -> $ JsNullish Number
+                    :features :js-ffi
+                  , nil
               assert= false $ respo.util.detect/effect? false
               assert= false $ respo.util.detect/effect? 0
               assert= false $ respo.util.detect/effect? |
               assert= false $ respo.util.detect/effect? $ &{}
-              assert= false $ respo.util.detect/effect? $ :: :ready 1 nil
+              assert= false $ respo.util.detect/effect? $ Result :ok 1
             :tags $ #{} :regression :unit
         'element-attrs $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn element-attrs (value)
@@ -10209,14 +10733,20 @@
           :schema $ quote $ Fn Dynamic (-> Bool) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-nominal-identity)
             :code $ quote $ do
-              assert= true $ respo.util.detect/element? $ respo.schema/Element :name :div :attrs ([]) :style ([]) :event (&{}) :children ([]) :ref nil
+              assert= true $ respo.util.detect/element? $ respo.schema/Element :name :div :attrs ([]) :style ([]) :event (&{}) :children ([]) :ref
+                (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
               assert= false $ respo.util.detect/element? $ respo.schema/Component :name :probe :effects ([]) :listeners ([])
-              assert= false $ respo.util.detect/element? nil
+              assert= false $ respo.util.detect/element? $
+                fn ()
+                  hint-fn $ Fn
+                    -> $ JsNullish Number
+                    :features :js-ffi
+                  , nil
               assert= false $ respo.util.detect/element? false
               assert= false $ respo.util.detect/element? 0
               assert= false $ respo.util.detect/element? |
               assert= false $ respo.util.detect/element? $ &{}
-              assert= false $ respo.util.detect/element? $ :: :ready 1 nil
+              assert= false $ respo.util.detect/element? $ Result :ok 1
             :tags $ #{} :regression :unit
         'expect-error-handler $ %{} 'CodeEntry (:doc "|验证错误处理回调可调用后保留 (Fn String (-> ResultValue)) 签名。")
           :code $ quote $ defn expect-error-handler (value message) (respo.util.detect/expect-function value message)
@@ -10560,20 +11090,24 @@
           :schema $ quote $ Fn respo.schema/NodeValue (-> respo.schema/NodeValue)
           :tests $ [] $ %{} 'TestEntry (:name |clears-events-through-component-tree)
             :code $ quote $ let
-                leaf $ respo.schema/Element :name :span :coord None :attrs ([]) :style ([]) :children ([]) :ref nil :event $ {}
-                  :click $ fn (_event _dispatch!)
-                    hint-fn $ Fn respo.schema/RespoEvent
-                      Fn *dispatch-op (-> Unit) (:features :io :state)
-                      -> Unit
-                    , &unit
-                root $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :children
-                  [] (respo.util.detect/make-child-pair :child leaf) (respo.util.detect/make-child-pair :empty nil)
-                  , :ref nil :event $ {}
+                leaf $ respo.schema/Element :name :span :coord None :attrs ([]) :style ([]) :children ([]) :ref
+                  (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                  , :event $ {}
                     :click $ fn (_event _dispatch!)
                       hint-fn $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
                       , &unit
+                root $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :children
+                  [] (respo.util.detect/make-child-pair :child leaf) (respo.schema/ChildPair :key :empty :node None)
+                  , :ref
+                    (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                    , :event $ {}
+                      :click $ fn (_event _dispatch!)
+                        hint-fn $ Fn respo.schema/RespoEvent
+                          Fn *dispatch-op (-> Unit) (:features :io :state)
+                          -> Unit
+                        , &unit
                 component $ respo.schema/Component :name :root :effects ([]) :listeners ([]) :tree $ Some (respo.util.detect/as-render-node root)
                 muted $ respo.util.detect/as-component $ mute-element component
                 muted-root $ respo.util.detect/as-element $
@@ -10680,7 +11214,12 @@
             :code $ quote $ let
                 events $ {}
                   :click $ fn () 42
-                  :gone nil
+                  :gone $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
                   :zero 0
                 names $ purify-events events
               assert= 2 $ count names
@@ -10710,10 +11249,20 @@
             :code $ quote $ let
                 leaf $ respo.schema/Element :name :span :coord None :attrs
                   [] $ [] :inner-text |leaf
-                  , :style ([]) :children ([]) :ref nil :event $ {} (:click nil)
+                  , :style ([]) :children ([]) :ref
+                    (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                    , :event $ {}
+                      :click $
+                        fn ()
+                          hint-fn $ Fn
+                            -> $ JsNullish respo.schema/EventHandler
+                            :features :js-ffi
+                          , nil
                 inner $ respo.schema/Component :name :inner :effects ([]) :listeners ([]) :tree $ Some (respo.util.detect/as-render-node leaf)
                 outer $ respo.schema/Component :name :outer :effects ([]) :listeners ([]) :tree $ Some (respo.util.detect/as-render-node inner)
-                root $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :ref nil :event ({}) :children $ [] (respo.util.detect/make-child-pair 7 outer) (respo.util.detect/make-child-pair |empty nil)
+                root $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :ref
+                  (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                  , :event ({}) :children $ [] (respo.util.detect/make-child-pair 7 outer) (respo.schema/ChildPair :key |empty :node None)
                 purified $ purify-render-node $ respo.util.detect/as-render-node root
                 child $ &list:nth (:children purified) 0
                 empty-pair $ &list:nth (:children purified) 1
@@ -10810,7 +11359,13 @@
           :tests $ []
             %{} 'TestEntry (:name |reads-open-style-values)
               :code $ quote $ do
-                assert= | $ style-value-text nil |width
+                assert= | $ style-value-text
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , |width
                 assert= |12px $ style-value-text 12 |width
                 assert= |block $ style-value-text :block |display
                 assert= |red $ style-value-text |red |color
@@ -10825,7 +11380,14 @@
             %{} 'TestEntry (:name |handles-option-style-values)
               :code $ quote $ do
                 assert= | $ style-value-text None |color
-                assert= | $ style-value-text (Some nil) |color
+                assert= | $ style-value-text
+                  Some $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , |color
                 assert= |4px $ style-value-text (Some 4) |width
                 assert= |block $ style-value-text (Some :block) |display
                 assert= |red $ style-value-text (Some |red) |color
@@ -10861,7 +11423,12 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |renders-supported-scalars-and-nil)
               :code $ quote $ do
-                assert= | $ text->html nil
+                assert= | $ text->html $
+                  fn ()
+                    hint-fn $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
                 assert= |true $ text->html true
                 assert= |false $ text->html false
                 assert= |12.5 $ text->html 12.5
@@ -10959,16 +11526,57 @@
             :generics T
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-values)
             :code $ quote $ do
-              assert= None $ respo.util.list/index-of-dynamic ([]) nil
+              assert= None $ respo.util.list/index-of-dynamic ([])
+                (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
               assert= (Some 0)
-                respo.util.list/index-of-dynamic ([] nil false 0 |) nil
+                respo.util.list/index-of-dynamic
+                  []
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                    , false 0 |
+                  (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
               assert= (Some 1)
-                respo.util.list/index-of-dynamic ([] nil false 0 |) false
+                respo.util.list/index-of-dynamic
+                  []
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                    , false 0 |
+                  , false
               assert= (Some 2)
-                respo.util.list/index-of-dynamic ([] nil false 0 |) 0
+                respo.util.list/index-of-dynamic
+                  []
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                    , false 0 |
+                  , 0
               assert= (Some 3)
-                respo.util.list/index-of-dynamic ([] nil false 0 |) |
-              assert= None $ respo.util.list/index-of-dynamic ([] nil false 0 |) :absent
+                respo.util.list/index-of-dynamic
+                  []
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                    , false 0 |
+                  , |
+              assert= None $ respo.util.list/index-of-dynamic
+                []
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , false 0 |
+                , :absent
             :tags $ #{} :regression :unit
         'map-with-idx $ %{} 'CodeEntry
           :doc "|按顺序对每个元素调用 f，返回 [idx (f x)] 对的列表。Maps xs with f and pairs each result with its index: ([] idx (f x))."
@@ -11039,7 +11647,12 @@
               :code $ quote $ let
                   attrs $ pick-attrs $ {} (:value |string) (:title |ok) (:data-id |x)
                     :on-click $ fn () &unit
-                    :data-empty nil
+                    :data-empty $
+                      fn ()
+                        hint-fn $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
                     :style $ {} $ :color |red
                     :ref $ fn (_target) &unit
                 assert |attributes-are-filtered $ &=
@@ -11049,7 +11662,13 @@
             %{} 'TestEntry (:name |preserves-falsy-attributes-and-order)
               :code $ quote $ assert=
                 [] ([] :data-empty |) ([] :data-false false) ([] :data-zero 0) ([] :title |ok)
-                pick-attrs $ {} (:title |ok) (:data-zero 0) (:data-false false) (:data-empty |) (:data-nil nil)
+                pick-attrs $ {} (:title |ok) (:data-zero 0) (:data-false false) (:data-empty |)
+                  :data-nil $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
                   :on-click $ fn () &unit
                   :style $ {} $ :color |red
                   :ref $ fn (_target) &unit
@@ -11082,7 +11701,13 @@
             :code $ quote $ let
                 click! $ fn () &unit
                 input! $ fn () &unit
-                events $ pick-event $ {} (:value |ignored) (:on-click click!) (:on-change nil)
+                events $ pick-event $ {} (:value |ignored) (:on-click click!)
+                  :on-change $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
                   :on $ {} $ :input input!
               assert |two-events-are-extracted $ = 2 $ count events
               assert |click-event-is-kept $ identical? click! $ .unwrap (calcit.core/get events :click)
@@ -11126,7 +11751,14 @@
               assert= |a $ read-coord-key |a
               assert= 1 $ read-coord-key 1
               assert= |raised $ try
-                do (read-coord-key nil) |not-raised
+                do
+                  read-coord-key $
+                    fn ()
+                      hint-fn $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , |not-raised
                 fn (error) |raised
               assert= |raised $ try
                 do (read-coord-key true) |not-raised
@@ -11135,10 +11767,12 @@
         'val-exists? $ %{} 'CodeEntry
           :doc "|Predicate to check if a key-value pair has a non-nil value."
           :code $ quote $ defn val-exists? (pair)
-            match (last pair)
-              (:some value)
-                not $ nil? value
-              (:none) false
+            if (list? pair)
+              match (last pair)
+                (:some value)
+                  not $ nil? value
+                (:none) false
+              , false
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> Bool) (:open :decode)
         'val-of-first $ %{} 'CodeEntry
