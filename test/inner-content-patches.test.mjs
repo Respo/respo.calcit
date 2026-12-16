@@ -7,7 +7,7 @@ globalThis.Element = ElementHost;
 globalThis.document = { createElement: name => new ElementHost(name) };
 const c = await import('../js-out/calcit.core.mjs');
 const { DomProps } = await import('../js-out/respo.schema.mjs');
-const { div, span } = await import('../js-out/respo.core.mjs');
+const { div, span } = await import('./tag-helpers.mjs');
 const { make_element } = await import('../js-out/respo.render.dom.mjs');
 const { find_element_diffs } = await import('../js-out/respo.render.diff.mjs');
 const { apply_dom_changes } = await import('../js-out/respo.render.patch.mjs');
@@ -23,7 +23,7 @@ function renderSequence(trees) {
   console.warn = (...args) => warnings.push(args.join(' '));
   try {
     const [oldTree, newTree] = trees;
-    mount.appendChild(make_element(oldTree, () => () => {}, c.arrayToList([])));
+    mount.appendChild(make_element(oldTree, () => () => {}, c.arrayToList([]), false));
     const patches = [];
     find_element_diffs(patch => { patches.push(patch); }, c.arrayToList([]), c.arrayToList([]), oldTree, newTree);
     apply_dom_changes(c.arrayToList(patches), mount, () => () => {});

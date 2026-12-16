@@ -8,32 +8,39 @@ import * as m from '../js-out/respo.memo.mjs';
 import { Component } from '../js-out/respo.schema.mjs';
 import { render_with_$x_ } from '../js-out/respo.core.mjs';
 
+const memoValueBy = (key, f, ...args) =>
+  m.memo_value_with_args(key, f, c.arrayToList(args), () => f(...args));
+const memoCompBy = (key, f, ...args) =>
+  m.memo_comp_with_args(key, f, c.arrayToList(args), () => f(...args));
+const callComponent = (f, args = []) =>
+  m.call_component(f, () => f(...args));
+
 test('a failed render aborts its memo frame without committing partial entries', () => {
   assert.equal(m.reset_component_caches_$x_(), undefined);
   let calls = 0;
   const derive = value => { calls++; return value; };
   assert.equal(m.begin_memo_frame_$x_(), undefined);
-  m.memo_value_by('committed', derive, 1);
+  memoValueBy('committed', derive, 1);
   assert.equal(m.finish_memo_frame_$x_(), undefined);
 
   assert.throws(() => render_with_$x_(null, () => {
-    m.memo_value_by('partial', derive, 2);
+    memoValueBy('partial', derive, 2);
     throw new Error('tree construction failed');
-  }, () => {}), { message: 'tree construction failed' });
+  }, () => {}), /tree construction failed/);
   assert.equal(m.component_cache_size(), 1);
   assert.equal(m.abort_memo_frame_$x_(), undefined);
   // Both old and partially computed keys must bypass caches outside a frame.
-  m.memo_value_by('committed', derive, 1);
-  m.memo_value_by('partial', derive, 2);
-  for (let key = 0; key < 40; key++) m.memo_value_by(key, derive, key);
+  memoValueBy('committed', derive, 1);
+  memoValueBy('partial', derive, 2);
+  for (let key = 0; key < 40; key++) memoValueBy(key, derive, key);
   assert.equal(calls, 44);
   assert.equal(m.component_cache_size(), 1);
 
   // A fresh frame can still reuse the last successfully committed entry.
   m.begin_memo_frame_$x_();
-  m.memo_value_by('committed', derive, 1);
+  memoValueBy('committed', derive, 1);
   assert.equal(calls, 44);
-  m.memo_value_by('partial', derive, 2);
+  memoValueBy('partial', derive, 2);
   assert.equal(calls, 45);
   m.finish_memo_frame_$x_();
   assert.equal(m.component_cache_size(), 2);
@@ -44,21 +51,21 @@ test('compiled memo retains nested hits, prunes removed children, and compares a
   m.reset_component_caches_$x_();
   let calls = 0;
   const child = values => { calls++; return values; };
-  const middle = () => m.memo_value_by('child', child, c.arrayToList([1, 2]));
-  const outer = visible => visible ? m.memo_value_by('middle', middle) : null;
+  const middle = () => memoValueBy('child', child, c.arrayToList([1, 2]));
+  const outer = visible => visible ? memoValueBy('middle', middle) : null;
   for (let frame = 0; frame < 6; frame++) {
     m.begin_memo_frame_$x_();
-    m.memo_value_by('outer', outer, true);
+    memoValueBy('outer', outer, true);
     m.finish_memo_frame_$x_();
     assert.equal(m.component_cache_size(), 3);
   }
   m.begin_memo_frame_$x_();
-  m.memo_value_by('child', child, c.arrayToList([1, 2]));
+  memoValueBy('child', child, c.arrayToList([1, 2]));
   m.finish_memo_frame_$x_();
   assert.equal(calls, 1);
   assert.equal(m.component_cache_size(), 1);
   m.begin_memo_frame_$x_();
-  m.memo_value_by('outer', outer, false);
+  memoValueBy('outer', outer, false);
   m.finish_memo_frame_$x_();
   assert.equal(m.component_cache_size(), 1);
   m.reset_component_caches_$x_();
@@ -68,12 +75,12 @@ test('compiled memo calls outside frames compute without reading or writing cach
   m.reset_component_caches_$x_();
   let calls = 0;
   const derive = value => { calls++; return value; };
-  for (let key = 0; key < 40; key++) m.memo_value_by(key, derive, key);
+  for (let key = 0; key < 40; key++) memoValueBy(key, derive, key);
   assert.equal(m.component_cache_size(), 0);
   m.begin_memo_frame_$x_();
-  m.memo_value_by('existing', derive, 1);
+  memoValueBy('existing', derive, 1);
   m.finish_memo_frame_$x_();
-  m.memo_value_by('existing', derive, 1);
+  memoValueBy('existing', derive, 1);
   assert.equal(calls, 42);
   assert.equal(m.component_cache_size(), 1);
   m.reset_component_caches_$x_();
@@ -85,25 +92,25 @@ test('component call boundaries retain identity, callback arguments, errors and 
   const expected = c._$n__PCT__$M_(Component, tags.name, tags.probe, tags.effects, c.arrayToList([]), tags.listeners, c.arrayToList([]), tags.tree, optionNone());
   let calls = 0;
   const build = (...args) => { calls++; assert.deepEqual(args, [42, 'probe']); return expected; };
-  assert.equal(m.call_component(build, c.arrayToList([42, 'probe'])), expected);
+  assert.equal(callComponent(build, [42, 'probe']), expected);
   assert.equal(calls, 1);
   m.reset_component_caches_$x_();
   m.begin_memo_frame_$x_();
-  assert.equal(m.memo_comp_by('same', build, 42, 'probe'), expected);
-  assert.equal(m.memo_comp_by('same', build, 42, 'probe'), expected);
+  assert.equal(memoCompBy('same', build, 42, 'probe'), expected);
+  assert.equal(memoCompBy('same', build, 42, 'probe'), expected);
   assert.equal(calls, 2);
   m.finish_memo_frame_$x_();
   assert.equal(m.component_cache_size(), 1);
   m.reset_component_caches_$x_();
   const message = '[Respo/memo-comp-by] component function must return respo.schema/Component';
   for (const invalid of [null, undefined, 42, c.arrayToList([]), c._$n__$M_(), () => {}]) {
-    assert.throws(() => m.call_component(() => invalid, c.arrayToList([])), { message });
-    assert.throws(() => m.memo_comp_by('invalid', () => invalid), { message });
+    assert.throws(() => callComponent(() => invalid), { message });
+    assert.throws(() => memoCompBy('invalid', () => invalid), { message });
   }
   const failure = new Error('builder failed');
-  assert.throws(() => m.call_component(() => { throw failure; }, c.arrayToList([])), error => error === failure);
-  assert.throws(() => m.memo_comp_by('throw', () => { throw failure; }), error => error === failure);
-  assert.throws(() => m.call_component(null, c.arrayToList([])), { message: '[Respo/memo] expected a memo callback function' });
+  assert.throws(() => callComponent(() => { throw failure; }), /builder failed/);
+  assert.throws(() => memoCompBy('throw', () => { throw failure; }), /builder failed/);
+  assert.throws(() => callComponent(null), { message: '[Respo/memo] expected a memo callback function' });
 });
 
 test('DOM mount failure retains the last committed memo frame', () => {
@@ -111,17 +118,17 @@ test('DOM mount failure retains the last committed memo frame', () => {
   let calls = 0;
   const derive = value => { calls++; return value; };
   m.begin_memo_frame_$x_();
-  m.memo_value_by('kept', derive, 1);
+  memoValueBy('kept', derive, 1);
   m.finish_memo_frame_$x_();
   const tags = c.init_tags(['name', 'effects', 'listeners', 'tree', 'empty']);
   const empty = c._$n__PCT__$M_(Component, tags.name, tags.empty,
     tags.effects, c._$L_(), tags.listeners, c._$L_(), tags.tree, optionNone());
   assert.throws(() => render_with_$x_(null, () => {
-    m.memo_value_by('new', derive, 2);
+    memoValueBy('new', derive, 2);
     return empty;
   }, () => {}), /expected-mount-target/);
   m.begin_memo_frame_$x_();
-  assert.equal(m.memo_value_by('kept', derive, 1), 1);
+  assert.equal(memoValueBy('kept', derive, 1), 1);
   m.finish_memo_frame_$x_();
   assert.equal(calls, 2);
   m.reset_component_caches_$x_();
@@ -164,8 +171,8 @@ test('bucketed memo index isolates callbacks, reuses large object-keyed lists wi
 
   m.begin_memo_frame_$x_();
   for (let i = 0; i < rowCount; i++) {
-    assert.equal(m.memo_value_by(rowKeys[i], renderA, i, 'v1'), `A:${i}:v1`);
-    assert.equal(m.memo_value_by(rowKeys[i], renderB, i, 'v1'), `B:${i}:v1`);
+    assert.equal(memoValueBy(rowKeys[i], renderA, i, 'v1'), `A:${i}:v1`);
+    assert.equal(memoValueBy(rowKeys[i], renderB, i, 'v1'), `B:${i}:v1`);
   }
   m.finish_memo_frame_$x_();
   assert.equal(callsA, rowCount);
@@ -176,8 +183,8 @@ test('bucketed memo index isolates callbacks, reuses large object-keyed lists wi
   m.begin_memo_frame_$x_();
   for (let i = 0; i < rowCount; i++) {
     const freshKey = c.arrayToList(['row', i]);
-    assert.equal(m.memo_value_by(freshKey, renderA, i, 'v1'), `A:${i}:v1`);
-    assert.equal(m.memo_value_by(freshKey, renderB, i, 'v1'), `B:${i}:v1`);
+    assert.equal(memoValueBy(freshKey, renderA, i, 'v1'), `A:${i}:v1`);
+    assert.equal(memoValueBy(freshKey, renderB, i, 'v1'), `B:${i}:v1`);
   }
   m.finish_memo_frame_$x_();
   assert.equal(callsA, rowCount);
@@ -189,7 +196,7 @@ test('bucketed memo index isolates callbacks, reuses large object-keyed lists wi
   for (let i = 0; i < rowCount; i++) {
     const freshKey = c.arrayToList(['row', i]);
     const label = i === 42 ? 'v2' : 'v1';
-    assert.equal(m.memo_value_by(freshKey, renderA, i, label), `A:${i}:${label}`);
+    assert.equal(memoValueBy(freshKey, renderA, i, label), `A:${i}:${label}`);
   }
   m.finish_memo_frame_$x_();
   assert.equal(callsA, rowCount + 1);
@@ -200,8 +207,8 @@ test('bucketed memo index isolates callbacks, reuses large object-keyed lists wi
   m.begin_memo_frame_$x_();
   for (let i = 0; i < rowCount; i++) {
     const freshKey = c.arrayToList(['row', i]);
-    assert.equal(m.memo_value_by(freshKey, renderA, i, 'aborted-v3'), `A:${i}:aborted-v3`);
-    assert.equal(m.memo_value_by(c.arrayToList(['extra', i]), renderB, i, 'aborted'), `B:${i}:aborted`);
+    assert.equal(memoValueBy(freshKey, renderA, i, 'aborted-v3'), `A:${i}:aborted-v3`);
+    assert.equal(memoValueBy(c.arrayToList(['extra', i]), renderB, i, 'aborted'), `B:${i}:aborted`);
   }
   assert.equal(m.abort_memo_frame_$x_(), undefined);
   assert.equal(callsA, rowCount * 2 + 1);
@@ -213,7 +220,7 @@ test('bucketed memo index isolates callbacks, reuses large object-keyed lists wi
   for (let i = 0; i < rowCount; i++) {
     const freshKey = c.arrayToList(['row', i]);
     const label = i === 42 ? 'v2' : 'v1';
-    assert.equal(m.memo_value_by(freshKey, renderA, i, label), `A:${i}:${label}`);
+    assert.equal(memoValueBy(freshKey, renderA, i, label), `A:${i}:${label}`);
   }
   m.finish_memo_frame_$x_();
   assert.equal(callsA, rowCount * 2 + 1);

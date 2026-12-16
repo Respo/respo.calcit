@@ -3,7 +3,7 @@ import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import * as c from '../js-out/calcit.core.mjs';
 import { DomProps } from '../js-out/respo.schema.mjs';
-import { div } from '../js-out/respo.core.mjs';
+import { div } from './tag-helpers.mjs';
 import { element_content, make_string } from '../js-out/respo.render.html.mjs';
 import { text__GT_html } from '../js-out/respo.util.format.mjs';
 import { create_style_$x_, render_css_block, warn_style_literals, _$s_style_list_in_nodejs, _$s_style_indices_in_nodejs, nodejs_$q_, present_element } from '../js-out/respo.css.mjs';

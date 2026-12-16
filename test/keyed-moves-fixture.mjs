@@ -1,6 +1,7 @@
 import * as c from '../js-out/calcit.core.mjs';
 import { Component, DomProps } from '../js-out/respo.schema.mjs';
-import { div, input, list__GT_, effect_on_mount, effect_on_unmount, render_$x_ } from '../js-out/respo.core.mjs';
+import { list__GT_, effect_on_mount, effect_on_unmount, render_$x_ } from '../js-out/respo.core.mjs';
+import { div, input } from './tag-helpers.mjs';
 import { find_children_diffs } from '../js-out/respo.render.diff.mjs';
 import { as_render_node, make_child_pair } from '../js-out/respo.util.detect.mjs';
 import { optionStruct } from './dom-props.mjs';

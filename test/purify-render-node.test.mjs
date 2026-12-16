@@ -5,7 +5,7 @@ const optionTags = c.init_tags(['none', 'some']);
 const optionNone = () => c._PCT__$o__$o_(c.Option, optionTags.none);
 const optionSome = value => c._PCT__$o__$o_(c.Option, optionTags.some, value);
 import { Component } from '../js-out/respo.schema.mjs';
-import { div, span } from '../js-out/respo.core.mjs';
+import { div, span } from './tag-helpers.mjs';
 import { as_render_node, make_child_pair, child_pair_value, element_name, element_ref } from '../js-out/respo.util.detect.mjs';
 import { purify_element, coerce_element, coerce_component, purify_events } from '../js-out/respo.util.format.mjs';
 import { make_string, coerce_pairs, props__GT_html } from '../js-out/respo.render.html.mjs';

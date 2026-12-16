@@ -8,7 +8,7 @@ const optionTags = c.init_tags(['none', 'some']);
 const optionNone = () => c._PCT__$o__$o_(c.Option, optionTags.none);
 const optionSome = value => c._PCT__$o__$o_(c.Option, optionTags.some, value);
 const { Component, Effect } = await import('../js-out/respo.schema.mjs');
-const { div, span } = await import('../js-out/respo.core.mjs');
+const { div, span } = await import('./tag-helpers.mjs');
 const { as_render_node, make_child_pair } = await import('../js-out/respo.util.detect.mjs');
 const { collect_mounting, collect_unmounting } = await import('../js-out/respo.render.effect.mjs');
 const { apply_dom_changes, run_effect } = await import('../js-out/respo.render.patch.mjs');

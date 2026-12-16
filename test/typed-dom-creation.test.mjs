@@ -23,7 +23,7 @@ const optionTags = c.init_tags(['none', 'some']);
 const optionNone = () => c._PCT__$o__$o_(c.Option, optionTags.none);
 const optionSome = value => c._PCT__$o__$o_(c.Option, optionTags.some, value);
 const { Component } = await import('../js-out/respo.schema.mjs');
-const { div, span } = await import('../js-out/respo.core.mjs');
+const { div, span } = await import('./tag-helpers.mjs');
 const { as_render_node, make_child_pair } = await import('../js-out/respo.util.detect.mjs');
 const { make_element } = await import('../js-out/respo.render.dom.mjs');
 const { compare_to_dom_$x_ } = await import('../js-out/respo.util.dom.mjs');
@@ -122,7 +122,7 @@ test('DOM creation keeps child order, component event coordinates, properties an
   const dom = make_element(root, name => (_event, coord) => {
     const unTag = v => typeof v === 'symbol' ? Symbol.keyFor(v).slice(1) : (v?.value ?? v);
     deliveries.push([unTag(name), c.listToArray(coord).map(unTag)]);
-  }, c.arrayToList([]));
+  }, c.arrayToList([]), false);
   assert.equal(dom.localName, 'div');
   assert.equal(dom.title, 'parent');
   assert.equal(dom.dataset.name, 'root');
@@ -147,5 +147,5 @@ test('DOM creation preserves an explicit inherited SVG context through component
 });
 
 test('DOM creation rejects invalid virtual node input', () => {
-  assert.throws(() => make_element(null, () => () => {}, c.arrayToList([])), /invalid-component-tree/);
+  assert.throws(() => make_element(null, () => () => {}, c.arrayToList([]), false), /invalid-component-tree/);
 });

@@ -9,7 +9,8 @@ const c = await import('../js-out/calcit.core.mjs');
 const { apply_dom_changes } = await import('../js-out/respo.render.patch.mjs');
 const { createRows, collectPatches } = await import('./keyed-moves-fixture.mjs');
 const { DomProps, DomPatch } = await import('../js-out/respo.schema.mjs');
-const { list__GT_, create_list_element_open, span } = await import('../js-out/respo.core.mjs');
+const { list__GT_, create_list_element_open } = await import('../js-out/respo.core.mjs');
+const { span } = await import('./tag-helpers.mjs');
 const { find_element_diffs, props_as_list } = await import('../js-out/respo.render.diff.mjs');
 
 test('props conversion checks nested lists and retains map values and fallback behavior', () => {
@@ -209,7 +210,7 @@ test('move batches preserve scroll before later effects and start fresh afterwar
 });
 
 test('新增子节点的 ref 在重排完成后读取最终位置，包含公共前后缀', async () => {
-  const { div } = await import('../js-out/respo.core.mjs');
+  const { div } = await import('./tag-helpers.mjs');
   const oldKeys = [0, 1, 2, 3];
   const newKeys = [0, 9, 2, 1, 3];
   const rows = createRows(oldKeys);
