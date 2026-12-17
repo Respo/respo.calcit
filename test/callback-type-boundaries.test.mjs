@@ -244,7 +244,7 @@ for (const [name, source] of [
 
 for (const [name, source, diagnostics] of [
   ['guard rejects String passed to the retained Number callback', guarded('checked |wrong'),
-    [/E_LOCAL_FN_ARG_TYPE_MISMATCH/, /calling `checked` arg 1/, /expects type `:number`, but got `:string`/]],
+    [/E_FN_ARG_TYPE_MISMATCH/, /calling `checked` arg 1/, /expects type `:number`, but got `:string`/]],
   ['effect rejects one-argument callback', effect('value', "Number", 'Unit', '&unit'),
     [/E_FN_ARG_TYPE_MISMATCH/, /Function `respo.core\/build-effect` arg 3/, /but got `fn\(:number\) -> :unit`/]],
   ['effect rejects wrong callback parameter types', effect('args params', "Number Number", 'Unit', '&unit'),
