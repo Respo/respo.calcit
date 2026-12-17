@@ -50,7 +50,7 @@ for target in respo.util.detect/element-name respo.util.detect/element-ref respo
     printf 'Expected %s to reject an unvalidated Dynamic producer.\n' "$target" >&2
     exit 1
   fi
-  if [[ "$output" != *"[E_DYNAMIC_NOMINAL_ARGUMENT]"* || "$output" != *"call to \`$target\`"* ]]; then
+  if [[ "$output" != *"[E_CALL_ARGUMENT_UNPROVEN]"* || "$output" != *"call to \`$target\`"* ]]; then
     printf 'Unexpected open-input diagnostic for %s:\n%s\n' "$target" "$output" >&2
     exit 1
   fi
