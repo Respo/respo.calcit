@@ -64,7 +64,7 @@
                     :style $ respo.schema/state-value $ {}
                       :background-color $ if done? (hsl 200 20 80) (hsl 200 80 70)
                     :on-click $ respo.schema/state-value $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op (-> Unit) (:features :io :state)
                         -> Unit
                         :features :io :state
@@ -74,7 +74,7 @@
                     :value $ respo.schema/state-value task-text
                     :class-name $ respo.schema/state-value widget/style-input
                     :on-input $ respo.schema/state-value $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op (-> Unit) (:features :io :state)
                         -> Unit
                         :features :io :state
@@ -84,7 +84,7 @@
                     :value $ respo.schema/state-value state
                     :class-name $ respo.schema/state-value widget/style-input
                     :on-input $ respo.schema/state-value $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op (-> Unit) (:features :io :state)
                         -> Unit
                         :features :io :state
@@ -94,7 +94,7 @@
                     {}
                       :class-name $ respo.schema/state-value widget/style-button
                       :on-click $ respo.schema/state-value $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn Op (-> Unit) (:features :io :state)
                           -> Unit
                           :features :io :state
@@ -162,7 +162,7 @@
                       :style $ respo.schema/state-value $ {}
                         :width $ &max 200 $ + 24 (text-width draft 16 |BlinkMacSystemFont)
                       :on-input $ respo.schema/state-value $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn Op (-> Unit) (:features :io :state)
                           -> Unit
                           :features :io :state
@@ -174,7 +174,7 @@
                       {}
                         :class-name $ respo.schema/state-value widget/style-button
                         :on-click $ respo.schema/state-value $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn Op (-> Unit) (:features :io :state)
                             -> Unit
                             :features :io :state
@@ -188,7 +188,7 @@
                       :inner-text $ respo.schema/state-value |Clear
                       :class-name $ respo.schema/state-value widget/style-button
                       :on-click $ respo.schema/state-value $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn Op (-> Unit) (:features :io :state)
                           -> Unit
                           :features :io :state
@@ -222,7 +222,7 @@
                               :class-name $ respo.schema/state-value widget/style-button
                               :on-click $ if (not locked?)
                                 respo.schema/state-value $ Some $ fn (e d!)
-                                  hint-fn $ Fn respo.schema/RespoEvent
+                                  fn-type $ Fn respo.schema/RespoEvent
                                     Fn Op (-> Unit) (:features :io :state)
                                     -> Unit
                                     :features :io :state
@@ -234,7 +234,7 @@
                             {}
                               :class-name $ respo.schema/state-value widget/style-button
                               :on-click $ respo.schema/state-value $ fn (e d!)
-                                hint-fn $ Fn respo.schema/RespoEvent
+                                fn-type $ Fn respo.schema/RespoEvent
                                   Fn Op (-> Unit) (:features :io :state)
                                   -> Unit
                                   :features :io :state
@@ -685,7 +685,7 @@
                 assert |invalid-task-shape-or-field-is-rejected $
                   normalize-task $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -850,7 +850,7 @@
                           , .unwrap-or $ #{} |p |s
                       decode-map-as raw-disabled $ Set String
                     handler $ fn (event)
-                      hint-fn $ Fn browser/EventHost $ -> Unit
+                      fn-type $ Fn browser/EventHost $ -> Unit
                       let
                           key $ contract/expect-string |KeyboardEvent.key $ .-key event
                           ctrl-key? $ contract/expect-bool |KeyboardEvent.ctrlKey $ .-ctrlKey event
@@ -1058,7 +1058,7 @@
           :code $ quote $ defn traverse-and-call (element event-tuple dispatch!)
             loop
                 xs $ [] $ respo.util.detect/as-render-node element
-              hint-fn $ Fn (List respo.schema/RenderNode) (-> Unit)
+              fn-type $ Fn (List respo.schema/RenderNode) (-> Unit)
               if (empty? xs) &unit $ let
                   node $ &list:nth xs 0
                   pending $ &list:rest xs
@@ -1067,7 +1067,7 @@
                     do
                       each (:listeners component)
                         fn (listener)
-                          hint-fn $ Fn respo.schema/RespoListener $ -> Unit
+                          fn-type $ Fn respo.schema/RespoListener $ -> Unit
                           (:handler listener) event-tuple dispatch!
                           , &unit
                       match (:tree component)
@@ -1111,14 +1111,14 @@
                   op-tags $ ref $ assert-type ([]) (List Tag)
                   event $ any:box :changed
                   dispatch! $ fn (op)
-                    hint-fn $ Fn respo.app.schema/Op $ -> Unit
+                    fn-type $ Fn respo.app.schema/Op $ -> Unit
                     match op
                       (:states _cursor v)
                         reset! op-tags $ append @op-tags $ decode-map-as v Tag
                       _ &unit
                     , &unit
                   make-component $ fn (name tree)
-                    hint-fn $ Fn Tag (Option respo.schema/RenderNode) (-> respo.schema/Component)
+                    fn-type $ Fn Tag (Option respo.schema/RenderNode) (-> respo.schema/Component)
                     respo.schema/Component :name name :effects ([]) :tree tree :listeners $ [] $ respo.schema/RespoListener :name :watch :handler
                       fn (received dispatch!) (assert= event received)
                         reset! calls $ append @calls name
@@ -1202,7 +1202,7 @@
           :code $ quote $ defn find-child-node (children expected-key)
             loop
                 xs children
-              hint-fn $ Fn (List respo.schema/ChildPair)
+              fn-type $ Fn (List respo.schema/ChildPair)
                 -> $ Option respo.schema/RenderNode
               if (empty? xs) None $ let
                   pair $ &list:nth xs 0
@@ -1220,7 +1220,7 @@
             let
                 target-element-option $ loop
                     m-option $ get-render-node-at (respo.util.detect/as-render-node element) coord
-                  hint-fn $ Fn (Option respo.schema/RenderNode)
+                  fn-type $ Fn (Option respo.schema/RenderNode)
                     -> $ Option respo.schema/Element
                   match m-option
                     (:none) None
@@ -1307,7 +1307,7 @@
           :code $ quote $ defn &event-field (e field)
             let
                 lookup-field $ fn (k)
-                  hint-fn $ {}
+                  fn-type $ {}
                     :args $ [] $ quote Tag
                     :return $ :: (quote Option) (quote Dynamic)
                   match (try-struct->map e)
@@ -1334,7 +1334,7 @@
                   (:none) value
               if (map? target)
                 schema/state-value $ filter-map-kv target $ fn (k v)
-                  hint-fn $ Fn Dynamic Dynamic $ -> (MapEntryDecision Dynamic schema/StateValue)
+                  fn-type $ Fn Dynamic Dynamic $ -> (MapEntryDecision Dynamic schema/StateValue)
                   MapEntryDecision :keep k $ &state-plain v
                 if (list? target)
                   schema/state-value $ map target &state-plain
@@ -1369,7 +1369,7 @@
           :code $ quote $ defref *changes-logger None
           :examples $ [] $ quote
             reset! *changes-logger $ Some $ fn (_old-tree _new-tree changes)
-              hint-fn $ Fn schema/Component schema/Component (List schema/DomPatch) (-> Unit)
+              fn-type $ Fn schema/Component schema/Component (List schema/DomPatch) (-> Unit)
               println changes
           :schema $ quote $ Ref
             Option $ Fn schema/Component schema/Component (List schema/DomPatch) (-> Unit)
@@ -1377,7 +1377,7 @@
           :doc "|internal Ref storing the dispatch function. used to handle events and state updates throughout the application."
           :code $ quote $ defref *dispatch-fn
             fn (op)
-              hint-fn $ Fn *dispatch-op (-> Unit) (:features :io :state)
+              fn-type $ Fn *dispatch-op (-> Unit) (:features :io :state)
               raise |[Respo]-dispatch-before-render
           :examples $ []
           :schema $ quote $ Ref
@@ -1453,7 +1453,7 @@
                 assert=
                   >>
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -1468,10 +1468,10 @@
                   &{} :cursor $ [] :child
                   >>
                     &{} :cursor
-                      (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                      (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                       , :child $
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish Number
                             :features :js-ffi
                           , nil
@@ -1493,7 +1493,7 @@
                       >> (&{} :cursor false) :child
                       , |unexpected-success
                     fn (message)
-                      hint-fn $ Fn String $ -> String
+                      fn-type $ Fn String $ -> String
                       , message
                 assert=
                   str "|[Respo] expected states as a map, got: " $ str false
@@ -1502,7 +1502,7 @@
                       >> (&{} :child false) :child
                       , |unexpected-success
                     fn (message)
-                      hint-fn $ Fn String $ -> String
+                      fn-type $ Fn String $ -> String
                       , message
               :tags $ #{} :regression :unit
         'a $ %{} 'CodeEntry
@@ -1582,7 +1582,7 @@
           :examples $ [] $ quote
             button
               {} $ :on-click $ fn (_e d!)
-                hint-fn $ Fn schema/RespoEvent
+                fn-type $ Fn schema/RespoEvent
                   Fn *dispatch-op (-> Unit) (:features :io :state)
                   -> Unit
                   :features :io :state
@@ -1663,13 +1663,13 @@
                   confirm-child $ Some node
                 assert=
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
                   confirm-child $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -1721,7 +1721,7 @@
             :code $ quote $ assert=
               create-element :div ({})
                 span $ {}
-                (fn () (hint-fn (Fn (-> (JsNullish schema/ChildNode)) (:features :js-ffi))) nil)
+                (fn () (fn-type (Fn (-> (JsNullish schema/ChildNode)) (:features :js-ffi))) nil)
                 span $ {} $ :class-name |b
               create-element :div ({})
                 Some $ span $ {}
@@ -1740,7 +1740,7 @@
                     acc $ []
                     xs children
                     idx 0
-                  hint-fn $ Fn (List schema/ChildPair)
+                  fn-type $ Fn (List schema/ChildPair)
                     List $ JsNullish schema/ChildNode
                     , Number $ -> (List schema/ChildPair)
                   if (empty? xs) acc $ match
@@ -1779,7 +1779,7 @@
                   [] ([] :a child)
                     [] :gone $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -1815,13 +1815,13 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
                     , respo.schema/*test-patches
                   collect! $ fn (patch)
-                    hint-fn $ Fn schema/DomPatch $ -> Unit
+                    fn-type $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! patches patch
                   empty-tree $ list-> ({}) ([])
                   nil-tree $ list-> ({})
                     [] $ [] :missing $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -1834,7 +1834,7 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
                     , respo.schema/*test-patches
                   collect! $ fn (patch)
-                    hint-fn $ Fn schema/DomPatch $ -> Unit
+                    fn-type $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! patches patch
                   child $ span $ {}
                   live-tree $ list-> ({})
@@ -1842,7 +1842,7 @@
                   nil-tree $ list-> ({})
                     [] $ [] :live $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -1866,14 +1866,14 @@
                     []
                       [] :nil-before $
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish Number
                             :features :js-ffi
                           , nil
                       [] :live child
                       [] :nil-after $
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish Number
                             :features :js-ffi
                           , nil
@@ -1887,11 +1887,11 @@
                   list-> ({})
                     [] $ []
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish Number
                             :features :js-ffi
                           , nil
-                      (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                      (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                   fn (_error) (reset! caught-key? true)
                 try
                   list-> ({})
@@ -1901,7 +1901,7 @@
                   list-> ({})
                     [] $ [] true $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -1921,7 +1921,7 @@
                       [] :kept $ Some child
                       [] :after $
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish Number
                             :features :js-ffi
                           , nil
@@ -1932,7 +1932,7 @@
                   list-> ({})
                     [] $ []
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish Number
                             :features :js-ffi
                           , nil
@@ -2023,7 +2023,7 @@
                             before $ assert-type ([])
                               List $ Tuple Tag schema/AttrValue
                             remaining $ :attrs element
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             List $ Tuple Tag schema/AttrValue
                             List $ Tuple Tag schema/AttrValue
                             -> $ List $ Tuple Tag schema/AttrValue
@@ -2045,7 +2045,7 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
                     , respo.schema/*test-patches
                   collect! $ fn (patch)
-                    hint-fn $ Fn schema/DomPatch $ -> Unit
+                    fn-type $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! patches patch
                   old-component $ decorate-defcomp
                     schema/Component :name :link :effects ([]) :listeners ([]) :tree $ Some $ respo.util.detect/as-render-node
@@ -2073,7 +2073,7 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
                     , respo.schema/*test-patches
                   collect! $ fn (patch)
-                    hint-fn $ Fn schema/DomPatch $ -> Unit
+                    fn-type $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! patches patch
                   old-component $ decorate-defcomp
                     schema/Component :name :link :effects ([]) :listeners ([]) :tree $ Some $ respo.util.detect/as-render-node
@@ -2172,7 +2172,7 @@
                   assert-type ([] ~@wrapped-args) (List respo.schema/StateValue)
                   , :method
                     fn (~args-var ~params-var)
-                      hint-fn $ Fn (List respo.schema/StateValue) respo.schema/EffectParams $ -> Unit
+                      fn-type $ Fn (List respo.schema/StateValue) respo.schema/EffectParams $ -> Unit
                       let ~param-bindings $ ~ $ if (empty? body)
                         quasiquote $ do $ println (str-spaced |WARNING: ~effect-name "|lack code for handling effects!")
                         quasiquote $ do ~@body
@@ -2210,7 +2210,7 @@
                       macroexpand $ quote $ defeffect four-params () (action el local at?) &unit
                       , |unexpected-success
                     fn (message)
-                      hint-fn $ Fn String $ -> String
+                      fn-type $ Fn String $ -> String
                       , message
                   , "|defeffect binds at most 3 lifecycle params"
                 assert= true $ list? $ macroexpand
@@ -2232,7 +2232,7 @@
                   range $ dec $ count args
                   fn (_i) (quote 'Dynamic)
               quasiquote $ fn ~args
-                hint-fn $ {} (:return 'Unit) (:open :decode)
+                fn-type $ {} (:return 'Unit) (:open :decode)
                   :args $ [] (~@ value-types)
                     :: 'Fn $ {} (:return 'Unit)
                       :args $ [] *dispatch-op
@@ -2254,7 +2254,7 @@
                   d! $ :: :toggle $ assert-type value String
                   , |ignored-result
                 d! $ fn (op)
-                  hint-fn $ Fn *dispatch-op $ -> Unit
+                  fn-type $ Fn *dispatch-op $ -> Unit
                   swap! *sent append op
                   , &unit
               assert= &unit $ handler |task-a d!
@@ -2394,11 +2394,11 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
                     , respo.schema/*test-patches
                   collect! $ fn (op)
-                    hint-fn $ Fn schema/DomPatch $ -> Unit
+                    fn-type $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! ops op
                   element $ schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                         :features :js-ffi
                       , nil
@@ -2425,11 +2425,11 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
                     , respo.schema/*test-patches
                   collect! $ fn (op)
-                    hint-fn $ Fn schema/DomPatch $ -> Unit
+                    fn-type $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! ops op
                   element $ schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                         :features :js-ffi
                       , nil
@@ -2453,11 +2453,11 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
                     , respo.schema/*test-patches
                   collect! $ fn (op)
-                    hint-fn $ Fn schema/DomPatch $ -> Unit
+                    fn-type $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! ops op
                   element $ schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                         :features :js-ffi
                       , nil
@@ -2485,11 +2485,11 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List schema/DomPatch)
                     , respo.schema/*test-patches
                   collect! $ fn (op)
-                    hint-fn $ Fn schema/DomPatch $ -> Unit
+                    fn-type $ Fn schema/DomPatch $ -> Unit
                     append-dynamic! ops op
                   element $ schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                         :features :js-ffi
                       , nil
@@ -2574,7 +2574,7 @@
                     event-checked? $ {} (:type :change) (:checked |on)
                     , |unexpected-success
                   fn (message)
-                    hint-fn $ Fn String $ -> String
+                    fn-type $ Fn String $ -> String
                     , message
                 , "|[Respo] expected event :checked as a bool"
         'event-value $ %{} 'CodeEntry
@@ -2599,7 +2599,7 @@
                     event-value $ {} $ :type :input
                     , |unexpected-success
                   fn (message)
-                    hint-fn $ Fn String $ -> String
+                    fn-type $ Fn String $ -> String
                     , message
                 , "|[Respo] event has no :value"
               assert= true $ starts-with?
@@ -2608,7 +2608,7 @@
                     event-value $ {} (:type :input) (:value 1)
                     , |unexpected-success
                   fn (message)
-                    hint-fn $ Fn String $ -> String
+                    fn-type $ Fn String $ -> String
                     , message
                 , "|[Respo] expected event :value as a string"
         'extract-effects-list $ %{} 'CodeEntry (:doc |)
@@ -2661,7 +2661,7 @@
                 get-key $ expect-function key-fn "|[Respo/for-keyed] expected key-fn as a function"
                 render-child $ expect-function render-item "|[Respo/for-keyed] expected render-item as a function"
               map-indexed items $ fn (idx item)
-                hint-fn $ Fn Number T $ -> (Tuple K Child)
+                fn-type $ Fn Number T $ -> (Tuple K Child)
                 let
                     key $ get-key item
                   when (nil? key)
@@ -2684,13 +2684,13 @@
                   items $ [] :a :b
                   pairs $ for-keyed items
                     fn (item)
-                      hint-fn $ Fn Tag $ -> Tag
+                      fn-type $ Fn Tag $ -> Tag
                       , item
                     fn (_item _idx)
-                      hint-fn $ Fn Tag Number $ -> schema/Element
+                      fn-type $ Fn Tag Number $ -> schema/Element
                       schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                             :features :js-ffi
                           , nil
@@ -2701,15 +2701,15 @@
                 try
                   for-keyed ([] 1)
                     fn (_item)
-                      hint-fn $ Fn Number
+                      fn-type $ Fn Number
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
                     fn (_item _idx)
-                      hint-fn $ Fn Number Number $ -> schema/Element
+                      fn-type $ Fn Number Number $ -> schema/Element
                       schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                             :features :js-ffi
                           , nil
@@ -2822,7 +2822,7 @@
                     keyboard-info $ {} $ :type :click
                     , |unexpected-success
                   fn (message)
-                    hint-fn $ Fn String $ -> String
+                    fn-type $ Fn String $ -> String
                     , message
                 , "|[Respo] event has no :key"
         'keyed-> $ %{} 'CodeEntry
@@ -2906,7 +2906,7 @@
                 schedule! $ make-render-scheduler
                   fn () $ do (swap! render-count inc) &unit
                   some-enqueue $ fn (task)
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       Fn $ -> Unit
                       -> Unit
                     append-dynamic! *scheduler-test-tasks task
@@ -3038,7 +3038,7 @@
                   :id None
                   :href $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -3068,25 +3068,25 @@
             %{} 'TestEntry (:name |preserves-nil-and-callback)
               :code $ quote $ let
                   callback $ fn (_target)
-                    hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                    fn-type $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                     , &unit
                 assert=
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
                   normalize-ref None |expected-ref
                 assert=
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
                   normalize-ref
                     Some $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -3152,7 +3152,7 @@
                   saved $ respo.cursor/CursorTestState :draft |saved :locked? true :message |m
                 assert= fallback $ pick-state
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -3161,7 +3161,7 @@
                 assert= fallback $ pick-state
                   &{} :data $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -3183,7 +3183,7 @@
                       pick-state (&{} :data 1) 'String |
                       , |unexpected-success
                     fn (message)
-                      hint-fn $ Fn String $ -> String
+                      fn-type $ Fn String $ -> String
                       , message
                   , "|[Respo] component state does not match its type: "
             %{} 'TestEntry (:name |keeps-nested-structs)
@@ -3243,7 +3243,7 @@
                   {} (:width 4) (:color |red)
                     :height $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -3262,7 +3262,7 @@
                 props-style-map $ Some $ {}
                   1 $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -3304,7 +3304,7 @@
             , &unit
           :examples $ [] $ quote
             fn (mount-target component dispatch!)
-              hint-fn $ Fn (JsNullish respo.dom/DomElement) schema/Component
+              fn-type $ Fn (JsNullish respo.dom/DomElement) schema/Component
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
                 :features :io :js-ffi :state
@@ -3320,7 +3320,7 @@
               try
                 render!
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish respo.dom/DomElement
                         :features :js-ffi
                       , nil
@@ -3351,7 +3351,7 @@
               try
                 render-with!
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish respo.dom/DomElement
                         :features :js-ffi
                       , nil
@@ -3428,7 +3428,7 @@
             &doseq (op items)
               let
                   run-checked! $ fn (run!)
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       Fn respo.dom/DomElement $ -> Unit
                       -> Unit
                     &let
@@ -3579,7 +3579,7 @@
               assert= ([])
                 state-cursor $
                   fn ()
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       -> $ JsNullish Number
                       :features :js-ffi
                     , nil
@@ -3615,7 +3615,7 @@
                 .to-list $ keys styles
                 , &compare
               fn (k)
-                hint-fn $ Fn schema/StyleKey $ -> (Tuple schema/StyleKey schema/CssValue)
+                fn-type $ Fn schema/StyleKey $ -> (Tuple schema/StyleKey schema/CssValue)
                 [] k $ .unwrap $ get styles k
           :examples $ []
           :schema $ quote $ Fn (Map schema/StyleKey schema/CssValue)
@@ -3979,7 +3979,7 @@
                 &= '{} $ &list:nth x 0
                 loop
                     idx 1
-                  hint-fn $ Fn Number (-> Unit) (:features :io :js-ffi)
+                  fn-type $ Fn Number (-> Unit) (:features :io :js-ffi)
                   if
                     >= idx $ &list:count x
                     , &unit $ let
@@ -4186,7 +4186,7 @@
               &doseq
                 value $ []
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -4224,7 +4224,7 @@
             loop
                 current states
                 xs path
-              hint-fn $ Fn Dynamic (List KeyInput)
+              fn-type $ Fn Dynamic (List KeyInput)
                 -> $ Option respo.schema/StateValue
                 :generics KeyInput
                 :features :js-ffi :erased-cache
@@ -4924,7 +4924,7 @@
                   {} (:extra |keep)
                     |panel $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -5053,18 +5053,18 @@
                 assert=
                   &{} :data $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
                   update-state-tree
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
                     []
-                    (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                    (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                 assert=
                   &{} :child $ &{} :data false
                   update-state-tree (&{}) ([] :child) false
@@ -5073,7 +5073,7 @@
                   update-state-tree
                     &{} :child $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -5084,7 +5084,7 @@
                   update-state-tree
                     &{} :child $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -5094,10 +5094,10 @@
                     original $ &{} :child $ &{} :data false :kept 0
                   assert=
                     &{} :child $ &{} :data
-                      (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                      (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                       , :kept 0
                     update-state-tree original ([] :child)
-                      (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                      (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                   assert=
                     &{} :child $ &{} :data false :kept 0
                     , original
@@ -5176,7 +5176,7 @@
                   s1 $ update-state-tree-kv states ([] :panel) :size 4
                   s2 $ update-state-tree-kv s1 ([] :panel) :note $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -5451,12 +5451,12 @@
                   seed $ &{} :ready? false :count 0
                   changes $ &{} :message | :nullable $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
                   as-store $ fn (m)
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       Map Tag $ JsNullish respo.schema/StateValue
                       -> $ Map Tag $ JsNullish respo.schema/StateValue
                     , m
@@ -5465,7 +5465,7 @@
                     :states $ respo.schema/state-value $ &{} :data
                       &{} :ready? false :count 0 :message | :nullable $
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish Number
                             :features :js-ffi
                           , nil
@@ -5478,7 +5478,7 @@
                     :other $ respo.schema/state-value 7
                     :states $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -5496,7 +5496,7 @@
                     :states $ respo.schema/state-value $ &{} :child
                       &{} :data $ &{} :ready? false :count 0 :message | :nullable $
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish Number
                             :features :js-ffi
                           , nil
@@ -5506,7 +5506,7 @@
                       :states $ respo.schema/state-value $ &{} :child
                         &{} :data $
                           fn ()
-                            hint-fn $ Fn
+                            fn-type $ Fn
                               -> $ JsNullish Number
                               :features :js-ffi
                             , nil
@@ -5518,7 +5518,7 @@
                     :states $ respo.schema/state-value $ &{} :child
                       &{} :data $ &{} :ready? false :count 0 :message | :nullable $
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish Number
                             :features :js-ffi
                           , nil
@@ -5532,7 +5532,7 @@
                     :states $ respo.schema/state-value $ &{} :child
                       &{} :data $ &{} :ready? false :count 0 :message | :nullable $
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish Number
                             :features :js-ffi
                           , nil
@@ -5540,7 +5540,7 @@
                     as-store $ {}
                       :other $ respo.schema/state-value 7
                       :states $ respo.schema/state-value $ &{} :child
-                        (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                        (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                     [] :child
                     , seed changes
                 let
@@ -5554,7 +5554,7 @@
                       :states $ respo.schema/state-value $ &{} :child
                         &{} :data $ &{} :preserved false :message | :nullable $
                           fn ()
-                            hint-fn $ Fn
+                            fn-type $ Fn
                               -> $ JsNullish Number
                               :features :js-ffi
                             , nil
@@ -6105,7 +6105,7 @@
                 try
                   data-key $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -6459,14 +6459,14 @@
                 begin-memo-frame!
                 memo-value-by
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
                   , derive 1
                 memo-value-by
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -6718,7 +6718,7 @@
           :tests $ [] $ %{} 'TestEntry (:name |unit-memo-lifecycle)
             :code $ quote $ let
                 callback $ fn ()
-                  hint-fn $ Fn $ -> Number
+                  fn-type $ Fn $ -> Number
                   , 1
                 key $ MemoCacheKey :callback (any:box callback) :key :unit-contract
               assert= &unit $ reset-component-caches!
@@ -6832,26 +6832,26 @@
                   reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
                   , respo.schema/*test-patches
                 collect! $ fn (op)
-                  hint-fn $ Fn DomPatch $ -> Unit
+                  fn-type $ Fn DomPatch $ -> Unit
                   respo.core/append-dynamic! ops op
                 leaf $ respo.schema/Element :name :span :coord None :attrs ([]) :style ([]) :ref
-                  (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                  (fn () (fn-type (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
                   , :children ([]) :event $ {}
                     :click $ fn (_event _d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
                       , &unit
                     :focus $ assert-type
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish respo.schema/EventHandler
                             :features :js-ffi
                           , nil
                       JsNullish respo.schema/EventHandler
                 wrapped $ respo.schema/Component :name :inner :effects ([]) :listeners ([]) :tree $ Some (respo.util.detect/as-render-node leaf)
                 root $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :ref
-                  (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                  (fn () (fn-type (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
                   , :event ({}) :children $ [] (respo.schema/ChildPair :key :empty :node None) (respo.util.detect/make-child-pair :live wrapped)
               collect-event-refreshing collect! ([] :app) ([]) root
               assert=
@@ -6876,7 +6876,7 @@
                   loop
                       children $ :children tree
                       idx 0
-                    hint-fn $ Fn (List respo.schema/ChildPair) Number $ -> Unit
+                    fn-type $ Fn (List respo.schema/ChildPair) Number $ -> Unit
                     if (empty? children) &unit $ let
                         pair $ &list:nth children 0
                         k $ :key pair
@@ -6897,27 +6897,27 @@
                   reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
                   , respo.schema/*test-patches
                 collect! $ fn (op)
-                  hint-fn $ Fn DomPatch $ -> Unit
+                  fn-type $ Fn DomPatch $ -> Unit
                   reset! ops $ append @ops op
                   , &unit
                 leaf $ respo.schema/Element :name :span :coord None :attrs ([]) :style ([]) :ref
-                  (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                  (fn () (fn-type (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
                   , :children ([]) :event $ {}
                     :click $ fn (_event _d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
                       , &unit
                     :focus $ assert-type
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish respo.schema/EventHandler
                             :features :js-ffi
                           , nil
                       JsNullish respo.schema/EventHandler
                 wrapped $ respo.schema/Component :name :inner :effects ([]) :listeners ([]) :tree $ Some (respo.util.detect/as-render-node leaf)
                 root $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :ref
-                  (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                  (fn () (fn-type (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
                   , :event ({}) :children $ [] (respo.schema/ChildPair :key :empty :node None) (respo.util.detect/make-child-pair |task wrapped) (respo.util.detect/make-child-pair 7 leaf)
               assert= &unit $ collect-event-refreshing-node collect! ([] :app 3) ([]) (respo.util.detect/as-render-node root)
               assert=
@@ -6951,7 +6951,7 @@
                     old-pairs old-children
                     new-pairs new-children
                     position index
-                  hint-fn $ Fn (List respo.schema/ChildPair) (List respo.schema/ChildPair) Number $ -> Unit
+                  fn-type $ Fn (List respo.schema/ChildPair) (List respo.schema/ChildPair) Number $ -> Unit
                   match (destruct-list old-pairs)
                     (:none) &unit
                     (:some old-pair rest-old)
@@ -7055,7 +7055,7 @@
                             anchor $ if (> suffix 0)
                               Some $ count retained-keys
                               , None
-                          hint-fn $ Fn (List Number) (Option Number) (-> Unit)
+                          fn-type $ Fn (List Number) (Option Number) (-> Unit)
                           match (destruct-list remaining)
                             (:none) &unit
                             (:some source rest-sources)
@@ -7100,7 +7100,7 @@
                       loop
                           remaining $ reverse sources
                           anchor $ assert-type None $ Option Number
-                        hint-fn $ Fn (List Number) (Option Number) (-> Unit)
+                        fn-type $ Fn (List Number) (Option Number) (-> Unit)
                         match (destruct-list remaining)
                           (:none) &unit
                           (:some source rest-sources)
@@ -7121,7 +7121,7 @@
               :code $ quote $ let
                   child $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                         :features :js-ffi
                       , nil
@@ -7129,7 +7129,7 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
                     , respo.schema/*test-patches
                   collect! $ fn (effect)
-                    hint-fn $ Fn DomPatch $ -> Unit
+                    fn-type $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! effects effect
                   child-list $ [] $ respo.util.detect/make-child-pair :a child
                   same-child-list $ [] $ respo.util.detect/make-child-pair :a child
@@ -7160,7 +7160,7 @@
           :code $ quote $ defn find-element-diffs (collect! coord n-coord old-tree new-tree)
             let
                 to-node-option $ fn (tree)
-                  hint-fn $ Fn Dynamic $ ->
+                  fn-type $ Fn Dynamic $ ->
                     Result (Option respo.schema/RenderNode) Unit
                   cond
                       nil? tree
@@ -7197,15 +7197,15 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
                     , respo.schema/*test-patches
                   old-ref! $ fn (target)
-                    hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                    fn-type $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                     respo.core/append-dynamic! log $ [] :old target
                   new-ref! $ fn (target)
-                    hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                    fn-type $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                     respo.core/append-dynamic! log $ [] :new target
                   old-element $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref old-ref!
                   new-element $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref new-ref!
                   collect! $ fn (op)
-                    hint-fn $ Fn DomPatch $ -> Unit
+                    fn-type $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
                 find-element-diffs collect! ([]) ([]) old-element new-element
                 respo.core/run-effect-ops! @ops $ respo.core/stub-dom-target :dom-node
@@ -7213,7 +7213,7 @@
                 assert |old-ref-runs-first $ &=
                   [] :old $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -7227,11 +7227,11 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
                     , respo.schema/*test-patches
                   collect! $ fn (op)
-                    hint-fn $ Fn DomPatch $ -> Unit
+                    fn-type $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
                   plain $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                         :features :js-ffi
                       , nil
@@ -7262,11 +7262,11 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
                     , respo.schema/*test-patches
                   collect! $ fn (op)
-                    hint-fn $ Fn DomPatch $ -> Unit
+                    fn-type $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
                   inner $ respo.schema/Element :name :span :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                         :features :js-ffi
                       , nil
@@ -7288,13 +7288,13 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
                     , respo.schema/*test-patches
                   collect! $ fn (op)
-                    hint-fn $ Fn DomPatch $ -> Unit
+                    fn-type $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
                   tree $ respo.schema/Element :name :div :coord None :attrs
                     [] $ [] :inner-text |same
                     , :style ([]) :event ({}) :children ([]) :ref $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                           :features :js-ffi
                         , nil
@@ -7362,7 +7362,7 @@
                   reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
                   , respo.schema/*test-patches
                 collect! $ fn (effect)
-                  hint-fn $ Fn DomPatch $ -> Unit
+                  fn-type $ Fn DomPatch $ -> Unit
                   respo.core/append-dynamic! effects effect
               find-props-diffs collect! ([]) ([])
                 [] $ [] :class-name |old
@@ -7618,7 +7618,7 @@
                     remaining child-keys
                     seen $ assert-type (#{}) (Set K)
                     duplicates $ assert-type (#{}) (Set K)
-                  hint-fn $ Fn (List K) (Set K) (Set K)
+                  fn-type $ Fn (List K) (Set K) (Set K)
                     -> $ Set K
                   if (empty? remaining) duplicates $ let
                       key $ &list:nth remaining 0
@@ -7626,7 +7626,7 @@
                       if (contains? seen key) (include duplicates key) duplicates
               if (empty? repeated) None $ loop
                   remaining child-keys
-                hint-fn $ Fn (List K)
+                fn-type $ Fn (List K)
                   -> $ Option K
                 let
                     key $ &list:nth remaining 0
@@ -7652,7 +7652,7 @@
           :code $ quote $ defn index-of-equal-key (child-keys positions key)
             loop
                 remaining positions
-              hint-fn $ Fn (List Number)
+              fn-type $ Fn (List Number)
                 -> $ Option Number
               if (empty? remaining) None $ let
                   index $ &list:nth remaining 0
@@ -7716,7 +7716,7 @@
                 remaining input-keys
                 index 0
                 result $ {}
-              hint-fn $ Fn (List K) Number (Map K Number)
+              fn-type $ Fn (List K) Number (Map K Number)
                 -> $ Map K Number
               match (destruct-list remaining)
                 (:none) result
@@ -7768,7 +7768,7 @@
             loop
                 position cursor
                 kept $ assert-type (#{}) (Set Number)
-              hint-fn $ Fn Number (Set Number)
+              fn-type $ Fn Number (Set Number)
                 -> $ Set Number
               if (< position 0) kept $ recur
                   nth previous position
@@ -7787,7 +7787,7 @@
                 tails $ assert-type ([]) (List Number)
                 positions $ assert-type ([]) (List Number)
                 previous $ assert-type ([]) (List Number)
-              hint-fn $ Fn (List Number) Number (List Number) (List Number) (List Number)
+              fn-type $ Fn (List Number) Number (List Number) (List Number) (List Number)
                 -> $ Set Number
               match (destruct-list remaining)
                 (:none)
@@ -7842,7 +7842,7 @@
               assert= false $ owns-inner-content? $ respo.core/div
                 {} $ :inner-text $
                   fn ()
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       -> $ JsNullish Number
                       :features :js-ffi
                     , nil
@@ -7883,7 +7883,7 @@
               assert= ([])
                 props-as-list $
                   fn ()
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       -> $ JsNullish Number
                       :features :js-ffi
                     , nil
@@ -7938,7 +7938,7 @@
                       filter children $ fn (pair)
                         (:node pair) .some?
                       fn (pair)
-                        hint-fn $ Fn respo.schema/ChildPair $ -> respo.dom/DomElement
+                        fn-type $ Fn respo.schema/ChildPair $ -> respo.dom/DomElement
                         let
                             k $ :key pair
                             child $
@@ -8073,11 +8073,11 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
                     , respo.schema/*test-patches
                   ref! $ fn (target)
-                    hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                    fn-type $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                     respo.core/append-dynamic! log target
                   element $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref ref!
                   collect! $ fn (op)
-                    hint-fn $ Fn DomPatch $ -> Unit
+                    fn-type $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
                 collect-mounting collect! ([]) ([]) element false
                 collect-unmounting collect! ([]) ([]) element false
@@ -8095,7 +8095,7 @@
                     respo.core/append-dynamic! actions $ :action params
                   component $ respo.schema/Component :name :empty :effects ([] effect) :listeners ([]) :tree None
                   collect! $ fn (op)
-                    hint-fn $ Fn DomPatch $ -> Unit
+                    fn-type $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
                 collect-mounting collect! ([]) ([]) component true
                 collect-unmounting collect! ([]) ([]) component true
@@ -8108,7 +8108,7 @@
                     reset! respo.schema/*test-patches $ assert-type ([]) (List DomPatch)
                     , respo.schema/*test-patches
                   ref! $ fn (_target)
-                    hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                    fn-type $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                     , &unit
                   leaf $ &struct:assoc
                     respo.core/span $ {}
@@ -8117,7 +8117,7 @@
                     respo.core/div $ {}
                     , :children $ [] (respo.schema/ChildPair :key :empty :node None) (respo.util.detect/make-child-pair |leaf leaf)
                   collect! $ fn (op)
-                    hint-fn $ Fn DomPatch $ -> Unit
+                    fn-type $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
                 collect-mounting collect! ([]) ([]) parent false
                 collect-unmounting collect! ([]) ([]) parent false
@@ -8145,7 +8145,7 @@
                   component $ respo.schema/Component :name :root :effects ([] effect) :listeners ([]) :tree $ Some
                     respo.util.detect/as-render-node $ respo.core/div $ {}
                   collect! $ fn (op)
-                    hint-fn $ Fn DomPatch $ -> Unit
+                    fn-type $ Fn DomPatch $ -> Unit
                     respo.core/append-dynamic! ops op
                 collect-mounting collect! ([]) ([]) component true
                 respo.core/run-effect-ops! @ops $ respo.core/stub-dom-target :dom-node
@@ -8178,7 +8178,7 @@
                   loop
                       children $ :children tree
                       idx 0
-                    hint-fn $ Fn (List respo.schema/ChildPair) Number $ -> Unit
+                    fn-type $ Fn (List respo.schema/ChildPair) Number $ -> Unit
                     if (empty? children) &unit $ let
                         pair $ &list:nth children 0
                         k $ :key pair
@@ -8270,7 +8270,7 @@
                   loop
                       children $ :children tree
                       idx 0
-                    hint-fn $ Fn (List respo.schema/ChildPair) Number $ -> Unit
+                    fn-type $ Fn (List respo.schema/ChildPair) Number $ -> Unit
                     if (empty? children) &unit $ let
                         pair $ &list:nth children 0
                         k $ :key pair
@@ -8379,7 +8379,7 @@
             let
                 config @*event-config
                 handler $ fn (event)
-                  hint-fn $ Fn DomEvent $ -> Unit
+                  fn-type $ Fn DomEvent $ -> Unit
                   (listener-builder event-name) event coord
                   if (:stop-propagation? config)
                     do (.stop-propagation! event) &unit
@@ -8452,7 +8452,7 @@
                 pairs $ [] ([] :id |probe) ([] :count 42) ([] :handler callback)
                   [] :missing $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -8499,7 +8499,7 @@
                     [] $ [] :class-name |test
                     , :style ([]) :event ({}) :children ([]) :ref $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                           :features :js-ffi
                         , nil
@@ -8508,7 +8508,7 @@
                     [] $ [] :value "|a\n\"b\""
                     , :style ([]) :event ({}) :children ([]) :ref $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                           :features :js-ffi
                         , nil
@@ -8519,7 +8519,7 @@
                     [] $ [] :inner-text |Demo
                     , :style ([]) :event ({}) :children ([]) :ref $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                           :features :js-ffi
                         , nil
@@ -8527,7 +8527,7 @@
                     [] $ respo.util.detect/make-child-pair :child child
                     , :ref $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                           :features :js-ffi
                         , nil
@@ -8555,7 +8555,7 @@
                 assert= |ab $ element-content :textarea
                   &{} :value $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -8567,15 +8567,15 @@
                 assert= |ab $ element-content :div (&{}) ([] |a |b)
                 assert= |safe $ element-content :div
                   &{} :innerHTML
-                    (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                    (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                     , :inner-text |safe
                   [] |ignored
                 assert= |ab $ element-content :div
                   &{} :innerHTML
-                    (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                    (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                     , :inner-text $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -8604,7 +8604,7 @@
                   {} (1 |one)
                     :innerHTML $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -8663,13 +8663,13 @@
               :code $ quote $ let
                   element $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :event
                     {} $ :click $ fn (_event _dispatch!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
                       , &unit
                     , :children ([]) :ref $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                           :features :js-ffi
                         , nil
@@ -8858,7 +8858,7 @@
                     Map (List Number) DomElement
                   , *patch-target-cache
                 find-target-at $ fn (n-coord)
-                  hint-fn $ Fn (List Number)
+                  fn-type $ Fn (List Number)
                     -> $ Option DomElement
                   match
                     js-nullish->option $ mount-point.:first-element-child
@@ -8871,7 +8871,7 @@
                 scroll-snapshot $ ref $ assert-type ({})
                   Map (List Number) (List MoveScrollState)
                 flush-scroll! $ fn ()
-                  hint-fn $ Fn (-> Unit) (:features :js-ffi)
+                  fn-type $ Fn (-> Unit) (:features :js-ffi)
                   &doseq
                     states $ map-list-kv @scroll-snapshot $ fn (_coord states) states
                     &doseq (entry states)
@@ -8885,7 +8885,7 @@
                     Map (List Number) (List DomElement)
                   , &unit
                 invalidate-at! $ fn (n-coord)
-                  hint-fn $ Fn (List Number) (-> Unit)
+                  fn-type $ Fn (List Number) (-> Unit)
                   if (empty? n-coord)
                     do
                       reset! target-cache $ assert-type ({})
@@ -9132,7 +9132,7 @@
             loop
                 remaining parent-coord
                 retained $ {}
-              hint-fn $ Fn (List Number)
+              fn-type $ Fn (List Number)
                 Map (List Number) DomElement
                 -> Unit
               let
@@ -9336,7 +9336,7 @@
               loop
                   index 0
                   nodes $ []
-                hint-fn $ Fn Number (List DomElement)
+                fn-type $ Fn Number (List DomElement)
                   -> $ List DomElement
                 match
                   js-nullish->option $ .item children index
@@ -9408,10 +9408,10 @@
                     value $ fetch-resource
                   shared/promise-observe! value
                     fn (ready-value)
-                      hint-fn $ Fn (JsNullish JsObject) (-> Unit) (:features :io :state :js-ffi)
+                      fn-type $ Fn (JsNullish JsObject) (-> Unit) (:features :io :state :js-ffi)
                       emit-action! $ resource-ready request-id $ js-value:from ready-value
                     fn (error)
-                      hint-fn $ Fn (JsNullish JsObject) (-> Unit) (:features :io :state :js-ffi)
+                      fn-type $ Fn (JsNullish JsObject) (-> Unit) (:features :io :state :js-ffi)
                       emit-action! $ resource-failed request-id $ js-value:from error
                 (:ok _) &unit
                 (:err error)
@@ -9454,16 +9454,16 @@
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-nominal-identity)
             :code $ quote $ do
               assert= true $ respo.resource/resource-action? $ ResourceAction :ready 1
-                (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
               assert= false $ respo.resource/resource-action? $ Some
                   fn ()
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       -> $ JsNullish Number
                       :features :js-ffi
                     , nil
               assert= false $ respo.resource/resource-action? $
                 fn ()
-                  hint-fn $ Fn
+                  fn-type $ Fn
                     -> $ JsNullish Number
                     :features :js-ffi
                   , nil
@@ -9498,7 +9498,7 @@
                 absent $ resource-idle None
                 nil-payload $ resource-idle $ Some
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -9513,7 +9513,7 @@
               assert |some-nil-is-kept $ =
                 Some $
                   fn ()
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       -> $ JsNullish Number
                       :features :js-ffi
                     , nil
@@ -9596,12 +9596,12 @@
               :code $ quote $ let
                   pending $ resource-reducer (resource-idle None) (resource-started 3)
                   ready $ resource-reducer pending $ resource-ready 3
-                    (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                    (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
                 assert= :ready $ :status ready
                 assert=
                   Some $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -9650,7 +9650,7 @@
               assert= false $ respo.resource/resource-state? $ respo.schema/Component :name :probe :effects ([]) :listeners ([])
               assert= false $ respo.resource/resource-state? $
                 fn ()
-                  hint-fn $ Fn
+                  fn-type $ Fn
                     -> $ JsNullish Number
                     :features :js-ffi
                   , nil
@@ -9754,7 +9754,7 @@
                   n-coord $ [] 0
                   element $ Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                         :features :js-ffi
                       , nil
@@ -9977,7 +9977,7 @@
                       (:none)
                         assert-type (Result :err |unknown) (Result respo.app.schema/Op String)
                   fn (value _dispatch!)
-                    hint-fn $ Fn respo.app.schema/Op
+                    fn-type $ Fn respo.app.schema/Op
                       Fn *dispatch-op (-> Unit) (:features :state :io)
                       -> Unit
                     match value
@@ -9987,7 +9987,7 @@
                     , &unit
                 handler $ :handler listener
                 dispatch! $ fn (op)
-                  hint-fn $ Fn *dispatch-op (-> Unit) (:features :state :io)
+                  fn-type $ Fn *dispatch-op (-> Unit) (:features :state :io)
                   , &unit
               handler
                 any:box $ respo.app.schema/Op :clear
@@ -10050,7 +10050,7 @@
                   [] $ respo.util.detect/make-child-pair |child $ with-fixture-ref
                     respo.core/span $ {}
                     fn (_target)
-                      hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                      fn-type $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                       , &unit
                 {} $ :click $ fn (_event _dispatch!) &unit
               , &unit
@@ -10111,22 +10111,22 @@
                   reset! *test-dispatched $ assert-type ([]) (List *dispatch-op)
                   , *test-dispatched
                 dispatch! $ fn (op)
-                  hint-fn $ Fn *dispatch-op (-> Unit) (:features :state)
+                  fn-type $ Fn *dispatch-op (-> Unit) (:features :state)
                   respo.core/append-dynamic! dispatched op
                 make-click $ fn (op)
-                  hint-fn $ Fn Tag $ ->
+                  fn-type $ Fn Tag $ ->
                     Fn respo.schema/RespoEvent
                       Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
                       :features :io :state
                   fn (_event d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
                       :features :io :state
                     d! $ unsafe-coerce (TestOp :tag op) *dispatch-op
                 noop-focus $ fn (_event _d!)
-                  hint-fn $ Fn respo.schema/RespoEvent
+                  fn-type $ Fn respo.schema/RespoEvent
                     Fn *dispatch-op (-> Unit) (:features :io :state)
                     -> Unit
                     :features :io :state
@@ -10145,7 +10145,7 @@
                   {} $ :on-click $ make-click :rewrapped-root
                   , child-tree
                 make-app $ fn (tree)
-                  hint-fn $ Fn respo.schema/NodeValue $ -> respo.schema/Component
+                  fn-type $ Fn respo.schema/NodeValue $ -> respo.schema/Component
                   respo.schema/Component :name :coord-fixture :effects ([]) :listeners ([]) :tree $ Some $ respo.util.detect/as-render-node tree
               respo.core/realize-ssr! mount (make-app wrapped) dispatch!
               click! root
@@ -10206,20 +10206,20 @@
                   reset! *test-later-dispatched $ assert-type ([]) (List *dispatch-op)
                   , *test-later-dispatched
                 dispatch! $ fn (op)
-                  hint-fn $ Fn *dispatch-op (-> Unit) (:features :state)
+                  fn-type $ Fn *dispatch-op (-> Unit) (:features :state)
                   respo.core/append-dynamic! dispatched op
                 later-dispatch! $ fn (op)
-                  hint-fn $ Fn *dispatch-op (-> Unit) (:features :state)
+                  fn-type $ Fn *dispatch-op (-> Unit) (:features :state)
                   respo.core/append-dynamic! later-dispatched op
                 ref! $ fn (target)
-                  hint-fn $ Fn respo.dom/DomElement $ -> Unit
+                  fn-type $ Fn respo.dom/DomElement $ -> Unit
                   respo.core/append-dynamic! refs target
                 mount-effect $ respo.core/effect-on-mount $ fn (target) (respo.core/append-dynamic! mounts target)
                 make-component $ fn (op)
-                  hint-fn $ Fn Tag $ -> respo.schema/Component
+                  fn-type $ Fn Tag $ -> respo.schema/Component
                   let
                       handler $ fn (_event d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                           :features :io :state
@@ -10293,7 +10293,7 @@
                 events $ {} (:click callback)
                   :focus $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish respo.schema/EventHandler
                         :features :js-ffi
                       , nil
@@ -10313,7 +10313,7 @@
             :code $ quote $ let
                 element $ respo.core/span $ {}
                 callback $ fn (_target)
-                  hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                  fn-type $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                   , &unit
                 changed $ with-fixture-ref element callback
               assert |ref-identity-preserved $ identical? callback $ :ref changed
@@ -10321,7 +10321,7 @@
               assert |ref-cleared $ js-nullish? $ :ref
                 with-fixture-ref changed $
                   fn ()
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                       :features :js-ffi
                     , nil
@@ -10369,7 +10369,7 @@
             assert |JS-SSR-omits-ref-callbacks $ = |<div></div> $ make-string
               div $ {} $ :ref
                 fn (_target)
-                  hint-fn $ Fn (JsNullish respo.dom/DomElement) (-> Unit) (:features :js-ffi)
+                  fn-type $ Fn (JsNullish respo.dom/DomElement) (-> Unit) (:features :js-ffi)
                   , &unit
             assert |Node-without-Canvas-uses-zero-width $ = 0 $ text-width |demo 16 |sans-serif
             let
@@ -10388,7 +10388,7 @@
                 request-id $ load-resource!
                   fn () (swap! calls inc) |ready
                   fn (action)
-                    hint-fn $ Fn (respo.resource/ResourceAction JsValue JsValue) (-> Unit) (:features :js-ffi :state)
+                    fn-type $ Fn (respo.resource/ResourceAction JsValue JsValue) (-> Unit) (:features :js-ffi :state)
                     swap! actions conj action
                     , &unit
               assert |resource-fetcher-runs-once $ = 1 @calls
@@ -10410,7 +10410,7 @@
                 request-id $ load-resource!
                   fn () $ raise |offline
                   fn (action)
-                    hint-fn $ Fn (respo.resource/ResourceAction JsValue JsValue) (-> Unit) (:features :js-ffi :state)
+                    fn-type $ Fn (respo.resource/ResourceAction JsValue JsValue) (-> Unit) (:features :js-ffi :state)
                     swap! actions conj action
                     , &unit
               assert |sync-fetch-failure-emits-two-actions $ = 2 $ count @actions
@@ -10428,7 +10428,7 @@
                 request-id $ load-resource!
                   fn () |ready
                   fn (action)
-                    hint-fn $ Fn (respo.resource/ResourceAction JsValue JsValue) (-> Unit) (:features :js-ffi :state)
+                    fn-type $ Fn (respo.resource/ResourceAction JsValue JsValue) (-> Unit) (:features :js-ffi :state)
                     swap! actions conj action
                     match action
                       (:ready _id _value) (raise |emit-ready-failed)
@@ -10546,14 +10546,14 @@
               assert= true $ respo.util.detect/=seq
                 []
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
                   , false 0 |
                 []
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -10561,7 +10561,7 @@
               assert= false $ respo.util.detect/=seq
                 [] $
                   fn ()
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       -> $ JsNullish Number
                       :features :js-ffi
                     , nil
@@ -10569,20 +10569,20 @@
               assert= false $ respo.util.detect/=seq ([])
                 [] $
                   fn ()
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       -> $ JsNullish Number
                       :features :js-ffi
                     , nil
               assert= false $ respo.util.detect/=seq
                 [] $
                   fn ()
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       -> $ JsNullish Number
                       :features :js-ffi
                     , nil
                 []
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -10728,10 +10728,10 @@
             :code $ quote $ do
               assert= true $ respo.util.detect/component? $ respo.schema/Component :name :probe :effects ([]) :listeners ([])
               assert= false $ respo.util.detect/component? $ respo.schema/Element :name :div :attrs ([]) :style ([]) :event (&{}) :children ([]) :ref
-                (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                (fn () (fn-type (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
               assert= false $ respo.util.detect/component? $
                 fn ()
-                  hint-fn $ Fn
+                  fn-type $ Fn
                     -> $ JsNullish Number
                     :features :js-ffi
                   , nil
@@ -10777,12 +10777,12 @@
             :code $ quote $ do
               assert= true $ respo.util.detect/effect? $ respo.schema/Effect :name :probe :coord ([]) :args ([]) :method
                 fn (coord args)
-                  hint-fn $ Fn (List Dynamic) schema/EffectParams $ -> Unit
+                  fn-type $ Fn (List Dynamic) schema/EffectParams $ -> Unit
                   , &unit
               assert= false $ respo.util.detect/effect? $ respo.schema/Component :name :probe :effects ([]) :listeners ([])
               assert= false $ respo.util.detect/effect? $
                 fn ()
-                  hint-fn $ Fn
+                  fn-type $ Fn
                     -> $ JsNullish Number
                     :features :js-ffi
                   , nil
@@ -10853,11 +10853,11 @@
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-nominal-identity)
             :code $ quote $ do
               assert= true $ respo.util.detect/element? $ respo.schema/Element :name :div :attrs ([]) :style ([]) :event (&{}) :children ([]) :ref
-                (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                (fn () (fn-type (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
               assert= false $ respo.util.detect/element? $ respo.schema/Component :name :probe :effects ([]) :listeners ([])
               assert= false $ respo.util.detect/element? $
                 fn ()
-                  hint-fn $ Fn
+                  fn-type $ Fn
                     -> $ JsNullish Number
                     :features :js-ffi
                   , nil
@@ -10893,7 +10893,7 @@
             %{} 'TestEntry (:name |preserves-concrete-callback)
               :code $ quote $ let
                   callback $ fn (n)
-                    hint-fn $ Fn Number $ -> Number
+                    fn-type $ Fn Number $ -> Number
                     inc n
                   checked $ expect-function callback |expected-function
                 assert |callback-identity-preserved $ identical? callback checked
@@ -11219,20 +11219,20 @@
           :tests $ [] $ %{} 'TestEntry (:name |clears-events-through-component-tree)
             :code $ quote $ let
                 leaf $ respo.schema/Element :name :span :coord None :attrs ([]) :style ([]) :children ([]) :ref
-                  (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                  (fn () (fn-type (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
                   , :event $ {}
                     :click $ fn (_event _dispatch!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
                       , &unit
                 root $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :children
                   [] (respo.util.detect/make-child-pair :child leaf) (respo.schema/ChildPair :key :empty :node None)
                   , :ref
-                    (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                    (fn () (fn-type (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
                     , :event $ {}
                       :click $ fn (_event _dispatch!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                         , &unit
@@ -11328,10 +11328,10 @@
             map
               filter (&map:to-list events)
                 fn (pair)
-                  hint-fn $ Fn (Tuple Key Value) (-> Bool)
+                  fn-type $ Fn (Tuple Key Value) (-> Bool)
                   calcit.core/non-nil? $ &list:nth pair 1
               fn (pair)
-                hint-fn $ Fn (Tuple Key Value) (-> Tag)
+                fn-type $ Fn (Tuple Key Value) (-> Tag)
                 pair-tag-key pair
           :examples $ []
           :schema $ quote $ Fn (Map Key Value)
@@ -11344,7 +11344,7 @@
                   :click $ fn () 42
                   :gone $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -11369,7 +11369,7 @@
                       &struct:assoc pair :node $
                         :node pair
                         , .map $ fn (child)
-                          hint-fn $ Fn respo.schema/RenderNode $ -> respo.schema/RenderNode
+                          fn-type $ Fn respo.schema/RenderNode $ -> respo.schema/RenderNode
                           respo.schema/RenderNode :element $ purify-render-node child
           :examples $ []
           :schema $ quote $ Fn respo.schema/RenderNode (-> respo.schema/Element) (:features :js-ffi)
@@ -11378,18 +11378,18 @@
                 leaf $ respo.schema/Element :name :span :coord None :attrs
                   [] $ [] :inner-text |leaf
                   , :style ([]) :children ([]) :ref
-                    (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                    (fn () (fn-type (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
                     , :event $ {}
                       :click $
                         fn ()
-                          hint-fn $ Fn
+                          fn-type $ Fn
                             -> $ JsNullish respo.schema/EventHandler
                             :features :js-ffi
                           , nil
                 inner $ respo.schema/Component :name :inner :effects ([]) :listeners ([]) :tree $ Some (respo.util.detect/as-render-node leaf)
                 outer $ respo.schema/Component :name :outer :effects ([]) :listeners ([]) :tree $ Some (respo.util.detect/as-render-node inner)
                 root $ respo.schema/Element :name :div :coord None :attrs ([]) :style ([]) :ref
-                  (fn () (hint-fn (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
+                  (fn () (fn-type (Fn (-> (JsNullish (Fn (JsNullish respo.dom/DomElement) (-> Unit)))) (:features :js-ffi))) nil)
                   , :event ({}) :children $ [] (respo.util.detect/make-child-pair 7 outer) (respo.schema/ChildPair :key |empty :node None)
                 purified $ purify-render-node $ respo.util.detect/as-render-node root
                 child $ &list:nth (:children purified) 0
@@ -11489,7 +11489,7 @@
               :code $ quote $ do
                 assert= | $ style-value-text
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -11511,7 +11511,7 @@
                 assert= | $ style-value-text
                   Some $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -11553,7 +11553,7 @@
               :code $ quote $ do
                 assert= | $ text->html $
                   fn ()
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       -> $ JsNullish Number
                       :features :js-ffi
                     , nil
@@ -11634,7 +11634,7 @@
                   respo.util.list/first-pair $ []
                   , |unexpected-success
                 fn (message)
-                  hint-fn $ Fn String $ -> String
+                  fn-type $ Fn String $ -> String
                   , message
             :tags $ #{} :regression :unit
         'index-of-dynamic $ %{} 'CodeEntry (:doc |)
@@ -11655,22 +11655,22 @@
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-values)
             :code $ quote $ do
               assert= None $ respo.util.list/index-of-dynamic ([])
-                (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
               assert= (Some 0)
                 respo.util.list/index-of-dynamic
                   []
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
                     , false 0 |
-                  (fn () (hint-fn (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+                  (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
               assert= (Some 1)
                 respo.util.list/index-of-dynamic
                   []
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -11680,7 +11680,7 @@
                 respo.util.list/index-of-dynamic
                   []
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -11690,7 +11690,7 @@
                 respo.util.list/index-of-dynamic
                   []
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -11699,7 +11699,7 @@
               assert= None $ respo.util.list/index-of-dynamic
                 []
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -11710,7 +11710,7 @@
           :doc "|按顺序对每个元素调用 f，返回 [idx (f x)] 对的列表。Maps xs with f and pairs each result with its index: ([] idx (f x))."
           :code $ quote $ defn map-with-idx (xs f)
             map-indexed xs $ fn (idx x)
-              hint-fn $ Fn Number A $ -> (Tuple Number B)
+              fn-type $ Fn Number A $ -> (Tuple Number B)
               [] idx $ f x
           :examples $ []
           :schema $ quote $ Fn (List A)
@@ -11777,7 +11777,7 @@
                     :on-click $ fn () &unit
                     :data-empty $
                       fn ()
-                        hint-fn $ Fn
+                        fn-type $ Fn
                           -> $ JsNullish Number
                           :features :js-ffi
                         , nil
@@ -11793,7 +11793,7 @@
                 pick-attrs $ {} (:title |ok) (:data-zero 0) (:data-false false) (:data-empty |)
                   :data-nil $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -11832,7 +11832,7 @@
                 events $ pick-event $ {} (:value |ignored) (:on-click click!)
                   :on-change $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
@@ -11882,7 +11882,7 @@
                 do
                   read-coord-key $
                     fn ()
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
