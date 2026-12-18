@@ -1067,7 +1067,6 @@
                     do
                       each (:listeners component)
                         fn (listener)
-                          fn-type $ Fn respo.schema/RespoListener $ -> Unit
                           (:handler listener) event-tuple dispatch!
                           , &unit
                       match (:tree component)
@@ -1321,7 +1320,7 @@
                     (:none) |unknown
               match (lookup-field field)
                 (:some value)
-                  if (nil? value) (missing!) (unsafe-coerce value respo.schema/StateValue)
+                  if (nil? value) (missing!) (respo.schema/state-value value)
                 (:none) (missing!)
           :examples $ []
           :schema $ quote $ Fn Dynamic Tag (-> schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
@@ -1360,8 +1359,8 @@
           :doc "|Internal helper of `pick-state`: turns a stored top-level Struct into a Map for decoding and leaves nested values as they are, so Structs under Dynamic fields keep their type."
           :code $ quote $ defn &state-shallow (value)
             match (try-struct->map value)
-              (:some m) (unsafe-coerce m respo.schema/StateValue)
-              (:none) (unsafe-coerce value respo.schema/StateValue)
+              (:some m) (respo.schema/state-value m)
+              (:none) (respo.schema/state-value value)
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
         '*changes-logger $ %{} 'CodeEntry
@@ -1486,24 +1485,12 @@
                   >>
                     &{} :cursor ([] 7) |leaf $ &{} :data 0
                     , |leaf
-                assert=
-                  str "|[Respo] expected states cursor as a list, got: " $ str false
-                  try
-                    do
-                      >> (&{} :cursor false) :child
-                      , |unexpected-success
-                    fn (message)
-                      fn-type $ Fn String $ -> String
-                      , message
-                assert=
-                  str "|[Respo] expected states as a map, got: " $ str false
-                  try
-                    do
-                      >> (&{} :child false) :child
-                      , |unexpected-success
-                    fn (message)
-                      fn-type $ Fn String $ -> String
-                      , message
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap "|[Respo] expected states cursor as a list, got: ") (:name |absence-migration-rejects-non-list-cursor)
+              :code $ quote $ >> (&{} :cursor false) :child
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap "|[Respo] expected states as a map, got: ") (:name |absence-migration-rejects-non-map-states)
+              :code $ quote $ >> (&{} :child false) :child
               :tags $ #{} :regression :unit
         'a $ %{} 'CodeEntry
           :doc "|Creates HTML link element (anchor tag).\n\nParameters:\n  props - Attribute map, can include standard HTML attributes like href, target, class-name, etc.\n  & children - Variable arguments for child elements, typically link display text or other elements\n\nReturns:\n  Created link element component\n\nUsed to create hyperlinks, supports all standard HTML link attributes."
@@ -1801,13 +1788,8 @@
               [] $ [] :item-1 $ span ({})
           :schema $ quote $ Fn Tag Dynamic (List Pair) (-> schema/Element) (:generics Pair) (:open :decode)
           :tests $ []
-            %{} 'TestEntry (:name |rejects-invalid-child-collections)
-              :code $ quote $ let
-                  caught? $ ref false
-                try
-                  create-list-element-open :div ({}) :invalid
-                  fn (_error) (reset! caught? true)
-                assert |invalid-keyed-children-report-the-contract @caught?
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-invalid-child-collections)
+              :code $ quote $ create-list-element-open :div ({}) :invalid
               :tags $ #{} :unit
             %{} 'TestEntry (:name |ignores-new-nil-child)
               :code $ quote $ let
@@ -1877,38 +1859,9 @@
                             -> $ JsNullish Number
                             :features :js-ffi
                           , nil
-                  caught-key? $ ref false
-                  caught-child? $ ref false
-                  caught-bool-key? $ ref false
                 assert=
                   [] $ respo.util.detect/make-child-pair :live child
                   respo.util.detect/element-children tree
-                try
-                  list-> ({})
-                    [] $ []
-                        fn ()
-                          fn-type $ Fn
-                            -> $ JsNullish Number
-                            :features :js-ffi
-                          , nil
-                      (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
-                  fn (_error) (reset! caught-key? true)
-                try
-                  list-> ({})
-                    [] $ [] :invalid false
-                  fn (_error) (reset! caught-child? true)
-                try
-                  list-> ({})
-                    [] $ [] true $
-                      fn ()
-                        fn-type $ Fn
-                          -> $ JsNullish Number
-                          :features :js-ffi
-                        , nil
-                  fn (_error) (reset! caught-bool-key? true)
-                assert |nil-key-is-rejected-before-filtering @caught-key?
-                assert |bool-key-is-rejected-before-filtering @caught-bool-key?
-                assert |invalid-child-is-not-filtered @caught-child?
               :tags $ #{} :unit
             %{} 'TestEntry (:name |normalizes-option-keyed-children)
               :code $ quote $ let
@@ -1925,25 +1878,44 @@
                             -> $ JsNullish Number
                             :features :js-ffi
                           , nil
-                  caught-key? $ ref false
-                  caught-child? $ ref false
                 assert= (respo.util.detect/element-children plain) (respo.util.detect/element-children optional)
-                try
-                  list-> ({})
-                    [] $ []
-                        fn ()
-                          fn-type $ Fn
-                            -> $ JsNullish Number
-                            :features :js-ffi
-                          , nil
-                      , none
-                  fn (_error) (reset! caught-key? true)
-                try
-                  list-> ({})
-                    [] $ [] :invalid $ Some false
-                  fn (_error) (reset! caught-child? true)
-                assert |nil-key-is-checked-before-omitting-none @caught-key?
-                assert |some-does-not-hide-invalid-child @caught-child?
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-nil-key-before-omitting)
+              :code $ quote $ list-> ({})
+                [] $ []
+                    fn ()
+                      fn-type $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  (fn () (fn-type (Fn (-> (JsNullish Number)) (:features :js-ffi))) nil)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-invalid-child-before-omitting)
+              :code $ quote $ list-> ({})
+                [] $ [] :invalid false
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-bool-key-before-omitting)
+              :code $ quote $ list-> ({})
+                [] $ [] true $
+                  fn ()
+                    fn-type $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-nil-key-with-none-child)
+              :code $ quote $ list-> ({})
+                [] $ []
+                    fn ()
+                      fn-type $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                  , None
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-some-invalid-child)
+              :code $ quote $ list-> ({})
+                [] $ [] :invalid $ Some false
               :tags $ #{} :unit
         'create-list-element-open $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn create-list-element-open (name attrs children)
@@ -1984,9 +1956,9 @@
                   (:some branch-value) (as-states-map branch-value)
                   (:none)
                     assert-type ({}) schema/States
-              unsafe-coerce
+              assert-type
                 &map:assoc branch :cursor $ respo.schema/state-value $ append parent-cursor (respo.schema/state-value k)
-                , respo.schema/States
+                , schema/States
           :examples $ []
           :schema $ quote $ Fn StateInput Key (-> schema/States) (:generics StateInput Key) (:features :erased-cache :js-ffi) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |raw-heterogeneous-key-paths)
@@ -2202,19 +2174,15 @@
                   respo.schema/EffectParams :action :mount :target (respo.core/stub-dom-target :target) :at-place? true
                 assert= 1 $ deref hits
               :tags $ #{} :regression :unit
-            %{} 'TestEntry (:name |rejects-extra-lifecycle-params)
-              :code $ quote $ do
-                assert= true $ starts-with?
-                  try
-                    do
-                      macroexpand $ quote $ defeffect four-params () (action el local at?) &unit
-                      , |unexpected-success
-                    fn (message)
-                      fn-type $ Fn String $ -> String
-                      , message
-                  , "|defeffect binds at most 3 lifecycle params"
-                assert= true $ list? $ macroexpand
-                  quote $ defeffect two-params () (action el) &unit
+            %{} 'TestEntry (:expect-trap "|defeffect binds at most 3 lifecycle params") (:name |rejects-extra-lifecycle-params)
+              :code $ quote $ macroexpand
+                quote $ defeffect four-params () (action el local at?) &unit
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |accepts-two-lifecycle-params)
+              :code $ quote $ assert= true
+                list? $ macroexpand $ quote
+                  defeffect two-params () (action el) &unit
+              :tags $ #{} :unit
         'defplugin $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro defplugin (x params & body)
             assert "|expected some result" $ > (count body) 0
@@ -2223,7 +2191,7 @@
           :schema $ quote $ Macro SyntaxSymbol SyntaxList (& Syntax)
             -> $ Definition Fn
         'dispatch-fn $ %{} 'CodeEntry
-          :doc "|Macro for an inline callback that dispatches.\n\n`dispatch-fn (value d!) body` expands to a `fn` with a `hint-fn`: every argument before the last is `Dynamic`, and the last one, `d!`, takes the entry's `*dispatch-op`. Use it where a typed field such as a component's `:on-change` option expects a callback, so you don't write the annotation by hand. The body's result is discarded and the callback returns `Unit`.\n\nThe last argument is always treated as `d!`, so write it even when the body does not dispatch. The entry needs the `:dispatch-op` type slot bound (`calcit config set-type-slot :dispatch-op app.schema/Op`); without it, checking a typed field rejects the callback."
+          :doc "|Macro for an inline callback that dispatches.\n\n`dispatch-fn (value d!) body` expands to a `fn` with a `fn-type`: every argument before the last is `Dynamic`, and the last one, `d!`, takes the entry's `*dispatch-op`. Use it where a typed field such as a component's `:on-change` option expects a callback, so you don't write the annotation by hand. The body's result is discarded and the callback returns `Unit`.\n\nThe last argument is always treated as `d!`, so write it even when the body does not dispatch. The entry needs the `:dispatch-op` type slot bound (`calcit config set-type-slot :dispatch-op app.schema/Op`); without it, checking a typed field rejects the callback."
           :code $ quote $ defmacro dispatch-fn (args & body)
             assert "|expected args like (value d!), ending with d!" $ and (every? args symbol?)
               &> (count args) 0
@@ -2564,19 +2532,16 @@
           :examples $ [] $ quote
             event-checked? $ {} (:type :change) (:checked true)
           :schema $ quote $ Fn Dynamic (-> Bool) (:open :decode)
-          :tests $ [] $ %{} 'TestEntry (:name |reads-checked)
-            :code $ quote $ do
-              assert= true $ event-checked? $ {} (:type :change) (:checked true)
-              assert= false $ event-checked? $ {} (:type :change) (:checked false)
-              assert= true $ starts-with?
-                try
-                  do
-                    event-checked? $ {} (:type :change) (:checked |on)
-                    , |unexpected-success
-                  fn (message)
-                    fn-type $ Fn String $ -> String
-                    , message
-                , "|[Respo] expected event :checked as a bool"
+          :tests $ []
+            %{} 'TestEntry (:name |reads-checked)
+              :code $ quote $ do
+                assert= true $ event-checked? $ {} (:type :change) (:checked true)
+                assert= false $ event-checked? $ {} (:type :change) (:checked false)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|[Respo] expected event :checked as a bool") (:name |rejects-non-bool-checked)
+              :code $ quote $ event-checked?
+                {} (:type :change) (:checked |on)
+              :tags $ #{} :unit
         'event-value $ %{} 'CodeEntry
           :doc "|Read :value from an input or change event as a String. Raises when the event has no :value or the value is not a string."
           :code $ quote $ defn event-value (e)
@@ -2589,28 +2554,20 @@
           :examples $ [] $ quote
             event-value $ {} (:type :input) (:value |draft)
           :schema $ quote $ Fn Dynamic (-> String) (:open :decode)
-          :tests $ [] $ %{} 'TestEntry (:name |reads-value)
-            :code $ quote $ do
-              assert= |draft $ event-value $ {} (:type :input) (:value |draft)
-              assert= | $ event-value $ {} (:type :input) (:value |)
-              assert= true $ starts-with?
-                try
-                  do
-                    event-value $ {} $ :type :input
-                    , |unexpected-success
-                  fn (message)
-                    fn-type $ Fn String $ -> String
-                    , message
-                , "|[Respo] event has no :value"
-              assert= true $ starts-with?
-                try
-                  do
-                    event-value $ {} (:type :input) (:value 1)
-                    , |unexpected-success
-                  fn (message)
-                    fn-type $ Fn String $ -> String
-                    , message
-                , "|[Respo] expected event :value as a string"
+          :tests $ []
+            %{} 'TestEntry (:name |reads-value)
+              :code $ quote $ do
+                assert= |draft $ event-value $ {} (:type :input) (:value |draft)
+                assert= | $ event-value $ {} (:type :input) (:value |)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|[Respo] event has no :value") (:name |rejects-missing-value)
+              :code $ quote $ event-value
+                {} $ :type :input
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|[Respo] expected event :value as a string") (:name |rejects-non-string-value)
+              :code $ quote $ event-value
+                {} (:type :input) (:value 1)
+              :tags $ #{} :unit
         'extract-effects-list $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn extract-effects-list (component-name markup-body)
             match (resolve-prop-value markup-body)
@@ -2678,9 +2635,9 @@
             -> $ List $ Tuple K Child
             :generics T K Child
             :open :decode
-          :tests $ [] $ %{} 'TestEntry (:name |preserves-order-and-rejects-nil-keys)
-            :code $ quote $ do
-              let
+          :tests $ []
+            %{} 'TestEntry (:name |preserves-order-and-rejects-nil-keys)
+              :code $ quote $ let
                   items $ [] :a :b
                   pairs $ for-keyed items
                     fn (item)
@@ -2696,26 +2653,23 @@
                           , nil
                 assert |keys-preserve-input-order $ &= ([] :a :b) (map pairs respo.util.list/pair-key)
                 assert |all-items-are-rendered $ = 2 $ count pairs
-              let
-                  caught? $ ref false
-                try
-                  for-keyed ([] 1)
-                    fn (_item)
-                      fn-type $ Fn Number
-                        -> $ JsNullish Number
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-nil-keys)
+              :code $ quote $ for-keyed ([] 1)
+                fn (_item)
+                  fn-type $ Fn Number
+                    -> $ JsNullish Number
+                    :features :js-ffi
+                  , nil
+                fn (_item _idx)
+                  fn-type $ Fn Number Number $ -> schema/Element
+                  schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
+                    fn ()
+                      fn-type $ Fn
+                        -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                         :features :js-ffi
                       , nil
-                    fn (_item _idx)
-                      fn-type $ Fn Number Number $ -> schema/Element
-                      schema/Element :name :div :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref $
-                        fn ()
-                          fn-type $ Fn
-                            -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
-                            :features :js-ffi
-                          , nil
-                  fn (_error) (reset! caught? true)
-                assert |nil-key-reports-index @caught?
-            :tags $ #{} :unit
+              :tags $ #{} :unit
         'h1 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro h1 (props & children)
             quasiquote $ respo.core/create-element-list :h1 ~props $ [] ~@children
@@ -2810,21 +2764,18 @@
           :examples $ [] $ quote
             keyboard-info $ {} (:type :keydown) (:key |Enter) (:code |Enter) (:ctrl? false) (:meta? false) (:alt? false) (:shift? false)
           :schema $ quote $ Fn Dynamic (-> schema/KeyboardInfo) (:open :decode)
-          :tests $ [] $ %{} 'TestEntry (:name |reads-keyboard-fields)
-            :code $ quote $ let
-                info $ keyboard-info $ {} (:type :keydown) (:key |Enter) (:code |Enter) (:ctrl? true) (:meta? false) (:alt? false) (:shift? false) (:key-code 13)
-              assert= |Enter $ :key info
-              assert= true $ :ctrl? info
-              assert= false $ :shift? info
-              assert= true $ starts-with?
-                try
-                  do
-                    keyboard-info $ {} $ :type :click
-                    , |unexpected-success
-                  fn (message)
-                    fn-type $ Fn String $ -> String
-                    , message
-                , "|[Respo] event has no :key"
+          :tests $ []
+            %{} 'TestEntry (:name |reads-keyboard-fields)
+              :code $ quote $ let
+                  info $ keyboard-info $ {} (:type :keydown) (:key |Enter) (:code |Enter) (:ctrl? true) (:meta? false) (:alt? false) (:shift? false) (:key-code 13)
+                assert= |Enter $ :key info
+                assert= true $ :ctrl? info
+                assert= false $ :shift? info
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|[Respo] event has no :key") (:name |rejects-missing-key)
+              :code $ quote $ keyboard-info
+                {} $ :type :click
+              :tags $ #{} :unit
         'keyed-> $ %{} 'CodeEntry
           :doc "|Render typed keyed children inside a `<div>`. Same as list-> but takes a List of ChildPair, so the checker can verify each child is an Element or Component."
           :code $ quote $ defn keyed-> (props pairs) (create-keyed-element :div props pairs)
@@ -3018,16 +2969,6 @@
             :features :js-ffi
             :open :decode
           :tests $ []
-            %{} 'TestEntry (:name |rejects-invalid-props-input)
-              :code $ quote $ each
-                [] 0 false $ []
-                fn (value)
-                  let
-                      rejected? $ ref false
-                    try (normalize-dom-props value)
-                      fn (error) (reset! rejected? true)
-                    assert |invalid-props-rejected $ deref rejected?
-              :tags $ #{} :regression :unit
             %{} 'TestEntry (:name |unwraps-option-props)
               :code $ quote $ assert=
                 {} (:class-name |box) (:title |) (:disabled false)
@@ -3048,6 +2989,15 @@
                 {} (:class-name |box) (:checked false)
                 normalize-dom-props $ respo.schema/DomProps :class-name (Some |box) :checked $ Some false
               :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-number-props-input)
+              :code $ quote $ normalize-dom-props 0
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-bool-props-input)
+              :code $ quote $ normalize-dom-props false
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-list-props-input)
+              :code $ quote $ normalize-dom-props ([])
+              :tags $ #{} :regression :unit
         'normalize-ref $ %{} 'CodeEntry
           :doc "|在 props 的开放数据边界验证 ref，返回明确的 nullable DOM 回调；nil 保留，非法函数沿用调用方消息。"
           :code $ quote $ defn normalize-ref (value-option message)
@@ -3093,13 +3043,8 @@
                     , |expected-ref
                 assert |ref-identity-preserved $ identical? callback $ normalize-ref (Some callback) |expected-ref
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-invalid-ref)
-              :code $ quote $ let
-                  caught? $ ref false
-                try
-                  normalize-ref (Some :invalid) |expected-ref
-                  fn (error) (assert= |expected-ref error) (reset! caught? true)
-                assert |invalid-ref-rejected @caught?
+            %{} 'TestEntry (:expect-trap |expected-ref) (:name |rejects-invalid-ref)
+              :code $ quote $ normalize-ref (Some :invalid) |expected-ref
               :tags $ #{} :unit
         'ol $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro ol (props & children)
@@ -3175,17 +3120,11 @@
                     &{} :task $ &{} :data |draft
                     , :task
                   , 'String |
-            %{} 'TestEntry (:name |rejects-mismatched-state)
-              :code $ quote $ assert= true
-                starts-with?
-                  try
-                    do
-                      pick-state (&{} :data 1) 'String |
-                      , |unexpected-success
-                    fn (message)
-                      fn-type $ Fn String $ -> String
-                      , message
-                  , "|[Respo] component state does not match its type: "
+            %{} 'TestEntry
+              :expect-trap "|[Respo] component state does not match its type: "
+              :name |rejects-mismatched-state
+              :code $ quote $ pick-state (&{} :data 1) 'String |
+              :tags $ #{} :unit
             %{} 'TestEntry (:name |keeps-nested-structs)
               :code $ quote $ let
                   saved $ respo.cursor/CursorTestState :draft |saved :locked? true :message |m
@@ -3233,41 +3172,44 @@
             -> $ Map schema/StyleKey schema/CssValue
             :generics V
             :open :decode
-          :tests $ [] $ %{} 'TestEntry (:name |decodes-style-entries)
-            :code $ quote $ do
-              assert= ([])
-                style-entries $ props-style-map None
-              assert=
-                [] ([] :color |red) ([] :width 4)
-                style-entries $ props-style-map $ Some
-                  {} (:width 4) (:color |red)
-                    :height $
-                      fn ()
-                        fn-type $ Fn
-                          -> $ JsNullish Number
-                          :features :js-ffi
-                        , nil
-                    :margin None
-              assert=
-                [] $ [] :display :block
-                style-entries $ props-style-map $ Some
-                  {} $ :display $ Some :block
-              assert |rejects-bool-value $ string? $ try
-                props-style-map $ Some $ {} (:display true)
-                fn (error) (str error)
-              assert |rejects-number-key $ string? $ try
-                props-style-map $ Some $ {} (1 |red)
-                fn (error) (str error)
-              assert |rejects-number-key-with-absent-value $ string? $ try
-                props-style-map $ Some $ {}
-                  1 $
+          :tests $ []
+            %{} 'TestEntry (:name |decodes-style-entries)
+              :code $ quote $ do
+                assert= ([])
+                  style-entries $ props-style-map None
+                assert=
+                  [] ([] :color |red) ([] :width 4)
+                  style-entries $ props-style-map $ Some
+                    {} (:width 4) (:color |red)
+                      :height $
+                        fn ()
+                          fn-type $ Fn
+                            -> $ JsNullish Number
+                            :features :js-ffi
+                          , nil
+                      :margin None
+                assert=
+                  [] $ [] :display :block
+                  style-entries $ props-style-map $ Some
+                    {} $ :display $ Some :block
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-bool-style-value)
+              :code $ quote $ props-style-map
+                Some $ {} $ :display true
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-number-style-key)
+              :code $ quote $ props-style-map
+                Some $ {} $ 1 |red
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-number-style-key-with-absent-value)
+              :code $ quote $ props-style-map
+                Some $ {} $ 1
                     fn ()
                       fn-type $ Fn
                         -> $ JsNullish Number
                         :features :js-ffi
                       , nil
-                fn (error) (str error)
-            :tags $ #{} :unit
+              :tags $ #{} :unit
         'realize-ssr! $ %{} 'CodeEntry
           :doc "|Adopt server-rendered DOM before the first client render. It compares the component tree to the existing HTML, attaches events by diffing a muted tree against the live tree, and mounts effects once. The live tree and shared dispatch reference are recorded before patches run, so events work immediately and later render! calls update handlers and dispatch without remounting."
           :code $ quote $ defn realize-ssr! (target element dispatch!)
@@ -3313,20 +3255,15 @@
             Fn *dispatch-op (-> Unit) (:features :io :state)
             -> Unit
             :features :io :js-ffi :state
-          :tests $ [] $ %{} 'TestEntry (:name |rejects-nil-mount-target)
-            :code $ quote $ let
-                caught? $ ref false
-                component $ respo.schema/Component :name :empty :effects ([]) :listeners ([]) :tree None
-              try
-                render!
-                    fn ()
-                      fn-type $ Fn
-                        -> $ JsNullish respo.dom/DomElement
-                        :features :js-ffi
-                      , nil
-                  , component $ fn (op) &unit
-                fn (error) (assert= |[Respo/render!]-expected-mount-target error) (reset! caught? true)
-              assert |nil-mount-target-rejected @caught?
+          :tests $ [] $ %{} 'TestEntry (:expect-trap |[Respo/render!]-expected-mount-target) (:name |rejects-nil-mount-target)
+            :code $ quote $ render!
+                fn ()
+                  fn-type $ Fn
+                    -> $ JsNullish respo.dom/DomElement
+                    :features :js-ffi
+                  , nil
+              respo.schema/Component :name :empty :effects ([]) :listeners ([]) :tree None
+              fn (op) &unit
             :tags $ #{} :unit
         'render-with! $ %{} 'CodeEntry
           :doc "|在受管理的 memo 帧内构建 Component 树，并在实际 DOM 渲染成功后提交缓存。零参数建树函数使嵌套 memo/data-list-> 调用位于帧内；建树或 DOM 渲染错误都会 abort 并保留上一次成功缓存。仅浏览器，SSR 可显式使用 begin/finish/abort memo 帧。"
@@ -3403,7 +3340,7 @@
               (identical? value js/undefined) None
               (if (enum? value) (&= (&enum:definition value) (Some Option)) false)
                 unsafe-coerce value $ Option respo.schema/StateValue
-              true $ Some $ unsafe-coerce value respo.schema/StateValue
+              true $ Some $ respo.schema/state-value value
           :examples $ []
           :schema $ quote $ Fn V
             -> $ Option schema/StateValue
@@ -3468,18 +3405,16 @@
               , &unit
           :examples $ []
           :schema $ quote $ Fn (List Dynamic) (-> Unit) (:features :js-ffi) (:open :decode)
-          :tests $ [] $ %{} 'TestEntry (:name |checks-queued-task-callability)
-            :code $ quote $ let
-                calls $ ref 0
-                caught? $ ref false
-              run-first-task! $ [] $ fn () (swap! calls inc)
-              assert= 1 @calls
-              try
-                run-first-task! $ [] 42
-                fn (error) (assert= "|[Respo/test] expected queued task callback" error) (reset! caught? true)
-              assert |invalid-task-rejected @caught?
-              assert= 1 @calls
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |checks-queued-task-callability)
+              :code $ quote $ let
+                  calls $ ref 0
+                run-first-task! $ [] $ fn () (swap! calls inc)
+                assert= 1 @calls
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|[Respo/test] expected queued task callback") (:name |rejects-non-callable-task)
+              :code $ quote $ run-first-task! ([] 42)
+              :tags $ #{} :unit
         'script $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro script (props & children)
             quasiquote $ respo.core/create-element-list :script ~props $ [] ~@children
@@ -4010,24 +3945,17 @@
                   {} (:color :red)
                     |&:hover $ {} $ :color :blue
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-non-list-property-pair)
-              :code $ quote $ assert= "|defstyle expected a List property pair"
-                try
-                  warn-style-literals $ quote $ {} |bad
-                  fn (error) error
+            %{} 'TestEntry (:expect-trap "|defstyle expected a List property pair") (:name |rejects-non-list-property-pair)
+              :code $ quote $ warn-style-literals
+                quote $ {} |bad
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-property-without-value)
-              :code $ quote $ assert= "|defstyle expected a property pair with a value"
-                try
-                  warn-style-literals $ quote $ {} (:color)
-                  fn (error) error
+            %{} 'TestEntry (:expect-trap "|defstyle expected a property pair with a value") (:name |rejects-property-without-value)
+              :code $ quote $ warn-style-literals
+                quote $ {} $ :color
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |validates-nested-list-source)
-              :code $ quote $ assert= "|defstyle expected a List property pair"
-                try
-                  warn-style-literals $ quote $ {}
-                    |&:hover $ {} |bad
-                  fn (error) error
+            %{} 'TestEntry (:expect-trap "|defstyle expected a List property pair") (:name |validates-nested-list-source)
+              :code $ quote $ warn-style-literals
+                quote $ {} $ |&:hover ({} |bad)
               :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.css
@@ -4178,25 +4106,34 @@
                   _ _ $ raise |[Respo/test]-expected-CursorTestState
           :examples $ []
           :schema $ quote $ Fn StateInput (-> CursorTestState) (:generics StateInput) (:open :decode)
-          :tests $ [] $ %{} 'TestEntry (:name |checks-nominal-identity)
-            :code $ quote $ let
-                original $ CursorTestState :draft |a :locked? false :message |ready
-                caught $ ref 0
-              assert |same-state $ identical? original $ coerce-cursor-test-state original
-              &doseq
-                value $ []
-                    fn ()
-                      fn-type $ Fn
-                        -> $ JsNullish Number
-                        :features :js-ffi
-                      , nil
-                  , 42 ({})
-                    {} (:draft |a) (:locked? false) (:message |ready)
-                    respo.schema/Component :name :other :effects ([]) :listeners ([]) :tree None
-                try (coerce-cursor-test-state value)
-                  fn (error) (assert= |[Respo/test]-expected-CursorTestState error) (swap! caught inc)
-              assert= 5 @caught
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |checks-nominal-identity)
+              :code $ quote $ let
+                  original $ CursorTestState :draft |a :locked? false :message |ready
+                assert |same-state $ identical? original $ coerce-cursor-test-state original
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |[Respo/test]-expected-CursorTestState) (:name |rejects-nil)
+              :code $ quote $ coerce-cursor-test-state
+                  fn ()
+                    fn-type $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |[Respo/test]-expected-CursorTestState) (:name |rejects-number)
+              :code $ quote $ coerce-cursor-test-state 42
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |[Respo/test]-expected-CursorTestState) (:name |rejects-empty-map)
+              :code $ quote $ coerce-cursor-test-state ({})
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |[Respo/test]-expected-CursorTestState) (:name |rejects-matching-shape-map)
+              :code $ quote $ coerce-cursor-test-state
+                {} (:draft |a) (:locked? false) (:message |ready)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |[Respo/test]-expected-CursorTestState) (:name |rejects-other-struct)
+              :code $ quote $ coerce-cursor-test-state
+                respo.schema/Component :name :other :effects ([]) :listeners ([]) :tree None
+              :tags $ #{} :unit
         'create-js-type-ref-validators $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn create-js-type-ref-validators ()
             if
@@ -4710,7 +4647,7 @@
                                                           gen-len $ &list:count generics
                                                           child-env $ loop
                                                               g-idx 0
-                                                              acc $ unsafe-coerce ({}) (Map String Dynamic)
+                                                              acc $ assert-type ({}) (Map String Dynamic)
                                                             if (&>= g-idx gen-len) acc $ let
                                                                 g-name $ &list:nth generics g-idx
                                                               if (string? g-name)
@@ -4776,7 +4713,7 @@
                                                         gen-len $ &list:count generics
                                                         child-env $ loop
                                                             g-idx 0
-                                                            acc $ unsafe-coerce ({}) (Map String Dynamic)
+                                                            acc $ assert-type ({}) (Map String Dynamic)
                                                           if (&>= g-idx gen-len) acc $ let
                                                               g-name $ &list:nth generics g-idx
                                                             if (string? g-name)
@@ -4955,22 +4892,25 @@
             -> $ Map respo.schema/CoordKey respo.schema/StateValue
             :generics Key State
             :open :decode
-          :tests $ [] $ %{} 'TestEntry (:name |preserves-nested-edn-keys)
-            :code $ quote $ let
-                states $ decode-map-as
-                  {} $ :extra |keep
-                  Map respo.schema/CoordKey Dynamic
-                cursor $ [] :root false
-              assert= (update-state-tree states cursor true) (update-state-map-path states cursor true)
-              assert=
-                update-state-tree states ([]) false
-                update-state-map-path states ([]) false
-              assert |rejects-bool-root $ try
-                do
-                  update-state-map-path states ([] false) true
-                  , false
-                fn (_error) true
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |preserves-nested-edn-keys)
+              :code $ quote $ let
+                  states $ decode-map-as
+                    {} $ :extra |keep
+                    Map respo.schema/CoordKey Dynamic
+                  cursor $ [] :root false
+                assert= (update-state-tree states cursor true) (update-state-map-path states cursor true)
+                assert=
+                  update-state-tree states ([]) false
+                  update-state-map-path states ([]) false
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-bool-root)
+              :code $ quote $ let
+                  states $ decode-map-as
+                    {} $ :extra |keep
+                    Map respo.schema/CoordKey Dynamic
+                update-state-map-path states ([] false) true
+              :tags $ #{} :unit
         'update-state-tree $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-state-tree (states cursor new-state)
             if (nil? states)
@@ -5160,12 +5100,6 @@
               :code $ quote $ let
                   initial $ CursorTestState :draft |old :locked? false :message |hello
                   states $ update-state-tree ({}) ([] :panel) initial
-                  rejected $ try
-                    do
-                      update-state-tree-kv states ([] :panel) 7 |new
-                      , false
-                    fn (error) true
-                assert= true rejected
                 assert= initial $ .unwrap $ get-state-at states ([] :panel :data)
               :tags $ #{} :regression :unit
             %{} 'TestEntry
@@ -5181,21 +5115,6 @@
                         :features :js-ffi
                       , nil
                   s3 $ update-state-tree-merge s2 ([] :panel) initial $ {} (:size :fit) (:note |restored)
-                  reject-kv-num $ try
-                    do
-                      update-state-tree-kv s3 ([] :panel) :title 42
-                      , false
-                    fn (_e) true
-                  reject-merge-num $ try
-                    do
-                      update-state-tree-merge s3 ([] :panel) initial $ {} $ :title 42
-                      , false
-                    fn (_e) true
-                  reject-union-bool $ try
-                    do
-                      update-state-tree-kv s3 ([] :panel) :size true
-                      , false
-                    fn (_e) true
                 assert=
                   Some $ respo.schema/state-value 4
                   get-state-at s1 $ [] :panel :data :size
@@ -5206,9 +5125,6 @@
                 assert=
                   Some $ respo.schema/state-value |restored
                   get-state-at s3 $ [] :panel :data :note
-                assert= true reject-kv-num
-                assert= true reject-merge-num
-                assert= true reject-union-bool
               :tags $ #{} :regression :unit
             %{} 'TestEntry
               :name |enforces-uint8-bounds-and-custom-union-on-struct-writes
@@ -5219,26 +5135,6 @@
                   s-mode $ update-state-tree-kv s-255 ([] :panel) :mode $ CursorNominalMode :beta
                   s-num-density $ update-state-tree-kv s-mode ([] :panel) :density 4
                   s-str-density $ update-state-tree-kv s-num-density ([] :panel) :density |wide
-                  reject-256 $ try
-                    do
-                      update-state-tree-kv s-mode ([] :panel) :byte 256
-                      , false
-                    fn (_e) true
-                  reject-neg $ try
-                    do
-                      update-state-tree-kv s-mode ([] :panel) :byte -1
-                      , false
-                    fn (_e) true
-                  reject-frac $ try
-                    do
-                      update-state-tree-kv s-mode ([] :panel) :byte 1.5
-                      , false
-                    fn (_e) true
-                  reject-union-bool $ try
-                    do
-                      update-state-tree-kv s-mode ([] :panel) :density true
-                      , false
-                    fn (_e) true
                 assert=
                   Some $ respo.schema/state-value 255
                   get-state-at s-255 $ [] :panel :data :byte
@@ -5248,10 +5144,6 @@
                 assert=
                   Some $ respo.schema/state-value |wide
                   get-state-at s-str-density $ [] :panel :data :density
-                assert= true reject-256
-                assert= true reject-neg
-                assert= true reject-frac
-                assert= true reject-union-bool
               :tags $ #{} :regression :unit
             %{} 'TestEntry
               :name |allows-dynamic-fields-and-parameterized-enum-payloads
@@ -5263,16 +5155,6 @@
                   s-ready $ update-state-tree-kv s-dyn-merge ([] :panel) :action $ respo.resource/resource-ready 1 |ok
                   s-failed $ update-state-tree-merge s-ready ([] :panel) initial $ {}
                     :action $ respo.resource/resource-failed 2 |boom
-                  reject-ready-num $ try
-                    do
-                      update-state-tree-kv s-failed ([] :panel) :action $ respo.resource/resource-ready 1 42
-                      , false
-                    fn (_e) true
-                  reject-failed-num $ try
-                    do
-                      update-state-tree-merge s-failed ([] :panel) initial $ {} $ :action (respo.resource/resource-failed 2 99)
-                      , false
-                    fn (_e) true
                 assert=
                   Some $ respo.schema/state-value 42
                   get-state-at s-dyn-kv $ [] :panel :data :payload
@@ -5285,40 +5167,98 @@
                 assert=
                   Some $ respo.schema/state-value $ respo.resource/resource-failed 2 |boom
                   get-state-at s-failed $ [] :panel :data :action
-                assert= true reject-ready-num
-                assert= true reject-failed-num
               :tags $ #{} :regression :unit
             %{} 'TestEntry
               :name |validates-nested-generic-struct-and-deep-enum-payloads
               :code $ quote $ let
                   ready-ok $ respo.resource/resource-ready 1 $ respo.resource/resource-idle (Some |ok)
-                  ready-bad $ respo.resource/resource-ready 1 $ respo.resource/resource-idle (Some 42)
                   deep-ok $ [] $ []
                     [] $ respo.resource/resource-ready 1 |ok
-                  deep-bad $ [] $ []
-                    [] $ respo.resource/resource-ready 1 42
                   initial $ CursorNestedGenericTestState :resource-action (respo.resource/resource-started 0) :host-action (respo.resource/resource-started 0) :deep-actions $ []
                   states $ update-state-tree ({}) ([] :panel) initial
                   s-ok $ update-state-tree-kv states ([] :panel) :resource-action ready-ok
                   s-deep $ update-state-tree-kv s-ok ([] :panel) :deep-actions deep-ok
-                  reject-bad-struct $ try
-                    do
-                      update-state-tree-kv s-deep ([] :panel) :resource-action ready-bad
-                      , false
-                    fn (_e) true
-                  reject-bad-deep $ try
-                    do
-                      update-state-tree-kv s-deep ([] :panel) :deep-actions deep-bad
-                      , false
-                    fn (_e) true
                 assert=
                   Some $ respo.schema/state-value ready-ok
                   get-state-at s-ok $ [] :panel :data :resource-action
                 assert=
                   Some $ respo.schema/state-value deep-ok
                   get-state-at s-deep $ [] :panel :data :deep-actions
-                assert= true reject-bad-struct
-                assert= true reject-bad-deep
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-number-struct-key)
+              :code $ quote $ let
+                  initial $ CursorTestState :draft |old :locked? false :message |hello
+                  states $ update-state-tree ({}) ([] :panel) initial
+                update-state-tree-kv states ([] :panel) 7 |new
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-number-for-string-field-kv)
+              :code $ quote $ let
+                  initial $ CursorFlexTestState :size |auto :note |memo :title |doc
+                  states $ update-state-tree ({}) ([] :panel) initial
+                update-state-tree-kv states ([] :panel) :title 42
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-number-for-string-field-merge)
+              :code $ quote $ let
+                  initial $ CursorFlexTestState :size |auto :note |memo :title |doc
+                  states $ update-state-tree ({}) ([] :panel) initial
+                update-state-tree-merge states ([] :panel) initial $ {} $ :title 42
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-bool-for-union-field-kv)
+              :code $ quote $ let
+                  initial $ CursorFlexTestState :size |auto :note |memo :title |doc
+                  states $ update-state-tree ({}) ([] :panel) initial
+                update-state-tree-kv states ([] :panel) :size true
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-uint8-overflow)
+              :code $ quote $ let
+                  initial $ CursorStrictFieldTestState :byte (assert-type 200 UInt8) :density |compact :peer (CursorNominalPeer :label |cursor-ns) :mode $ CursorNominalMode :alpha
+                  states $ update-state-tree ({}) ([] :panel) initial
+                update-state-tree-kv states ([] :panel) :byte 256
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-uint8-negative)
+              :code $ quote $ let
+                  initial $ CursorStrictFieldTestState :byte (assert-type 200 UInt8) :density |compact :peer (CursorNominalPeer :label |cursor-ns) :mode $ CursorNominalMode :alpha
+                  states $ update-state-tree ({}) ([] :panel) initial
+                update-state-tree-kv states ([] :panel) :byte -1
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-uint8-fraction)
+              :code $ quote $ let
+                  initial $ CursorStrictFieldTestState :byte (assert-type 200 UInt8) :density |compact :peer (CursorNominalPeer :label |cursor-ns) :mode $ CursorNominalMode :alpha
+                  states $ update-state-tree ({}) ([] :panel) initial
+                update-state-tree-kv states ([] :panel) :byte 1.5
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-bool-for-custom-union)
+              :code $ quote $ let
+                  initial $ CursorStrictFieldTestState :byte (assert-type 200 UInt8) :density |compact :peer (CursorNominalPeer :label |cursor-ns) :mode $ CursorNominalMode :alpha
+                  states $ update-state-tree ({}) ([] :panel) initial
+                update-state-tree-kv states ([] :panel) :density true
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-bad-enum-payload-kv)
+              :code $ quote $ let
+                  initial $ CursorDynamicActionTestState :payload |seed :action $ respo.resource/resource-started 0
+                  states $ update-state-tree ({}) ([] :panel) initial
+                update-state-tree-kv states ([] :panel) :action $ respo.resource/resource-ready 1 42
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-bad-enum-payload-merge)
+              :code $ quote $ let
+                  initial $ CursorDynamicActionTestState :payload |seed :action $ respo.resource/resource-started 0
+                  states $ update-state-tree ({}) ([] :panel) initial
+                update-state-tree-merge states ([] :panel) initial $ {} $ :action (respo.resource/resource-failed 2 99)
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-bad-nested-generic-struct-field)
+              :code $ quote $ let
+                  ready-bad $ respo.resource/resource-ready 1 $ respo.resource/resource-idle (Some 42)
+                  initial $ CursorNestedGenericTestState :resource-action (respo.resource/resource-started 0) :host-action (respo.resource/resource-started 0) :deep-actions $ []
+                  states $ update-state-tree ({}) ([] :panel) initial
+                update-state-tree-kv states ([] :panel) :resource-action ready-bad
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-bad-deep-nested-enum-payload)
+              :code $ quote $ let
+                  deep-bad $ [] $ []
+                    [] $ respo.resource/resource-ready 1 42
+                  initial $ CursorNestedGenericTestState :resource-action (respo.resource/resource-started 0) :host-action (respo.resource/resource-started 0) :deep-actions $ []
+                  states $ update-state-tree ({}) ([] :panel) initial
+                update-state-tree-kv states ([] :panel) :deep-actions deep-bad
               :tags $ #{} :regression :unit
         'update-state-tree-merge $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-state-tree-merge (states cursor state0 changes)
@@ -5370,14 +5310,9 @@
                     {} $ :draft |old
                 assert= original $ update-state-tree-merge original ([] :panel |task-1) ({}) :not-a-map
               :tags $ #{} :regression :unit
-            %{} 'TestEntry (:name |rejects-nonempty-merge-into-invalid-base)
-              :code $ quote $ assert= true
-                try
-                  do
-                    update-state-tree-merge ({}) ([]) 1 $ {} $ :draft |new
-                    , false
-                  fn (error)
-                    = (str error) "|unknown-state-to-merge 1"
+            %{} 'TestEntry (:expect-trap "|unknown-state-to-merge 1") (:name |rejects-nonempty-merge-into-invalid-base)
+              :code $ quote $ update-state-tree-merge ({}) ([]) 1
+                {} $ :draft |new
               :tags $ #{} :regression :unit
         'update-states $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-states (store cursor new-state)
@@ -5787,7 +5722,7 @@
             render-app! mount-target
             browser/add-event-listener! |keydown $ fn (raw-event)
               let
-                  event $ unsafe-coerce raw-event respo.dom/DomKeyboardEvent
+                  event $ js-cast raw-event respo.dom/DomKeyboardEvent
                   payload $ respo.app.schema/KeydownPayload :key
                     Some $ event.:key
                     , :ctrl $ Some (event.:ctrl-key)
@@ -6099,8 +6034,6 @@
               :code $ quote $ let
                   caught $ ref 0
                 reset-component-caches!
-                try (data-key false)
-                  fn (error) (assert= |[Respo/data-list->]-requires-managed-memo-frame error) (swap! caught inc)
                 begin-memo-frame!
                 try
                   data-key $
@@ -6111,8 +6044,11 @@
                       , nil
                   fn (error) (assert= |[Respo/data-list->]-expected-non-nil-data-key error) (swap! caught inc)
                 abort-memo-frame!
-                assert= 2 @caught
+                assert= 1 @caught
                 reset-component-caches!
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |[Respo/data-list->]-requires-managed-memo-frame) (:name |requires-managed-memo-frame)
+              :code $ quote $ do (reset-component-caches!) (data-key false)
               :tags $ #{} :unit
         'finish-memo-frame! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn finish-memo-frame! ()
@@ -7875,25 +7811,23 @@
             -> $ List $ List respo.schema/StateValue
             :features :erased-cache :js-ffi
             :open :decode
-          :tests $ [] $ %{} 'TestEntry (:name |checks-open-props-list-shape)
-            :code $ quote $ do
-              assert=
-                [] $ [] :title |hello
-                props-as-list $ {} $ :title |hello
-              assert= ([])
-                props-as-list $
-                  fn ()
-                    fn-type $ Fn
-                      -> $ JsNullish Number
-                      :features :js-ffi
-                    , nil
-              let
-                  caught? $ ref false
-                try
-                  props-as-list $ [] 42
-                  fn (_error) (reset! caught? true)
-                assert |non-pair-list-entry-rejected @caught?
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |checks-open-props-list-shape)
+              :code $ quote $ do
+                assert=
+                  [] $ [] :title |hello
+                  props-as-list $ {} $ :title |hello
+                assert= ([])
+                  props-as-list $
+                    fn ()
+                      fn-type $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-non-pair-list-entry)
+              :code $ quote $ props-as-list ([] 42)
+              :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.render.diff
           :require
@@ -8032,14 +7966,15 @@
                 assert= |display:block; $ style->string $ [] ([] |display :block)
                 assert= |line-height:4; $ style->string $ [] ([] :line-height 4)
                 assert= |margin-top:4px; $ style->string $ [] ([] :margin-top 4)
-                assert= "|style->string expected a tag or string key" $ try
-                  style->string $ [] $ [] 1 :red
-                  fn (error) error
               :tags $ #{} :unit
             %{} 'TestEntry (:name |skips-symbol-style-keys)
               :code $ quote $ assert= |color:red;
                 style->string $ [] ([] 'ignored 42) ([] :color :red)
               :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap "|style->string expected a tag or string key") (:name |rejects-invalid-style-key)
+              :code $ quote $ style->string
+                [] $ [] 1 :red
+              :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.render.dom
           :require
@@ -10120,10 +10055,6 @@
                       -> Unit
                       :features :io :state
                   fn (_event d!)
-                    fn-type $ Fn respo.schema/RespoEvent
-                      Fn *dispatch-op (-> Unit) (:features :io :state)
-                      -> Unit
-                      :features :io :state
                     d! $ unsafe-coerce (TestOp :tag op) *dispatch-op
                 noop-focus $ fn (_event _d!)
                   fn-type $ Fn respo.schema/RespoEvent
@@ -10664,13 +10595,8 @@
                   component-tree component
                   , .none?
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-invalid-node)
-              :code $ quote $ let
-                  caught? $ ref false
-                try
-                  as-render-node $ {}
-                  fn (error) (assert= |invalid-component-tree error) (reset! caught? true)
-                assert |invalid-node-rejected $ deref caught?
+            %{} 'TestEntry (:expect-trap |invalid-component-tree) (:name |rejects-invalid-node)
+              :code $ quote $ as-render-node ({})
               :tags $ #{} :unit
         'child-pair-value $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn child-pair-value (pair)
@@ -10899,12 +10825,8 @@
                 assert |callback-identity-preserved $ identical? callback checked
                 assert= 4 $ checked 3
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-non-function)
-              :code $ quote $ let
-                  caught? $ ref false
-                try (expect-function :invalid |expected-callback)
-                  fn (error) (assert= |expected-callback error) (reset! caught? true)
-                assert |validation-still-raises @caught?
+            %{} 'TestEntry (:expect-trap |expected-callback) (:name |rejects-non-function)
+              :code $ quote $ expect-function :invalid |expected-callback
               :tags $ #{} :unit
         'listener-handler $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn listener-handler (value)
@@ -11008,7 +10930,7 @@
           :doc "|Creates the shared Canvas context behind an explicit JavaScript FFI boundary."
           :code $ quote $ defn create-shared-canvas-context ()
             if (browser/document-available?)
-              (unsafe-coerce (browser/create-element |canvas) 'respo.dom/DomCanvasElement)
+              (js-cast (browser/create-element |canvas) 'respo.dom/DomCanvasElement)
                 , .get-context |2d
               , nil
           :examples $ []
@@ -11310,13 +11232,9 @@
                 assert |parent-ref-is-removed $ js-nullish? $ element-ref purified
                 assert |child-ref-is-removed $ js-nullish? $ element-ref purified-child
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |raises-explicitly-for-none-component-tree)
-              :code $ quote $ let
-                  caught? $ ref false
-                  component $ respo.schema/Component :name :empty :effects ([]) :listeners ([]) :tree None
-                try (purify-element component)
-                  fn (_error) (reset! caught? true)
-                assert |reports-empty-tree @caught?
+            %{} 'TestEntry (:expect-trap true) (:name |raises-explicitly-for-none-component-tree)
+              :code $ quote $ purify-element
+                respo.schema/Component :name :empty :effects ([]) :listeners ([]) :tree None
               :tags $ #{} :unit
         'purify-element-node $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn purify-element-node (markup)
@@ -11442,11 +11360,8 @@
                 assert= |12 $ scalar-attribute-text 12
                 assert= |true $ scalar-attribute-text true
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-collections)
-              :code $ quote $ assert= "|Attribute value must be a scalar"
-                try
-                  scalar-attribute-text $ [] 1 2
-                  fn (error) error
+            %{} 'TestEntry (:expect-trap "|Attribute value must be a scalar") (:name |rejects-collections)
+              :code $ quote $ scalar-attribute-text ([] 1 2)
               :tags $ #{} :unit
         'style-key-text $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn style-key-text (k)
@@ -11497,13 +11412,6 @@
                 assert= |12px $ style-value-text 12 |width
                 assert= |block $ style-value-text :block |display
                 assert= |red $ style-value-text |red |color
-                assert |rejects-bool $ string? $ try (style-value-text true |display)
-                  fn (error) (str error)
-                assert |rejects-map $ string? $ try
-                  style-value-text
-                    {} $ :a 1
-                    , |display
-                  fn (error) (str error)
               :tags $ #{} :unit
             %{} 'TestEntry (:name |handles-option-style-values)
               :code $ quote $ do
@@ -11519,9 +11427,17 @@
                 assert= |4px $ style-value-text (Some 4) |width
                 assert= |block $ style-value-text (Some :block) |display
                 assert= |red $ style-value-text (Some |red) |color
-                assert |rejects-option-bool $ string? $ try
-                  style-value-text (Some true) |display
-                  fn (error) (str error)
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-bool-style-value)
+              :code $ quote $ style-value-text true |display
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-map-style-value)
+              :code $ quote $ style-value-text
+                {} $ :a 1
+                , |display
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-option-bool-style-value)
+              :code $ quote $ style-value-text (Some true) |display
               :tags $ #{} :regression :unit
         'svg-attr-name $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn svg-attr-name (x)
@@ -11564,17 +11480,14 @@
                 assert= |ready $ text->html $ to-symbol |ready
                 assert= |&lt;ready&gt; $ text->html |<ready>
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-collection-text)
-              :code $ quote $ do
-                assert= "|Attribute value must be a scalar" $ try
-                  text->html $ [] 1
-                  fn (error) error
-                assert= "|Attribute value must be a scalar" $ try
-                  text->html $ {}
-                  fn (error) error
-                assert= "|Attribute value must be a scalar" $ try
-                  text->html $ #{} :ready
-                  fn (error) error
+            %{} 'TestEntry (:expect-trap "|Attribute value must be a scalar") (:name |rejects-list-text)
+              :code $ quote $ text->html ([] 1)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|Attribute value must be a scalar") (:name |rejects-map-text)
+              :code $ quote $ text->html ({})
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|Attribute value must be a scalar") (:name |rejects-set-text)
+              :code $ quote $ text->html (#{} :ready)
               :tags $ #{} :unit
         'unitless-dashed-props $ %{} 'CodeEntry
           :doc "|Dashed spellings of unitless-props, for style names that reach get-style-value without camelCase conversion, such as defstyle rules."
@@ -11625,18 +11538,14 @@
               (:none) (raise "|first-pair expected a non-empty list of pairs")
           :examples $ []
           :schema $ quote $ Fn (List T) (-> T) (:generics T)
-          :tests $ [] $ %{} 'TestEntry (:name |absence-migration-values)
-            :code $ quote $ do
-              assert= ([] :a 1)
+          :tests $ []
+            %{} 'TestEntry (:name |absence-migration-values)
+              :code $ quote $ assert= ([] :a 1)
                 respo.util.list/first-pair $ [] $ [] :a 1
-              assert= "|first-pair expected a non-empty list of pairs" $ try
-                do
-                  respo.util.list/first-pair $ []
-                  , |unexpected-success
-                fn (message)
-                  fn-type $ Fn String $ -> String
-                  , message
-            :tags $ #{} :regression :unit
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap "|first-pair expected a non-empty list of pairs") (:name |rejects-empty-list)
+              :code $ quote $ respo.util.list/first-pair ([])
+              :tags $ #{} :regression :unit
         'index-of-dynamic $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn index-of-dynamic (xs needle)
             loop
@@ -11873,25 +11782,24 @@
                 raise $ str "|[Respo] expected a child key as Tag, String or Number, got: " (to-lispy-string k) "| " $ to-lispy-string k
           :examples $ []
           :schema $ quote $ Fn Input (-> respo.schema/CoordKey) (:generics Input)
-          :tests $ [] $ %{} 'TestEntry (:name |reads-supported-keys)
-            :code $ quote $ do
-              assert= :a $ read-coord-key :a
-              assert= |a $ read-coord-key |a
-              assert= 1 $ read-coord-key 1
-              assert= |raised $ try
-                do
-                  read-coord-key $
-                    fn ()
-                      fn-type $ Fn
-                        -> $ JsNullish Number
-                        :features :js-ffi
-                      , nil
-                  , |not-raised
-                fn (error) |raised
-              assert= |raised $ try
-                do (read-coord-key true) |not-raised
-                fn (error) |raised
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |reads-supported-keys)
+              :code $ quote $ do
+                assert= :a $ read-coord-key :a
+                assert= |a $ read-coord-key |a
+                assert= 1 $ read-coord-key 1
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-nil-key)
+              :code $ quote $ read-coord-key
+                  fn ()
+                    fn-type $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-bool-key)
+              :code $ quote $ read-coord-key true
+              :tags $ #{} :unit
         'val-exists? $ %{} 'CodeEntry
           :doc "|Predicate to check if a key-value pair has a non-nil value."
           :code $ quote $ defn val-exists? (pair)
