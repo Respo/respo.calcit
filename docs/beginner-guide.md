@@ -63,12 +63,12 @@ let
       :display "|inline-block"
       :height "|1px"
     compute $ fn (w h)
-      hint-fn $ Fn (Option String) String (-> (Map Tag String))
+      fn-type $ Fn (Option String) String (-> (Map Tag String))
       match w
         (:some width) (assoc style-space :width width)
         (:none) (assoc style-space :height h)
     comp-space $ fn (w h)
-      hint-fn $ Fn (Option String) String (-> respo.schema/Element)
+      fn-type $ Fn (Option String) String (-> respo.schema/Element)
       respo.core/div $ {}
         :style (compute w h)
   , comp-space

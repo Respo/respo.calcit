@@ -46,7 +46,7 @@ expect_argument_failure respo.util.format/purify-element-node "$component"
 element='(respo.schema/Element :name :span :coord (Option :none) :attrs ([]) :style ([]) :event ({}) :children ([]) :ref nil)'
 for target in respo.util.detect/element-name respo.util.detect/element-ref respo.util.format/coerce-element respo.util.format/coerce-component respo.util.format/purify-element-node; do
   expect_argument_failure "$target" "(respo.util.format/purify-element $element)"
-  if output=$("$calcit_bin" eval --dep ./calcit.cirru "fn (x) (hint-fn (Fn Dynamic (-> Unit) (:open :decode))) ($target x)" 2>&1); then
+  if output=$("$calcit_bin" eval --dep ./calcit.cirru "fn (x) (fn-type (Fn Dynamic (-> Unit) (:open :decode))) ($target x)" 2>&1); then
     printf 'Expected %s to reject an unvalidated Dynamic producer.\n' "$target" >&2
     exit 1
   fi

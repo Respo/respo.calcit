@@ -177,7 +177,7 @@ respo.memo/with-memo-frame $ fn ()
 
 Respo 0.17 系列配对 Calcit CLI / `@calcit/procs` `0.32.1` 与正式 JS-FFI `0.2.9`。应用需同步工具链、重新生成 JS，并迁移下文说明的 typed dispatch 等累计变化。候选尚未发布，须完成原 CI、实际消费者和浏览器验收后再使用正式 tag。
 
-本次使用官方 `edit format` 迁移类型标注，测试夹具与文档同步改用 `quote $ Fn …` / `hint-fn $ Fn …`。已知签名的回调现在检查参数数量；旧的双参数派发会在检查时直接拒绝。`identical?` 在 native 与 JS 中都按容器引用判断身份，比较内容应使用 `=`。类型合同和原门禁保持，不改写历史 tag。
+本次使用官方 `edit format` 迁移类型标注，测试夹具与文档同步改用 `quote $ Fn …` / `fn-type $ Fn …`。已知签名的回调现在检查参数数量；旧的双参数派发会在检查时直接拒绝。`identical?` 在 native 与 JS 中都按容器引用判断身份，比较内容应使用 `=`。类型合同和原门禁保持，不改写历史 tag。
 
 PR 保存的原 `dist/` 产物改用相对资源 base，避免本地验收去读取生产 CDN；main
 仍使用原 COS URL、上传校验和 rsync 目录，不增加重复验证脚本。见 [#307](https://github.com/Respo/respo.calcit/issues/307)。
@@ -351,7 +351,7 @@ App initialization:
 let
     *store $ ref $ {} (:point 0) (:states {})
     updater $ fn (store op)
-      hint-fn $ Fn (Map Tag Dynamic) Dynamic (-> (Map Tag Dynamic))
+      fn-type $ Fn (Map Tag Dynamic) Dynamic (-> (Map Tag Dynamic))
       match op
         (:TODO a b) store
         _ store

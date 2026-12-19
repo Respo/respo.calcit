@@ -186,7 +186,7 @@ ns app.demo $ :require
 defstruct Store (:states 'Map)
 
 defn update-component-state (store cursor new-state)
-  hint-fn $ Fn app.demo/Store List S (-> app.demo/Store) (:generics S)
+  fn-type $ Fn app.demo/Store List S (-> app.demo/Store) (:generics S)
   assoc store :states $ update-state-tree (:states store) cursor new-state
 ```
 

@@ -176,7 +176,7 @@ ref 适用于焦点、测量、第三方控件等命令式浏览器集成。不�
 ```cirru.no-check
 ; 示例：将宿主结果验证为 String，再传入类型化的应用 action
 defn decode-resource-action (action)
-  hint-fn $ Fn (ResourceAction JsValue JsValue) (-> (ResourceAction String String)) (:features :js-ffi)
+  fn-type $ Fn (ResourceAction JsValue JsValue) (-> (ResourceAction String String)) (:features :js-ffi)
   match action
     (:started id) (resource-started id)
     (:ready id raw)
