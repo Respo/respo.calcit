@@ -21,7 +21,7 @@ test('memo frames accept stateful builders and retain their result type', () => 
   const result = evaluate(`let
     state $ ref $ {} (:a 1)
     build $ fn ()
-      hint-fn $ Fn (-> (Map Tag Number)) (:features :state)
+      fn-type $ Fn (-> (Map Tag Number)) (:features :state)
       deref state
     result $ respo.memo/with-memo-frame build
   assert-type result $ Map Tag Number`);
@@ -31,7 +31,7 @@ test('memo frames accept stateful builders and retain their result type', () => 
 test('event handlers may invoke the effectful application dispatch', () => {
   const result = evaluate(`let
     handler $ fn (event dispatch!)
-      hint-fn $ Fn respo.schema/RespoEvent (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state)
+      fn-type $ Fn respo.schema/RespoEvent (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state)
       dispatch! $ respo.app.schema/Op :clear
     checked $ assert-type handler respo.schema/EventHandler
   , &unit`);
@@ -41,7 +41,7 @@ test('event handlers may invoke the effectful application dispatch', () => {
 test('component listeners may invoke the effectful application dispatch', () => {
   const result = evaluate(`let
     handler $ fn (event dispatch!)
-      hint-fn $ Fn Any (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state)
+      fn-type $ Fn Any (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state)
       dispatch! $ respo.app.schema/Op :clear
     listener $ respo.schema/RespoListener :name :test :handler handler
   assert-type listener respo.schema/RespoListener`);
@@ -73,7 +73,7 @@ const renderBoundary = (type, result, body) => `let
       respo.core/render-with! nil
         fn () $ respo.schema/Component :name :fixture :effects ([]) :listeners ([]) :tree (Option :none)
         fn (op)
-          hint-fn $ Fn ${type} (-> ${result})
+          fn-type $ Fn ${type} (-> ${result})
           , ${body}
   , &unit`;
 
@@ -85,7 +85,7 @@ test('render-with! accepts an open Dynamic Unit dispatch callback for the entry 
 test('demo SSR accepts the declared DomElement target without executing DOM work', () => {
   const result = evaluate(`let
     adopt! $ fn (target)
-      hint-fn $ Fn respo.dom/DomElement (-> Unit)
+      fn-type $ Fn respo.dom/DomElement (-> Unit)
       respo.app.core/handle-ssr! target
   , &unit`);
   assert.equal(result.status, 0, result.output);
@@ -163,7 +163,7 @@ for (const [name, source] of [
 for (const helper of ['pair-first', 'pair-value']) {
   const selectedCallback = call => `let
     callback $ fn (value)
-      hint-fn $ Fn Number (-> Number)
+      fn-type $ Fn Number (-> Number)
       + value 1
     selected $ respo.util.list/${helper} $ [] callback callback
   ${call}`;
@@ -187,7 +187,7 @@ for (const helper of ['pair-first', 'pair-value']) {
 
 const guarded = call => `let
     callback $ fn (value)
-      hint-fn $ Fn Number (-> Number)
+      fn-type $ Fn Number (-> Number)
       + value 1
     checked $ respo.util.detect/expect-function callback |expected-fn
   ${call}`;
@@ -195,7 +195,7 @@ const guarded = call => `let
 test('style updates accept the declared DomElement capability', () => {
   const result = evaluate(`let
     update! $ fn (target)
-      hint-fn $ Fn respo.dom/DomElement (-> Unit)
+      fn-type $ Fn respo.dom/DomElement (-> Unit)
       respo.render.patch/add-style target :padding 4
       respo.render.patch/replace-style target :opacity 0.5
   , &unit`);
@@ -214,12 +214,12 @@ for (const helper of ['add-style', 'replace-style']) {
 
 const effect = (args, types, result, body) => `respo.core/build-effect :test ([])
   fn (${args})
-    hint-fn $ Fn ${types} (-> ${result})
+    fn-type $ Fn ${types} (-> ${result})
     , ${body}`;
 const lists = "(List Dynamic) respo.schema/EffectParams";
 const patchEffect = (variant, args, types, result, body) => `respo.schema/DomPatch :${variant} ([]) ([])
   fn (${args})
-    hint-fn $ Fn ${types} (-> ${result})
+    fn-type $ Fn ${types} (-> ${result})
     , ${body}`;
 
 for (const variant of ['effect-mount', 'effect-unmount', 'effect-update', 'effect-before-update']) {
@@ -274,7 +274,7 @@ const domPropsWith = (field, value) => `let
     props $ respo.schema/DomProps ${field} ${value}
   , &unit`;
 
-const listener = eventType => `(fn (e d!) (hint-fn $ Fn ${eventType} (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit)) &unit)`;
+const listener = eventType => `(fn (e d!) (fn-type $ Fn ${eventType} (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit)) &unit)`;
 
 for (const [field, wrap, absent] of [
   [':on-input', callback => `(Option :some ${callback})`, '(Option :none)'],

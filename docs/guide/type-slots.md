@@ -79,19 +79,19 @@ alerts 的组件只发 `:states`，respo-ui 的组件转发调用方传入的 op
 
 检查器需要知道回调的期望类型，才会给 `d!` 套上 Op 类型：
 
-- 有 schema 的 handler 定义、`hint-fn` 标注过的回调、`DomProps` 等 struct 字段里的回调：会检查 dispatch 参数、变体名、载荷个数和可证明的载荷类型。例如 `:toggle String` 的载荷写成数字或漏掉载荷时会报错。
-- 普通 `{}` props map 里内联的回调：Calcit 目前不给 map 字面量的值提供期望类型，所以不检查。需要检查时，把回调提成带 schema 的定义，或者用 `hint-fn` 标注。
+- 有 schema 的 handler 定义、`fn-type` 标注过的回调、`DomProps` 等 struct 字段里的回调：会检查 dispatch 参数、变体名、载荷个数和可证明的载荷类型。例如 `:toggle String` 的载荷写成数字或漏掉载荷时会报错。
+- 普通 `{}` props map 里内联的回调：Calcit 目前不给 map 字面量的值提供期望类型，所以不检查。需要检查时，把回调提成带 schema 的定义，或者用 `fn-type` 标注。
 
-内联 `hint-fn $ Fn …` 与持久化 `quote $ Fn …` 中都使用类型槽名 `*dispatch-op`：
+内联 `fn-type $ Fn …` 与持久化 `quote $ Fn …` 中都使用类型槽名 `*dispatch-op`：
 
 ```cirru.no-check
 :on-click $ fn (e d!)
-  hint-fn $ Fn respo.schema/RespoEvent (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state)
+  fn-type $ Fn respo.schema/RespoEvent (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state)
   d! $ :: :toggle task-id
 ```
 
 回调放进带类型的字段时（比如 respo-ui 组件的 `:on-change` 选项），可以用
-`respo.core/dispatch-fn` 省掉这段标注。它展开成同样的 `fn` 和 `hint-fn`：
+`respo.core/dispatch-fn` 省掉这段标注。它展开成同样的 `fn` 和 `fn-type`：
 最后一个参数是 `d!`，类型是 `*dispatch-op`；前面的参数都是 `Dynamic`；
 回调返回 `Unit`，body 的结果被丢弃。
 
@@ -102,7 +102,7 @@ comp-input text $ Option :some $ InputOptions
 ```
 
 `d!` 仍然按 Op 检查：传错类型的值、不存在的变体都会报错。前面的参数是
-`Dynamic`，需要更精确的类型时还是手写 `hint-fn`。最后一个参数总被当作 `d!`，
+`Dynamic`，需要更精确的类型时还是手写 `fn-type`。最后一个参数总被当作 `d!`，
 即使 body 不发 op 也要写上。这个宏依赖 entry 绑定了 `:dispatch-op`；没绑定时，
 带类型的字段会拒绝这个回调。
 
