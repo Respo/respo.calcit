@@ -1494,6 +1494,20 @@
             %{} 'TestEntry (:expect-trap "|[Respo] expected states as a map, got: ") (:name |absence-migration-rejects-non-map-states)
               :code $ quote $ >> (&{} :child false) :child
               :tags $ #{} :regression :unit
+            %{} 'TestEntry (:name |nominal-struct-data-state)
+              :code $ quote $ let
+                  payload $ schema/KeyboardInfo :key |a :code |KeyA :ctrl? false :meta? false :alt? false :shift? false
+                  root $ {}
+                    :cursor $ [] :root
+                    :input $ {} $ :data payload
+                  branch $ >> root :input
+                assert=
+                  Some $ schema/state-value payload
+                  get branch :data
+                assert=
+                  Some $ [] :root :input
+                  get branch :cursor
+              :tags $ #{} :regression :unit
         'a $ %{} 'CodeEntry
           :doc "|Creates HTML link element (anchor tag).\n\nParameters:\n  props - Attribute map, can include standard HTML attributes like href, target, class-name, etc.\n  & children - Variable arguments for child elements, typically link display text or other elements\n\nReturns:\n  Created link element component\n\nUsed to create hyperlinks, supports all standard HTML link attributes."
           :code $ quote $ defmacro a (props & children)
@@ -1961,9 +1975,7 @@
                   (:some branch-value) (as-states-map branch-value)
                   (:none)
                     assert-type ({}) schema/States
-              assert-type
-                &map:assoc branch :cursor $ respo.schema/state-value $ append parent-cursor (respo.schema/state-value k)
-                , schema/States
+              &map:assoc branch :cursor $ respo.schema/state-value $ append parent-cursor (respo.schema/state-value k)
           :examples $ []
           :schema $ quote $ Fn StateInput Key (-> schema/States) (:generics StateInput Key) (:features :erased-cache :js-ffi) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |raw-heterogeneous-key-paths)
