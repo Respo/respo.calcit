@@ -72,8 +72,8 @@ You also notice that its structure is simpler than a DOM tree, it only contains 
 
 状态树保留原始 key：Tag、String 和已有的 Number key 可以共存；`|7`、
 `7` 与 `:7` 是不同的分支。`:data` 和 `:cursor` 使用 Tag，并不意味着整个
-状态 map 的 key 都是 Tag。`>>` 的返回类型因此是 `Map<Dynamic, Dynamic>`；
-开放的分支值需要在使用处验证，不能通过 `Map<Tag, Dynamic>` 声明排除已有数据。
+状态 map 的 key 都是 Tag。`>>` 的返回类型因此是 `respo.schema/States`（`deftype States (Map respo.schema/StateValue respo.schema/StateValue)`）；
+组件局部 `:data` 在使用处通过 `pick-state` 解码为具体类型，不能通过 `Map<Tag, Dynamic>` 声明排除已有数据。若根状态表固定为 `Map CoordKey StateValue`，更新时可使用 `respo.cursor/update-state-map`（全路径 `CoordKey`）或 `respo.cursor/update-state-map-path`（首段 `CoordKey`、后续路径允许 `Bool` 等异构键）。
 
 `>>` 的 key 参数类型是 `respo.schema/CoordKey`（Tag、String 或 Number 的 union）。从开放 map
 里取出的 key 是 `Dynamic`，要先用 `respo.util.list/read-coord-key` 检查，或者让数据本身带具体类型

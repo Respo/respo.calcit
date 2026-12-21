@@ -51,11 +51,12 @@ jobs:
           calcit calcit.cirru edit format
           git diff --exit-code -- calcit.cirru
           calcit calcit.cirru --check-only
+          calcit calcit.cirru --check-only --all-defs --include-tests
           calcit calcit.cirru fix --workflow strict --verify --format edn
 
       - name: Keep unresolved weak types from growing
         env:
-          UNRESOLVED_LIMIT: "30"
+          UNRESOLVED_LIMIT: "21"
         run: |
           set -euo pipefail
           actual="$(calcit calcit.cirru analyze weak-types --summary-only --format json | jq -e '.data.summary.intents.unresolved')"

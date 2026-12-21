@@ -34,13 +34,13 @@ input $ {}
 ### 回调类型
 
 回调合同是 `respo.schema/EventHandler`：第一个参数为 `respo.schema/RespoEvent`，
-第二个参数为 dispatch 函数。用 `(:value e)` 这样的字段访问读取，字段名会被检查；
-与当前事件无关的字段（例如 click 事件的 `:key`）为 nil。没写类型的回调里 `get e :value`
-仍然可用，返回 Option。把事件参数标成 `Map Tag Dynamic` 的回调会在预处理阶段被拒绝。
+第二个参数为单参数应用级 dispatch 函数 `Fn *dispatch-op (-> Unit) (:features :io :state)`。
+用 `(:value e)` 这样的字段访问读取，字段名会被检查；与当前事件无关的字段（例如 click 事件的 `:key`）为 nil。
+没写类型的回调里 `get e :value` 仍然可用，返回 Option。内联回调推荐使用 `respo.core/event-fn`
+（将首个参数静态约束为 `RespoEvent`）或 `respo.core/dispatch-fn`。
 
-`DomProps` 的 `:on-*` 字段（`Option EventHandler`）与 `:on` Map 的值都按 `EventHandler` 检查，类型错误
-的回调会在预处理阶段被拒绝。普通 props Map（`{} (:on-input …)`）的值是
-`Dynamic`，Respo 只在运行时检查它是否为函数，不检查签名。
+- **受检边界（`DomProps`）**：`DomProps` 的 `:on-*` 字段（`Option EventHandler`）与 `:on` Map 的值都按 `EventHandler` 静态检查。把事件参数标成 `Map Tag Dynamic`、回调参数个数不符，或仍沿用旧版双参数 `d! cursor state` 的回调，在 `DomProps` 入口都会在预处理阶段被拒绝。
+- **开放兼容边界（普通 `{}` props Map）**：普通 props Map（`{} (:on-input …)`）的值是开放类型，Respo 只在运行时检查它是否为函数，不校验参数类型或派发 arity。迁移项目时不要仅凭 `calcit fix --workflow strict` 通过就假定普通 `{}` props Map 内的回调签名或变参测试替身已完成校验；需要编译期保障时应切换到 `DomProps` 并配合 `event-fn` / `dispatch-fn` 与单具名 `Op :states`。
 
 ### 读取常用字段
 
@@ -115,9 +115,8 @@ calcit query def respo.dom/DomEvent
 `respo.core/configure-events!`，参数为 `respo.schema/EventConfig`：
 
 ```cirru
-respo.core/configure-events! $ %{} respo.schema/EventConfig
-  :stop-propagation? false
-  :listener-mode $ respo.schema/ListenerMode :add-event-listener
+respo.core/configure-events! $ respo.schema/EventConfig :stop-propagation? false
+  , :listener-mode $ respo.schema/ListenerMode :add-event-listener
 ```
 
 | 选项 | 默认值 | 行为 |
@@ -137,8 +136,8 @@ document 级的外部点击检测等集成可使用 `:stop-propagation? false`�
 `DomProps` 的 `:on-paste` 与其他事件字段一样，类型是 `Option EventHandler`；普通 props Map 里直接写回调：
 
 ```cirru
-respo.core/textarea $ {}
-  :on-paste $ fn (event dispatch!) &unit
+respo.core/textarea $ respo.schema/DomProps :on-paste
+  Some $ respo.core/event-fn (_event _dispatch!) &unit
 ```
 
 Paste 沿用通用事件转换：`:type` 是 Tag `:paste`，`:msg` 说明这是未单独识别的事件，

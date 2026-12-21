@@ -28,6 +28,78 @@ test('memo frames accept stateful builders and retain their result type', () => 
   assert.equal(result.status, 0, result.output);
 });
 
+test('with-memo-frame forwards :io and :state callback effects to an :io :state caller while retaining generic return type (#381)', () => {
+  const result = evaluate(`let
+    state $ ref $ {} (:count 7)
+    io-caller $ fn ()
+      fn-type $ Fn (-> (Map Tag Number)) (:features :io :state)
+      respo.memo/with-memo-frame $ fn ()
+        fn-type $ Fn (-> (Map Tag Number)) (:features :io :state)
+        if false (println |scene-log) &unit
+        deref state
+    out $ io-caller
+  assert-type out $ Map Tag Number`);
+  assert.equal(result.status, 0, result.output);
+});
+
+test('with-memo-frame rejects an :io callback when the caller only declares :state (#381)', () => {
+  const result = evaluate(`let
+    pure-caller $ fn ()
+      fn-type $ Fn (-> Number) (:features :state)
+      respo.memo/with-memo-frame $ fn ()
+        fn-type $ Fn (-> Number) (:features :io :state)
+        println |leak
+        , 1
+  pure-caller`);
+  assert.notEqual(result.status, 0, 'an :io callback must not bypass a non-:io caller');
+  assert.match(result.output, /E_IO_FEATURE_REQUIRED/);
+  assert.doesNotMatch(result.output, /took [\d.]+ms:/, 'undeclared :io must fail preprocessing');
+});
+
+test('render-with! forwards :state from a typed tree builder (#381)', () => {
+  const result = evaluate(`let
+    store $ ref 1
+    build-tree $ fn ()
+      fn-type $ Fn (-> respo.schema/Component) (:features :state)
+      let ((_ $ deref store))
+        respo.schema/Component :name :app :effects ([]) :listeners ([]) :tree None
+    caller $ fn ()
+      fn-type $ Fn (-> Unit) (:features :io :state)
+      respo.core/render-with! nil build-tree
+        fn (_op)
+          fn-type $ Fn respo.app.schema/Op (-> Unit)
+          , &unit
+  , &unit`);
+  assert.equal(result.status, 0, result.output);
+});
+
+test('DomProps :on-input and :on reject single-argument and legacy two-arg dispatch listeners (#275)', () => {
+  const oneArg = evaluate(`respo.schema/DomProps :on-input $ Option :some $ fn (_e)
+  fn-type $ Fn respo.schema/RespoEvent (-> Unit)
+  , &unit`);
+  assert.notEqual(oneArg.status, 0, '1-arg event handler must fail preprocessing');
+  assert.match(oneArg.output, /field `:on-input` expects type/);
+
+  const twoArgDispatch = evaluate(`respo.schema/DomProps :on $ Option :some $ {} $ :input $ fn (_e d!)
+  fn-type $ Fn respo.schema/RespoEvent (Fn (List respo.schema/CoordKey) String (-> Unit)) (-> Unit)
+  d! ([] :root) |draft`);
+  assert.notEqual(twoArgDispatch.status, 0, 'legacy 2-arg d! listener must fail preprocessing');
+  assert.match(twoArgDispatch.output, /field `:on` expects type/);
+});
+
+test('state-cursor accepts States, typed maps, and Dynamic while returning List CoordKey (#385)', () => {
+  const result = evaluate(`let
+    typed-states $ respo.core/>> ({}) :panel
+    open-states $ assert-type ({} (:cursor ([] :a |b 3))) Dynamic
+    c1 $ respo.core/state-cursor typed-states
+    c2 $ respo.core/state-cursor open-states
+  assert-type c1 $ List respo.schema/CoordKey
+  assert-type c2 $ List respo.schema/CoordKey
+  assert= ([] :panel) c1
+  assert= ([] :a |b 3) c2`);
+  assert.equal(result.status, 0, result.output);
+});
+
 test('event handlers may invoke the effectful application dispatch', () => {
   const result = evaluate(`let
     handler $ fn (event dispatch!)
