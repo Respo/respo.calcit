@@ -327,3 +327,41 @@ for (const name of ['space-x', 'space-y']) {
     assert.match(result.output, /E_FN_ARG_TYPE_MISMATCH|E_CALL_ARGUMENT_MISMATCH/);
   });
 }
+
+test('inline style map literal rejects a Bool value at compile time (#355)', () => {
+  const result = evaluate(`respo.core/div $ {} $ :style $ {} $ :padding-left false`);
+  assert.notEqual(result.status, 0, 'Bool style value must fail preprocessing');
+  assert.match(result.output, /E_ASSERT_TYPE_MISMATCH/);
+  assert.doesNotMatch(result.output, /took [\d.]+ms:/, 'invalid inline style must not run');
+});
+
+test('inline style map literal rejects a Bool value inside a mixed style map (#355)', () => {
+  const result = evaluate(`respo.core/span $ {} $ :style $ {} (:display :block) (:padding-left false)`);
+  assert.notEqual(result.status, 0, 'Bool style value in mixed literal must fail preprocessing');
+  assert.match(result.output, /E_ASSERT_TYPE_MISMATCH/);
+  assert.doesNotMatch(result.output, /took [\d.]+ms:/, 'invalid inline style must not run');
+});
+
+test('inline style map literal inside Some rejects a Bool value at compile time (#355)', () => {
+  const result = evaluate(`respo.core/div $ {} $ :style $ Some $ {} $ :padding-left false`);
+  assert.notEqual(result.status, 0, 'Some-wrapped Bool style value must fail preprocessing');
+  assert.match(result.output, /E_ASSERT_TYPE_MISMATCH/);
+  assert.doesNotMatch(result.output, /took [\d.]+ms:/, 'invalid inline style must not run');
+});
+
+test('DomProps :style rejects a Bool value at compile time (#355)', () => {
+  const result = evaluate(`respo.core/div $ respo.schema/DomProps :style $ Some $ {} $ :padding-left false`);
+  assert.notEqual(result.status, 0, 'DomProps Bool style value must fail preprocessing');
+  assert.match(result.output, /E_FN_ARG_TYPE_MISMATCH/);
+  assert.doesNotMatch(result.output, /took [\d.]+ms:/, 'invalid DomProps style must not run');
+});
+
+test('inline style accepts valid mixed keys/values, Option/nil, DomProps, and open maps (#355)', () => {
+  const result = evaluate(`let
+    a $ respo.core/div $ {} $ :style $ {} (:padding-left 12) (:display :block) (|width |20px) (:margin nil) (:top (Some 4)) (:bottom None)
+    b $ respo.core/div $ respo.schema/DomProps :style $ Some $ {} (:padding-left 12) (:display :block) (|width |20px)
+    open-style $ assert-type ({} (:padding-left 8)) Dynamic
+    c $ respo.core/div $ {} $ :style open-style
+  , &unit`);
+  assert.equal(result.status, 0, result.output);
+});

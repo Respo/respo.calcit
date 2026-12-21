@@ -1511,7 +1511,7 @@
         'a $ %{} 'CodeEntry
           :doc "|Creates HTML link element (anchor tag).\n\nParameters:\n  props - Attribute map, can include standard HTML attributes like href, target, class-name, etc.\n  & children - Variable arguments for child elements, typically link display text or other elements\n\nReturns:\n  Created link element component\n\nUsed to create hyperlinks, supports all standard HTML link attributes."
           :code $ quote $ defmacro a (props & children)
-            quasiquote $ respo.core/create-element-list :a ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :a ~props ~@children
           :examples $ [] $ quote
             a $ {} (:href |https://example.com) (:inner-text "|Visit Example")
           :schema $ quote $ Macro Syntax (& Syntax)
@@ -1555,14 +1555,14 @@
             -> $ Tuple Tag schema/AttrValue
         'blockquote $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro blockquote (props & children)
-            quasiquote $ respo.core/create-element-list :blockquote ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :blockquote ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'body $ %{} 'CodeEntry
           :doc "|create a body element with properties and children. first argument is a hashmap for properties, rest arguments are children elements."
           :code $ quote $ defmacro body (props & children)
-            quasiquote $ respo.core/create-element-list :body ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :body ~props ~@children
           :examples $ []
             quote $ body ({})
               div ({}) (<> |Content)
@@ -1581,7 +1581,7 @@
         'button $ %{} 'CodeEntry
           :doc "|Renders a <button> element. Wrapper around create-element."
           :code $ quote $ defmacro button (props & children)
-            quasiquote $ respo.core/create-element-list :button ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :button ~props ~@children
           :examples $ [] $ quote
             button
               {} $ :on-click $ fn (_e d!)
@@ -1600,7 +1600,7 @@
           :schema $ quote $ Fn (-> Unit) (:features :state)
         'code $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro code (props & children)
-            quasiquote $ respo.core/create-element-list :code ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :code ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
@@ -1711,7 +1711,9 @@
         'create-element $ %{} 'CodeEntry
           :doc "|Low-level helper for creating a virtual DOM element.\n\nPass a tag name, an optional props map, and child nodes; a child can also be an Option, and none is left out like nil. Public helpers such as `div`, `span`, `button`, and `input` are thin wrappers around this function."
           :code $ quote $ defmacro create-element (tag-name props & children)
-            quasiquote $ respo.core/create-element-list ~tag-name ~props $ [] ~@children
+            let
+                typed-props $ respo.core/type-props-style-literals props
+              quasiquote $ respo.core/create-element-list ~tag-name ~typed-props $ [] ~@children
           :examples $ []
             quote $ create-element :div $ {}
             quote $ create-element :span $ {} (:class-name |text)
@@ -1720,17 +1722,33 @@
               <> |Home
           :schema $ quote $ Macro Syntax Syntax (& Syntax)
             -> $ Expr schema/Element
-          :tests $ [] $ %{} 'TestEntry (:name |option-children)
-            :code $ quote $ assert=
-              create-element :div ({})
-                span $ {}
-                (fn () (fn-type (Fn (-> (JsNullish schema/ChildNode)) (:features :js-ffi))) nil)
-                span $ {} $ :class-name |b
-              create-element :div ({})
-                Some $ span $ {}
-                , None $ Some $ span
-                  {} $ :class-name |b
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |option-children)
+              :code $ quote $ assert=
+                create-element :div ({})
+                  span $ {}
+                  (fn () (fn-type (Fn (-> (JsNullish schema/ChildNode)) (:features :js-ffi))) nil)
+                  span $ {} $ :class-name |b
+                create-element :div ({})
+                  Some $ span $ {}
+                  , None $ Some $ span
+                    {} $ :class-name |b
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |inline-style-mixed-and-open)
+              :code $ quote $ let
+                  el-inline $ div $ {}
+                    :style $ {} (:padding-left 12) (:display :block) (|width |20px) (:margin nil)
+                      :top $ Some 4
+                      :bottom None
+                  open-style $ assert-type
+                    {} $ :padding-left 8
+                    , Dynamic
+                  el-open $ div $ {} (:style open-style)
+                assert= (:style el-inline)
+                  [] ([] :display :block) ([] :padding-left 12) ([] :top 4) ([] |width |20px)
+                assert= (:style el-open)
+                  [] $ [] :padding-left 8
+              :tags $ #{} :unit
         'create-element-list $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn create-element-list (tag-name props children)
             let
@@ -2250,7 +2268,7 @@
         'div $ %{} 'CodeEntry
           :doc "|Create a `<div>` virtual element.\n\nThe first argument is an optional props map. Remaining arguments are child nodes. Put DOM props such as `:class-name`, `:style`, and event handlers in the props map."
           :code $ quote $ defmacro div (props & children)
-            quasiquote $ respo.core/create-element-list :div ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :div ~props ~@children
           :examples $ []
             quote $ div ({}) (<> |text)
             quote $ div $ {} (:class-name |container)
@@ -2689,43 +2707,43 @@
               :tags $ #{} :unit
         'h1 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro h1 (props & children)
-            quasiquote $ respo.core/create-element-list :h1 ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :h1 ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'h2 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro h2 (props & children)
-            quasiquote $ respo.core/create-element-list :h2 ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :h2 ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'h3 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro h3 (props & children)
-            quasiquote $ respo.core/create-element-list :h3 ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :h3 ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'h4 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro h4 (props & children)
-            quasiquote $ respo.core/create-element-list :h4 ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :h4 ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'h5 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro h5 (props & children)
-            quasiquote $ respo.core/create-element-list :h5 ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :h5 ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'h6 $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro h6 (props & children)
-            quasiquote $ respo.core/create-element-list :h6 ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :h6 ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'head $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro head (props & children)
-            quasiquote $ respo.core/create-element-list :head ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :head ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
@@ -2736,20 +2754,20 @@
           :schema $ quote $ Fn PropsInput (-> schema/Element) (:generics PropsInput)
         'html $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro html (props & children)
-            quasiquote $ respo.core/create-element-list :html ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :html ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'img $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro img (props & children)
-            quasiquote $ respo.core/create-element-list :img ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :img ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'input $ %{} 'CodeEntry
           :doc "|Creates HTML input element (input tag).\n\nParameters:\n  props - Attribute map, can include standard HTML attributes and event handlers like type, value, placeholder, on-input, etc.\n  & children - Variable arguments for child elements, usually empty since input is self-closing\n\nReturns:\n  Created input element component\n\nUsed to create various form input controls, supports text, password, number and other input types."
           :code $ quote $ defmacro input (props & children)
-            quasiquote $ respo.core/create-element-list :input ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :input ~props ~@children
           :examples $ [] $ quote
             input $ {} (:type |text) (:placeholder "|Enter your name")
           :schema $ quote $ Macro Syntax (& Syntax)
@@ -2814,13 +2832,13 @@
           :schema $ quote $ Fn schema/CoordKey schema/Element (-> schema/ChildPair)
         'li $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro li (props & children)
-            quasiquote $ respo.core/create-element-list :li ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :li ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'link $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro link (props & children)
-            quasiquote $ respo.core/create-element-list :link ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :link ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
@@ -3065,19 +3083,19 @@
               :tags $ #{} :unit
         'ol $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro ol (props & children)
-            quasiquote $ respo.core/create-element-list :ol ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :ol ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'option $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro option (props & children)
-            quasiquote $ respo.core/create-element-list :option ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :option ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'p $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro p (props & children)
-            quasiquote $ respo.core/create-element-list :p ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :p ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
@@ -3160,7 +3178,7 @@
         'pre $ %{} 'CodeEntry
           :doc "|Renders a <pre> element. Wrapper around create-element."
           :code $ quote $ defmacro pre (props & children)
-            quasiquote $ respo.core/create-element-list :pre ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :pre ~props ~@children
           :examples $ [] $ quote
             pre
               {} $ :style $ {} (:color :red)
@@ -3440,13 +3458,13 @@
               :tags $ #{} :unit
         'script $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro script (props & children)
-            quasiquote $ respo.core/create-element-list :script ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :script ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
         'select $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro select (props & children)
-            quasiquote $ respo.core/create-element-list :select ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :select ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
@@ -3502,7 +3520,7 @@
         'span $ %{} 'CodeEntry
           :doc "|create a span element with properties and children. first argument is a hashmap for properties, rest arguments are children elements."
           :code $ quote $ defmacro span (props & children)
-            quasiquote $ respo.core/create-element-list :span ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :span ~props ~@children
           :examples $ []
             quote $ span ({}) (<> |text)
             quote $ span $ {} (:class-name |highlight)
@@ -3552,7 +3570,7 @@
                   , |task-1
         'strong $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro strong (props & children)
-            quasiquote $ respo.core/create-element-list :strong ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :strong ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
@@ -3564,7 +3582,7 @@
         'style $ %{} 'CodeEntry
           :doc "|Creates HTML style element for defining CSS styles.\n\nParameters:\n  props - Attribute map, can include standard HTML attributes for style elements\n  & children - Variable arguments for child elements, typically CSS style content\n\nReturns:\n  Created style element component\n\nUsed to dynamically define CSS styles within components, supports nested and dynamic style generation."
           :code $ quote $ defmacro style (props & children)
-            quasiquote $ respo.core/create-element-list :style ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :style ~props ~@children
           :examples $ [] $ quote
             style $ {} $ :innerHTML "|body { margin: 0; padding: 0; }"
           :schema $ quote $ Macro Syntax (& Syntax)
@@ -3583,7 +3601,7 @@
             -> $ List $ Tuple schema/StyleKey schema/CssValue
         'textarea $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro textarea (props & children)
-            quasiquote $ respo.core/create-element-list :textarea ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :textarea ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
@@ -3608,13 +3626,79 @@
               :tags $ #{} :regression :unit
         'title $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro title (props & children)
-            quasiquote $ respo.core/create-element-list :title ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :title ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'type-inline-style-expr $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn type-inline-style-expr (x)
+            if (list? x)
+              if (empty? x) x $ let
+                  head $ .unwrap $ .get x 0
+                cond
+                    &= '{} head
+                    loop
+                        idx 1
+                        acc $ assert-type ([] '{}) (List Dynamic)
+                      if
+                        >= idx $ count x
+                        , acc $ let
+                            pair $ .unwrap $ .get x idx
+                          if
+                            and (list? pair)
+                              >= (count pair) 2
+                            let
+                                key $ .unwrap $ .get pair 0
+                                raw-val $ .unwrap $ .get pair 1
+                                typed-key $ quasiquote $ assert-type ~key respo.schema/StyleKey
+                                typed-val $ if
+                                  or (nil? raw-val) (&= raw-val 'nil)
+                                  quasiquote $ assert-type (calcit.core/Option :none) (calcit.core/Option respo.schema/CssValue)
+                                  quasiquote $ assert-type ~raw-val $ JsNullish respo.schema/CssEntryValue
+                              recur (inc idx)
+                                append acc $ assert-type ([] typed-key typed-val) Dynamic
+                            recur (inc idx) (append acc pair)
+                  (and (&= 'Some head) (&= 2 (count x)))
+                    let
+                        inner $ .unwrap $ .get x 1
+                      assert-type
+                        [] 'Some $ type-inline-style-expr inner
+                        , Dynamic
+                  true x
+              , x
+          :examples $ []
+          :schema $ quote $ Fn Dynamic (-> Dynamic) (:open :reflect)
+          :tags $ #{} :internal
+        'type-props-style-literals $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn type-props-style-literals (props)
+            if (list? props)
+              if (empty? props) props $ if
+                &= '{} $ .unwrap $ .get props 0
+                loop
+                    idx 1
+                    acc $ assert-type ([] '{}) (List Dynamic)
+                  if
+                    >= idx $ count props
+                    , acc $ let
+                        pair $ .unwrap $ .get props idx
+                      if
+                        and (list? pair)
+                          >= (count pair) 2
+                          &= :style $ .unwrap $ .get pair 0
+                        let
+                            raw-style $ .unwrap $ .get pair 1
+                            typed-style $ type-inline-style-expr raw-style
+                          recur (inc idx)
+                            append acc $ assert-type ([] :style typed-style) Dynamic
+                        recur (inc idx) (append acc pair)
+                , props
+              , props
+          :examples $ []
+          :schema $ quote $ Fn Dynamic (-> Dynamic) (:open :reflect)
+          :tags $ #{} :internal
         'ul $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro ul (props & children)
-            quasiquote $ respo.core/create-element-list :ul ~props $ [] ~@children
+            quasiquote $ respo.core/create-element :ul ~props ~@children
           :examples $ []
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
