@@ -10,7 +10,7 @@ import test from 'node:test';
 // A handler checked against EventHandler must reject values that are not Op.
 const root = fileURLToPath(new URL('../', import.meta.url));
 const bin = process.env.CALCIT_BIN ?? 'calcit';
-const handlerSchema = `quote $ Fn respo.schema/RespoEvent (Fn *dispatch-op (-> Unit)) (-> Unit)`;
+const handlerSchema = `quote $ Fn respo.schema/RespoEvent (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state)`;
 
 // Each edit is [def, code, schema] written into respo.app.comp.task before checking.
 function check(edits) {
@@ -41,11 +41,18 @@ const checkHandler = body =>
   check([['probe-handler', `quote $ defn probe-handler (_event d!) (${body})`, handlerSchema]]);
 
 // dispatch-fn callbacks passed through an Option field, like a component's :on-change option.
-const takerSchema = `quote $ Fn (Option (Fn String (Fn *dispatch-op (-> Unit)) (-> Unit))) (-> Unit)`;
+const takerSchema = `quote $ Fn (Option (Fn String (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state))) (-> Unit)`;
 const checkDispatchFn = body =>
   check([
     ['probe-take', 'quote $ defn probe-take (_f) &unit', takerSchema],
     ['probe-use', `quote $ defn probe-use () (probe-take $ Option :some $ respo.core/dispatch-fn (value d!) (${body}))`],
+  ]);
+
+const eventTakerSchema = `quote $ Fn (Option respo.schema/EventHandler) (-> Unit)`;
+const checkEventHandlerOption = callback =>
+  check([
+    ['probe-event-take', 'quote $ defn probe-event-take (_f) &unit', eventTakerSchema],
+    ['probe-event-use', `quote $ defn probe-event-use () (probe-event-take $ Option :some $ ${callback})`],
   ]);
 
 for (const [name, body] of [
@@ -87,4 +94,26 @@ test('dispatch-fn explains a missing d! argument', () => {
   const result = check([['probe-bad', 'quote $ defn probe-bad () (respo.core/dispatch-fn () (println 1))']]);
   assert.notEqual(result.status, 0, 'dispatch-fn without arguments must fail checking');
   assert.match(result.output, /expected args like \(value d!\), ending with d!/);
+});
+
+test('dispatch-fn satisfies Option EventHandler for button/DOM click callbacks (#389)', () => {
+  const result = checkEventHandlerOption('respo.core/dispatch-fn (_e d!) (d! $ respo.app.schema/Op :clear)');
+  assert.equal(result.status, 0, result.output);
+});
+
+test('event-fn satisfies Option EventHandler with statically typed RespoEvent (#389)', () => {
+  const result = checkEventHandlerOption('respo.core/event-fn (e d!) (let ((v $ respo.core/event-value e)) (d! $ respo.app.schema/Op :toggle v))');
+  assert.equal(result.status, 0, result.output);
+});
+
+test('event-fn keeps d! checked against Op (#389)', () => {
+  const result = checkEventHandlerOption('respo.core/event-fn (_e d!) (d! 42)');
+  assert.notEqual(result.status, 0, 'invalid dispatch in event-fn must fail checking');
+  assert.match(result.output, /calling `d!` arg 1 expects type `type-slot\(dispatch-op\)`, but got `:number`/);
+});
+
+test('event-fn rejects wrong argument count (#389)', () => {
+  const result = check([['probe-bad-event', 'quote $ defn probe-bad-event () (respo.core/event-fn (d!) (d! $ respo.app.schema/Op :clear))']]);
+  assert.notEqual(result.status, 0, 'event-fn must require exactly (e d!)');
+  assert.match(result.output, /expected args like \(e d!\), with event and d!/);
 });

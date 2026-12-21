@@ -47,6 +47,7 @@ The type contract of each public API (which positions are precise and which stay
 |                      | `<>`              |
 |                      | `defeffect`       |
 |                      | `dispatch-fn`     |
+|                      | `event-fn`        |
 |                      | `create-element`  |
 |                      | `render!`         |
 |                      | `configure-events!` |

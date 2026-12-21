@@ -365,3 +365,20 @@ test('inline style accepts valid mixed keys/values, Option/nil, DomProps, and op
   , &unit`);
   assert.equal(result.status, 0, result.output);
 });
+
+test('dispatch-fn and event-fn satisfy EventHandler and DomProps :on-click (#389)', () => {
+  const result = evaluate(`let
+    h1 $ respo.core/dispatch-fn (_e d!)
+      d! $ respo.app.schema/Op :clear
+    h2 $ respo.core/event-fn (e d!)
+      let ((v $ respo.core/event-value e))
+        d! $ respo.app.schema/Op :toggle v
+    p1 $ respo.schema/DomProps :on-click $ Option :some h1
+    p2 $ respo.schema/DomProps :on-input $ Option :some h2
+  assert-type h1 respo.schema/EventHandler
+  assert-type h2 respo.schema/EventHandler
+  assert-type p1 respo.schema/DomProps
+  assert-type p2 respo.schema/DomProps
+  , &unit`);
+  assert.equal(result.status, 0, result.output);
+});
