@@ -90,10 +90,14 @@ alerts 的组件只发 `:states`，respo-ui 的组件转发调用方传入的 op
   d! $ :: :toggle task-id
 ```
 
-回调放进带类型的字段时（比如 respo-ui 组件的 `:on-change` 选项），可以用
-`respo.core/dispatch-fn` 省掉这段标注。它展开成同样的 `fn` 和 `fn-type`：
-最后一个参数是 `d!`，类型是 `*dispatch-op`；前面的参数都是 `Dynamic`；
-回调返回 `Unit`，body 的结果被丢弃。
+回调放进带类型的字段时（比如 respo-ui 组件的 `:on-click`、`:on-change` 选项），可以用
+`respo.core/dispatch-fn` 或 `respo.core/event-fn` 省掉这段标注：
+
+- `respo.core/dispatch-fn` 展开成 `fn` 与现代 `fn-type`：最后一个参数是 `d!`，类型为
+  `Fn *dispatch-op (-> Unit) (:features :io :state)`；前面的参数都是 `Dynamic`；回调自身返回 `Unit` 且带
+  `(:features :io :state)`，与 `respo.schema/EventHandler` 以及其他带效果的选项回调兼容，body 的结果被丢弃。
+- `respo.core/event-fn` 专用于 `respo.schema/EventHandler`（固定两参 `(e d!)`），把 `e` 精确标注为
+  `respo.schema/RespoEvent`，不引入 `Dynamic` 或 `:open :decode`，适合回调内需要读取事件字段的场景。
 
 ```cirru.no-check
 comp-input text $ Option :some $ InputOptions
@@ -101,9 +105,13 @@ comp-input text $ Option :some $ InputOptions
     d! $ :: :update task-id value
 ```
 
-`d!` 仍然按 Op 检查：传错类型的值、不存在的变体都会报错。前面的参数是
-`Dynamic`，需要更精确的类型时还是手写 `fn-type`。最后一个参数总被当作 `d!`，
-即使 body 不发 op 也要写上。这个宏依赖 entry 绑定了 `:dispatch-op`；没绑定时，
+```cirru.no-check
+div $ DomProps :on-click $ Option :some $ event-fn (e d!)
+  d! $ :: :toggle $ event-value e
+```
+
+`d!` 仍然按 Op 检查：传错类型的值、不存在的变体都会报错。`dispatch-fn` 支持 1 到 4 个参数，最后一个参数总被当作 `d!`，
+即使 body 不发 op 也要写上；更长参数列表请手写 `fn-type`。这两个宏都依赖 entry 绑定了 `:dispatch-op`；没绑定时，
 带类型的字段会拒绝这个回调。
 
 `test/typed-dispatch.test.mjs` 在 demo 的 entry 上验证正例与反例，可以用

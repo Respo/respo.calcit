@@ -2226,21 +2226,50 @@
           :schema $ quote $ Macro SyntaxSymbol SyntaxList (& Syntax)
             -> $ Definition Fn
         'dispatch-fn $ %{} 'CodeEntry
-          :doc "|Macro for an inline callback that dispatches.\n\n`dispatch-fn (value d!) body` expands to a `fn` with a `fn-type`: every argument before the last is `Dynamic`, and the last one, `d!`, takes the entry's `*dispatch-op`. Use it where a typed field such as a component's `:on-change` option expects a callback, so you don't write the annotation by hand. The body's result is discarded and the callback returns `Unit`.\n\nThe last argument is always treated as `d!`, so write it even when the body does not dispatch. The entry needs the `:dispatch-op` type slot bound (`calcit config set-type-slot :dispatch-op app.schema/Op`); without it, checking a typed field rejects the callback."
+          :doc "|Macro for an inline callback that dispatches.\n\n`dispatch-fn (value d!) body` expands to a `fn` with a `fn-type`: every argument before the last is `Dynamic`, and the last one, `d!`, has type `Fn *dispatch-op (-> Unit) (:features :io :state)`; the callback itself returns `Unit` with `(:features :io :state)`. This matches `respo.schema/EventHandler` as well as typed component options such as `:on-click` or `:on-change`. The body's result is discarded and the callback returns `Unit`.\n\nUse `respo.core/event-fn` instead when the callback reads fields of `respo.schema/RespoEvent` and you want the event parameter statically typed rather than `Dynamic`.\n\nThe last argument is always treated as `d!`, so write it even when the body does not dispatch. The entry needs the `:dispatch-op` type slot bound (`calcit config set-type-slot :dispatch-op app.schema/Op`); without it, checking a typed field rejects the callback."
           :code $ quote $ defmacro dispatch-fn (args & body)
             assert "|expected args like (value d!), ending with d!" $ and (every? args symbol?)
               &> (count args) 0
             let
-                value-types $ map
-                  range $ dec $ count args
-                  fn (_i) (quote 'Dynamic)
-              quasiquote $ fn ~args
-                fn-type $ {} (:return 'Unit) (:open :decode)
-                  :args $ [] (~@ value-types)
-                    :: 'Fn $ {} (:return 'Unit)
-                      :args $ [] *dispatch-op
-                ~@ body
-                , &unit
+                arity $ count args
+              cond
+                  &= arity 1
+                  quasiquote $ fn ~args
+                    fn-type $ Fn
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :io :state
+                      :open :decode
+                    ~@ body
+                    , &unit
+                (&= arity 2)
+                  quasiquote $ fn ~args
+                    fn-type $ Fn Dynamic
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :io :state
+                      :open :decode
+                    ~@ body
+                    , &unit
+                (&= arity 3)
+                  quasiquote $ fn ~args
+                    fn-type $ Fn Dynamic Dynamic
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :io :state
+                      :open :decode
+                    ~@ body
+                    , &unit
+                (&= arity 4)
+                  quasiquote $ fn ~args
+                    fn-type $ Fn Dynamic Dynamic Dynamic
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :io :state
+                      :open :decode
+                    ~@ body
+                    , &unit
+                true $ raise "|dispatch-fn supports 1 to 4 arguments (ending with d!); write an explicit fn-type for larger arities"
           :examples $ []
             quote $ dispatch-fn (d!)
               d! $ respo.app.schema/Op :clear
@@ -2250,21 +2279,42 @@
             & $ Expr Dynamic
             -> $ Expr Fn
             :capabilities :log
-          :tests $ [] $ %{} 'TestEntry (:name |forwards-op-and-returns-unit)
-            :code $ quote $ let
-                *sent $ ref $ assert-type ([]) (List Dynamic)
-                handler $ dispatch-fn (value d!)
-                  d! $ :: :toggle $ assert-type value String
-                  , |ignored-result
-                d! $ fn (op)
-                  fn-type $ Fn *dispatch-op $ -> Unit
-                  swap! *sent append op
-                  , &unit
-              assert= &unit $ handler |task-a d!
-              assert=
-                [] $ :: :toggle |task-a
-                , @*sent
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |forwards-op-and-returns-unit)
+              :code $ quote $ let
+                  *sent $ ref $ assert-type ([]) (List Dynamic)
+                  handler $ dispatch-fn (value d!)
+                    d! $ :: :toggle $ assert-type value String
+                    , |ignored-result
+                  d! $ fn (op)
+                    fn-type $ Fn *dispatch-op $ -> Unit
+                    swap! *sent append op
+                    , &unit
+                assert= &unit $ handler |task-a d!
+                assert=
+                  [] $ :: :toggle |task-a
+                  , @*sent
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |matches-event-handler-contract)
+              :code $ quote $ let
+                  *sent $ ref $ assert-type ([]) (List Dynamic)
+                  handler $ dispatch-fn (_e d!)
+                    d! $ :: :clear
+                  props $ schema/DomProps :on-click $ Some handler
+                  d! $ fn (op)
+                    fn-type $ Fn *dispatch-op (-> Unit) (:features :io :state)
+                    swap! *sent append op
+                    , &unit
+                  make-event $ fn ()
+                    fn-type $ Fn (-> schema/RespoEvent) (:features :js-ffi)
+                    schema/RespoEvent :type :click :value nil :checked nil :original-event (unsafe-coerce nil respo.dom/DomEvent) :event (unsafe-coerce nil respo.dom/DomEvent) :key nil :code nil :key-code nil :keycode nil :ctrl? nil :meta? nil :alt? nil :shift? nil :msg nil
+                assert-type handler schema/EventHandler
+                assert-type props schema/DomProps
+                assert= &unit $ handler (make-event) d!
+                assert=
+                  [] $ :: :clear
+                  , @*sent
+              :tags $ #{} :unit
         'div $ %{} 'CodeEntry
           :doc "|Create a `<div>` virtual element.\n\nThe first argument is an optional props map. Remaining arguments are child nodes. Put DOM props such as `:class-name`, `:style`, and event handlers in the props map."
           :code $ quote $ defmacro div (props & children)
@@ -2577,6 +2627,46 @@
               :code $ quote $ event-checked?
                 {} (:type :change) (:checked |on)
               :tags $ #{} :unit
+        'event-fn $ %{} 'CodeEntry
+          :doc "|Macro for an inline DOM event callback matching `respo.schema/EventHandler`.\n\n`event-fn (e d!) body` expands to a `fn` annotated with `Fn respo.schema/RespoEvent (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state)`. Use it for `:on-click`, `:on-input`, and other `EventHandler` fields when you want `e` statically typed as `respo.schema/RespoEvent` without `Dynamic` or `:open :decode`. The body's result is discarded and the callback returns `Unit`.\n\nRequires exactly two symbol arguments `(e d!)` and an entry with the `:dispatch-op` type slot bound."
+          :code $ quote $ defmacro event-fn (args & body)
+            assert "|expected args like (e d!), with event and d!" $ and (every? args symbol?)
+              &= (count args) 2
+            quasiquote $ fn ~args
+              fn-type $ Fn respo.schema/RespoEvent
+                Fn *dispatch-op (-> Unit) (:features :io :state)
+                -> Unit
+                :features :io :state
+              ~@ body
+              , &unit
+          :examples $ []
+          :schema $ quote $ Macro SyntaxList
+            & $ Expr Dynamic
+            -> $ Expr Fn
+            :capabilities :log
+          :tests $ [] $ %{} 'TestEntry (:name |types-event-as-respo-event-and-dispatches-op)
+            :code $ quote $ let
+                *sent $ ref $ assert-type ([]) (List Dynamic)
+                handler $ event-fn (e d!)
+                  let
+                      v $ event-value e
+                    d! $ :: :toggle v
+                    , |ignored
+                props $ schema/DomProps :on-input $ Some handler
+                d! $ fn (op)
+                  fn-type $ Fn *dispatch-op (-> Unit) (:features :io :state)
+                  swap! *sent append op
+                  , &unit
+                make-event $ fn ()
+                  fn-type $ Fn (-> schema/RespoEvent) (:features :js-ffi)
+                  schema/RespoEvent :type :input :value |hello :checked nil :original-event (unsafe-coerce nil respo.dom/DomEvent) :event (unsafe-coerce nil respo.dom/DomEvent) :key nil :code nil :key-code nil :keycode nil :ctrl? nil :meta? nil :alt? nil :shift? nil :msg nil
+              assert-type handler schema/EventHandler
+              assert-type props schema/DomProps
+              assert= &unit $ handler (make-event) d!
+              assert=
+                [] $ :: :toggle |hello
+                , @*sent
+            :tags $ #{} :unit
         'event-value $ %{} 'CodeEntry
           :doc "|Read :value from an input or change event as a String. Raises when the event has no :value or the value is not a string."
           :code $ quote $ defn event-value (e)
