@@ -154,11 +154,10 @@ effect 只在浏览器里运行（SSR 不执行 effect），所以回调和 `def
 
 | API | schema | 说明 |
 | --- | --- | --- |
-| `memo-comp-by` | `Fn Dynamic Fn & Dynamic (-> Component)` | key 为 `nil` 时不缓存 |
-| `memo-value-by` | `Fn Dynamic Fn & Dynamic (-> Dynamic)` | 返回值是 `Dynamic` |
+| `memo-comp-by` | `Macro Syntax Syntax (& Syntax) (-> (Expr Component))` | key 为 `nil` 时不缓存 |
+| `memo-value-by` | `Macro Syntax Syntax (& Syntax) (-> (Expr Value))`（`:generics Value`） | 保留回调的具体返回类型 `Value` |
 
-`memo-value-by` 的回调和参数是任意的，返回值目前写不出泛型。调用处如果需要精确类型，
-把结果交给有 schema 的函数或用 `assert-type` 标注。
+`memo-value-by` 展开到泛型函数 `respo.memo/memo-value-with-args`，将计算函数的具体返回类型（如 `respo.schema/Element`、`List respo.schema/Element`）保留给调用方；内部缓存边界显式标记 `:erased-cache` 与 `:state`。
 
 ## Resource
 
