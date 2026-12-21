@@ -1353,8 +1353,9 @@
               (:err _)
                 raise $ str "|[Respo] expected states as a map, got: " $ str states
           :examples $ []
-          :schema $ quote $ Fn Dynamic
+          :schema $ quote $ Fn StateInput
             -> $ Option schema/StateValue
+            :generics StateInput
             :features :erased-cache :js-ffi
             :open :decode
         '&state-shallow $ %{} 'CodeEntry
@@ -1627,8 +1628,10 @@
             Fn
               Fn schema/DomPatch $ -> Unit
               -> T
+              :features :pass
             -> $ List schema/DomPatch
             :generics T
+            :features :state
           :tests $ [] $ %{} 'TestEntry (:name |ignores-callback-result)
             :code $ quote $ do
               assert= ([])
@@ -2196,27 +2199,34 @@
           :tests $ []
             %{} 'TestEntry (:name |discards-body-result-after-running-effects)
               :code $ quote $ let
-                  hits $ ref 0
-                  factory $ defeffect effect-result-probe (payload) (action target at?) (assert= :payload payload) (assert= :mount action)
-                    assert |receives-target $ identical? (respo.core/stub-dom-target :target) target
-                    assert= true at?
-                    swap! hits inc
-                    , |ignored-result
-                  effect $ respo.util.detect/as-effect $ factory :payload
-                assert= &unit $
-                  :method effect
-                  :args effect
-                  respo.schema/EffectParams :action :mount :target (respo.core/stub-dom-target :target) :at-place? true
-                assert= 1 $ deref hits
+                  run-probe $ fn ()
+                    fn-type $ Fn (-> Unit) (:features :state) (:open :decode)
+                    let
+                        hits $ ref 0
+                        factory $ defeffect effect-result-probe (payload) (action target at?) (assert= :payload payload) (assert= :mount action)
+                          assert |receives-target $ identical? (respo.core/stub-dom-target :target) target
+                          assert= true at?
+                          swap! hits inc
+                          , |ignored-result
+                        effect $ respo.util.detect/as-effect $ factory :payload
+                      assert= &unit $
+                        :method effect
+                        :args effect
+                        respo.schema/EffectParams :action :mount :target (respo.core/stub-dom-target :target) :at-place? true
+                      assert= 1 $ deref hits
+                run-probe
               :tags $ #{} :regression :unit
             %{} 'TestEntry (:expect-trap "|defeffect binds at most 3 lifecycle params") (:name |rejects-extra-lifecycle-params)
               :code $ quote $ macroexpand
                 quote $ defeffect four-params () (action el local at?) &unit
               :tags $ #{} :unit
             %{} 'TestEntry (:name |accepts-two-lifecycle-params)
-              :code $ quote $ assert= true
-                list? $ macroexpand $ quote
-                  defeffect two-params () (action el) &unit
+              :code $ quote $ let
+                  check-expanded $ fn ()
+                    fn-type $ Fn (-> Bool) (:open :reflect)
+                    list? $ macroexpand $ quote
+                      defeffect two-params () (action el) &unit
+                assert= true $ check-expanded
               :tags $ #{} :unit
         'defplugin $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro defplugin (x params & body)
@@ -2282,24 +2292,24 @@
           :tests $ []
             %{} 'TestEntry (:name |forwards-op-and-returns-unit)
               :code $ quote $ let
-                  *sent $ ref $ assert-type ([]) (List Dynamic)
+                  *sent $ ref $ assert-type ([]) (List respo.app.schema/Op)
                   handler $ dispatch-fn (value d!)
-                    d! $ :: :toggle $ assert-type value String
+                    d! $ respo.app.schema/Op :toggle $ decode-map-as value String
                     , |ignored-result
                   d! $ fn (op)
-                    fn-type $ Fn *dispatch-op $ -> Unit
+                    fn-type $ Fn *dispatch-op (-> Unit) (:features :io :state)
                     swap! *sent append op
                     , &unit
                 assert= &unit $ handler |task-a d!
                 assert=
-                  [] $ :: :toggle |task-a
+                  [] $ respo.app.schema/Op :toggle |task-a
                   , @*sent
               :tags $ #{} :unit
             %{} 'TestEntry (:name |matches-event-handler-contract)
               :code $ quote $ let
-                  *sent $ ref $ assert-type ([]) (List Dynamic)
+                  *sent $ ref $ assert-type ([]) (List respo.app.schema/Op)
                   handler $ dispatch-fn (_e d!)
-                    d! $ :: :clear
+                    d! $ respo.app.schema/Op :clear
                   props $ schema/DomProps :on-click $ Some handler
                   d! $ fn (op)
                     fn-type $ Fn *dispatch-op (-> Unit) (:features :io :state)
@@ -2312,7 +2322,7 @@
                 assert-type props schema/DomProps
                 assert= &unit $ handler (make-event) d!
                 assert=
-                  [] $ :: :clear
+                  [] $ respo.app.schema/Op :clear
                   , @*sent
               :tags $ #{} :unit
         'div $ %{} 'CodeEntry
@@ -2646,11 +2656,11 @@
             :capabilities :log
           :tests $ [] $ %{} 'TestEntry (:name |types-event-as-respo-event-and-dispatches-op)
             :code $ quote $ let
-                *sent $ ref $ assert-type ([]) (List Dynamic)
+                *sent $ ref $ assert-type ([]) (List respo.app.schema/Op)
                 handler $ event-fn (e d!)
                   let
                       v $ event-value e
-                    d! $ :: :toggle v
+                    d! $ respo.app.schema/Op :toggle v
                     , |ignored
                 props $ schema/DomProps :on-input $ Some handler
                 d! $ fn (op)
@@ -2664,7 +2674,7 @@
               assert-type props schema/DomProps
               assert= &unit $ handler (make-event) d!
               assert=
-                [] $ :: :toggle |hello
+                [] $ respo.app.schema/Op :toggle |hello
                 , @*sent
             :tags $ #{} :unit
         'event-value $ %{} 'CodeEntry
@@ -3256,11 +3266,11 @@
                   saved $ respo.cursor/CursorTestState :draft |saved :locked? true :message |m
                   dynamic-state $ pick-state
                     &{} :data $ {} $ :child saved
-                    :: 'Map 'Tag 'Dynamic
+                    Map Tag Dynamic
                     {}
                   nested-state $ pick-state
                     &{} :data $ [] saved
-                    :: 'List 'respo.cursor/CursorTestState
+                    List respo.cursor/CursorTestState
                     []
                 assert= true $ .some? $ try-struct->map
                   .unwrap $ get dynamic-state :child
@@ -3397,37 +3407,66 @@
             memo/with-memo-frame $ fn () $ render! target (render-tree) dispatch!
           :examples $ []
           :schema $ quote $ Fn (JsNullish respo.dom/DomElement)
-            Fn $ -> schema/Component
+            Fn (-> schema/Component) (:features :pass)
             Fn *dispatch-op (-> Unit) (:features :io :state)
             -> Unit
             :features :io :js-ffi :state
-          :tests $ [] $ %{} 'TestEntry (:name |failed-dom-render-retains-committed-memo)
-            :code $ quote $ let
-                calls $ ref 0
-                derive $ fn (value) (swap! calls inc) value
-                caught? $ ref false
-                component $ respo.schema/Component :name :empty :effects ([]) :listeners ([]) :tree None
-              memo/reset-component-caches!
-              memo/begin-memo-frame!
-              memo/memo-value-by :kept derive 1
-              memo/finish-memo-frame!
-              try
-                render-with!
-                    fn ()
-                      fn-type $ Fn
-                        -> $ JsNullish respo.dom/DomElement
-                        :features :js-ffi
-                      , nil
-                  fn () (memo/memo-value-by :new derive 2) component
-                  fn (op) &unit
-                fn (error) (assert= |[Respo/render!]-expected-mount-target error) (reset! caught? true)
-              assert= true @caught?
-              memo/begin-memo-frame!
-              assert= 1 $ memo/memo-value-by :kept derive 1
-              memo/finish-memo-frame!
-              assert= 2 @calls
-              memo/reset-component-caches!
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |failed-dom-render-retains-committed-memo)
+              :code $ quote $ let
+                  run-probe $ fn ()
+                    fn-type $ Fn (-> Unit) (:features :erased-cache :io :js-ffi :state)
+                    let
+                        calls $ ref 0
+                        derive $ fn (value)
+                          fn-type $ Fn Number (-> Number) (:features :state)
+                          swap! calls inc
+                          , value
+                        component $ respo.schema/Component :name :empty :effects ([]) :listeners ([]) :tree None
+                        noop-dispatch! $ fn (_op)
+                          fn-type $ Fn *dispatch-op (-> Unit) (:features :io :state)
+                          , &unit
+                      memo/reset-component-caches!
+                      memo/begin-memo-frame!
+                      memo/memo-value-by :kept derive 1
+                      memo/finish-memo-frame!
+                      if
+                        &= (&get-calcit-backend) :js
+                        match
+                          try-js $ render-with! nil
+                            fn ()
+                              fn-type $ Fn (-> schema/Component) (:features :erased-cache :state)
+                              memo/memo-value-by :new derive 2
+                              , component
+                            , noop-dispatch!
+                          (:ok _) (assert |expected-nil-target-failure false)
+                          (:err _) &unit
+                        do (memo/begin-memo-frame!) (memo/memo-value-by :new derive 2) (memo/abort-memo-frame!)
+                      memo/begin-memo-frame!
+                      assert= 1 $ memo/memo-value-by :kept derive 1
+                      memo/finish-memo-frame!
+                      assert= 2 @calls
+                      memo/reset-component-caches!
+                run-probe
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |[Respo/render!]-expected-mount-target) (:name |rejects-nil-mount-target-with-stateful-builder)
+              :code $ quote $ let
+                  *count $ ref 0
+                  null-target $ fn ()
+                    fn-type $ Fn
+                      -> $ JsNullish respo.dom/DomElement
+                      :features :js-ffi
+                    , nil
+                  build-tree $ fn ()
+                    fn-type $ Fn (-> schema/Component) (:features :state)
+                    swap! *count inc
+                    respo.schema/Component :name :empty :effects ([]) :listeners ([]) :tree None
+                  noop-dispatch! $ fn (_op)
+                    fn-type $ Fn *dispatch-op (-> Unit) (:features :io :state)
+                    , &unit
+                memo/reset-component-caches!
+                render-with! (null-target) build-tree noop-dispatch!
+              :tags $ #{} :unit
         'rerender-app! $ %{} 'CodeEntry
           :doc "|Diffs the new element against the global element and patches the DOM. Used internally by render!. Browser-only (needs a DOM mount target); usage: `rerender-app! mount-target (comp-demo) *dispatch-fn`"
           :code $ quote $ defn rerender-app! (target element *dispatch-fn)
@@ -3640,25 +3679,51 @@
                   raise $ str "|[Respo] expected states as a map, got: " $ str states
           :examples $ [] $ quote
             state-cursor $ >> ({}) :todolist
-          :schema $ quote $ Fn Dynamic
+          :schema $ quote $ Fn StateInput
             -> $ List schema/CoordKey
+            :generics StateInput
             :features :erased-cache :js-ffi
             :open :decode
-          :tests $ [] $ %{} 'TestEntry (:name |reads-cursor)
-            :code $ quote $ do
-              assert= ([])
-                state-cursor $
-                  fn ()
-                    fn-type $ Fn
-                      -> $ JsNullish Number
-                      :features :js-ffi
-                    , nil
-              assert= ([])
-                state-cursor $ &{} :data 1
-              assert= ([] :tasks |task-1)
-                state-cursor $ >>
-                  >> ({}) :tasks
-                  , |task-1
+          :tests $ []
+            %{} 'TestEntry (:name |reads-cursor)
+              :code $ quote $ do
+                assert= ([])
+                  state-cursor $
+                    fn ()
+                      fn-type $ Fn
+                        -> $ JsNullish Number
+                        :features :js-ffi
+                      , nil
+                assert= ([])
+                  state-cursor $ &{} :data 1
+                assert= ([] :tasks |task-1)
+                  state-cursor $ >>
+                    >> ({}) :tasks
+                    , |task-1
+            %{} 'TestEntry (:name |mixed-paths-extra-fields-and-missing-states)
+              :code $ quote $ let
+                  root $ {}
+                    :data $ schema/state-value |root-data
+                    :extra $ schema/state-value 99
+                    :panel $ schema/state-value $ {}
+                      |row-1 $ schema/state-value $ {}
+                        7 $ schema/state-value $ {} (:data |leaf) (:meta true)
+                  leaf-branch $ >>
+                    >> (>> root :panel) |row-1
+                    , 7
+                  missing-branch $ >> leaf-branch :absent
+                assert= ([] :panel |row-1 7) (state-cursor leaf-branch)
+                assert= ([] :panel |row-1 7 :absent) (state-cursor missing-branch)
+                assert= |leaf $ pick-state leaf-branch 'String |fallback
+                assert= |fallback $ pick-state missing-branch 'String |fallback
+                assert=
+                  Some $ schema/state-value true
+                  get leaf-branch :meta
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|[Respo] expected states cursor as a list") (:name |rejects-non-list-cursor)
+              :code $ quote $ state-cursor
+                {} $ :cursor :not-a-list
+              :tags $ #{} :unit
         'strong $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro strong (props & children)
             quasiquote $ respo.core/create-element :strong ~props ~@children
@@ -3699,11 +3764,10 @@
           :tests $ []
             %{} 'TestEntry (:name |paste-event-prop)
               :code $ quote $ let
-                  handler $ fn (event dispatch!) &unit
-                  element $ textarea $ {} (:on-paste handler)
-                assert= handler $
-                  get (:event element) :paste
-                  , .unwrap
+                  handler $ event-fn (_event _dispatch!) &unit
+                  element $ textarea $ {}
+                    :on-paste $ respo.schema/state-value handler
+                assert= handler $ .unwrap $ get (:event element) :paste
                 assert= ([]) (:attrs element)
               :tags $ #{} :unit
             %{} 'TestEntry (:name |accepts-props-from-a-variable-map)
@@ -5023,17 +5087,15 @@
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |preserves-root-and-legacy-branches)
             :code $ quote $ let
-                states $ decode-map-as
-                  {} (:extra |keep)
-                    |panel $
-                      fn ()
-                        fn-type $ Fn
-                          -> $ JsNullish Number
-                          :features :js-ffi
-                        , nil
-                  Map respo.schema/CoordKey Dynamic
-                cursor $ [] |panel 7
+                states $ assert-type
+                  {}
+                    :extra $ respo.schema/state-value |keep
+                    |panel $ respo.schema/state-value $ {}
+                  Map respo.schema/CoordKey respo.schema/StateValue
+                cursor $ assert-type ([] |panel 7) (List respo.schema/CoordKey)
+                missing-cursor $ assert-type ([] :missing 7) (List respo.schema/CoordKey)
               assert= (update-state-tree states cursor false) (update-state-map states cursor false)
+              assert= (update-state-tree states missing-cursor true) (update-state-map states missing-cursor true)
               assert=
                 update-state-tree states ([]) 0
                 update-state-map states ([]) 0
@@ -5061,20 +5123,20 @@
           :tests $ []
             %{} 'TestEntry (:name |preserves-nested-edn-keys)
               :code $ quote $ let
-                  states $ decode-map-as
-                    {} $ :extra |keep
-                    Map respo.schema/CoordKey Dynamic
+                  states $ assert-type
+                    {} $ :extra $ respo.schema/state-value |keep
+                    Map respo.schema/CoordKey respo.schema/StateValue
                   cursor $ [] :root false
                 assert= (update-state-tree states cursor true) (update-state-map-path states cursor true)
                 assert=
                   update-state-tree states ([]) false
                   update-state-map-path states ([]) false
               :tags $ #{} :unit
-            %{} 'TestEntry (:expect-trap true) (:name |rejects-bool-root)
+            %{} 'TestEntry (:expect-trap "|expected union :CoordKey") (:name |rejects-bool-root)
               :code $ quote $ let
-                  states $ decode-map-as
-                    {} $ :extra |keep
-                    Map respo.schema/CoordKey Dynamic
+                  states $ assert-type
+                    {} $ :extra $ respo.schema/state-value |keep
+                    Map respo.schema/CoordKey respo.schema/StateValue
                 update-state-map-path states ([] false) true
               :tags $ #{} :unit
         'update-state-tree $ %{} 'CodeEntry (:doc |)
@@ -6082,7 +6144,10 @@
           :tests $ [] $ %{} 'TestEntry (:name |discards-only-failed-frame)
             :code $ quote $ let
                 calls $ ref 0
-                derive $ fn (value) (swap! calls inc) value
+                derive $ fn (value)
+                  fn-type $ Fn Number (-> Number) (:features :state)
+                  swap! calls inc
+                  , value
               reset-component-caches!
               begin-memo-frame!
               memo-value-by :committed derive 1
@@ -6139,7 +6204,12 @@
             :code $ quote $ let
                 expected $ respo.schema/Component :name :probe :effects ([]) :listeners ([]) :tree None
                 calls $ ref 0
-                build $ fn (number text) (swap! calls inc) (assert= 42 number) (assert= |probe text) expected
+                build $ fn (number text)
+                  fn-type $ Fn Number String (-> respo.schema/Component) (:features :state)
+                  swap! calls inc
+                  assert= 42 number
+                  assert= |probe text
+                  , expected
                 actual $ call-component build $ fn () (build 42 |probe)
               assert |same-component $ identical? expected actual
               assert= 1 @calls
@@ -6224,22 +6294,14 @@
                 assert= 0 $ component-cache-size
                 reset-component-caches!
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |requires-frame-and-preserves-nil-rejection)
-              :code $ quote $ let
-                  caught $ ref 0
-                reset-component-caches!
-                begin-memo-frame!
-                try
-                  data-key $
-                    fn ()
-                      fn-type $ Fn
-                        -> $ JsNullish Number
-                        :features :js-ffi
-                      , nil
-                  fn (error) (assert= |[Respo/data-list->]-expected-non-nil-data-key error) (swap! caught inc)
-                abort-memo-frame!
-                assert= 1 @caught
-                reset-component-caches!
+            %{} 'TestEntry (:expect-trap |[Respo/data-list->]-expected-non-nil-data-key) (:name |requires-frame-and-preserves-nil-rejection)
+              :code $ quote $ do (reset-component-caches!) (begin-memo-frame!)
+                data-key $
+                  fn ()
+                    fn-type $ Fn
+                      -> $ JsNullish Number
+                      :features :js-ffi
+                    , nil
               :tags $ #{} :unit
             %{} 'TestEntry (:expect-trap |[Respo/data-list->]-requires-managed-memo-frame) (:name |requires-managed-memo-frame)
               :code $ quote $ do (reset-component-caches!) (data-key false)
@@ -6432,7 +6494,9 @@
           :tests $ [] $ %{} 'TestEntry (:name |caches-only-valid-components)
             :code $ quote $ let
                 calls $ ref 0
-                build $ fn (value) (swap! calls inc)
+                build $ fn (value)
+                  fn-type $ Fn Number (-> respo.schema/Component) (:features :state)
+                  swap! calls inc
                   respo.schema/Component :name
                     to-tag $ str |counted- value
                     , :effects ([]) :listeners ([]) :tree None
@@ -6466,14 +6530,12 @@
             :features :erased-cache :js-ffi :state
             :open :decode
         'memo-entry-args $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn memo-entry-args (entry)
-            :args $ assert-type entry MemoEntry
+          :code $ quote $ defn memo-entry-args (entry) (:args entry)
           :examples $ []
           :schema $ quote $ Fn MemoEntry
             -> $ List respo.schema/StateValue
         'memo-entry-value $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn memo-entry-value (entry)
-            :value $ assert-type entry MemoEntry
+          :code $ quote $ defn memo-entry-value (entry) (:value entry)
           :examples $ []
           :schema $ quote $ Fn MemoEntry (-> respo.schema/StateValue)
         'memo-frame-contains? $ %{} 'CodeEntry (:doc |)
@@ -6570,7 +6632,11 @@
             %{} 'TestEntry (:name |caches-values-and-prunes-frames)
               :code $ quote $ let
                   calls $ ref 0
-                  derive $ fn (value) (swap! calls inc)
+                  derive $ fn (value)
+                    fn-type $ Fn Number
+                      -> $ Map Tag Number
+                      :features :state
+                    swap! calls inc
                     {} $ :value value
                 reset-component-caches!
                 begin-memo-frame!
@@ -6621,16 +6687,29 @@
               :code $ quote $ let
                   inner-calls $ ref 0
                   outer-calls $ ref 0
-                  inner $ fn (value) (swap! inner-calls inc)
+                  inner $ fn (value)
+                    fn-type $ Fn Number
+                      -> $ Map Tag Number
+                      :features :state
+                    swap! inner-calls inc
                     {} $ :value value
-                  middle $ fn (value) (memo-value-by :inner inner value)
-                  outer $ fn (version) (swap! outer-calls inc) (memo-value-by :middle middle 7)
+                  middle $ fn (value)
+                    fn-type $ Fn Number
+                      -> $ Map Tag Number
+                      :features :erased-cache :state
+                    memo-value-by :inner inner value
+                  outer $ fn (_version)
+                    fn-type $ Fn Number
+                      -> $ Map Tag Number
+                      :features :erased-cache :state
+                    swap! outer-calls inc
+                    memo-value-by :middle middle 7
                 reset-component-caches!
                 begin-memo-frame!
                 memo-value-by :outer outer 0
                 finish-memo-frame!
                 &doseq
-                  frame $ range 4
+                  _frame $ range 4
                   begin-memo-frame!
                   memo-value-by :outer outer 0
                   finish-memo-frame!
@@ -6648,7 +6727,11 @@
             %{} 'TestEntry (:name |outside-frames-do-not-grow-cache)
               :code $ quote $ let
                   calls $ ref 0
-                  derive $ fn (value) (swap! calls inc)
+                  derive $ fn (value)
+                    fn-type $ Fn Number
+                      -> $ Map Tag Number
+                      :features :state
+                    swap! calls inc
                     {} $ :value value
                 reset-component-caches!
                 &doseq
@@ -6670,9 +6753,12 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |changed-parent-prunes-removed-dependencies)
               :code $ quote $ let
-                  inner $ fn (value) value
+                  inner $ fn (value)
+                    fn-type $ Fn Number $ -> Number
+                    , value
                   outer $ fn (visible?)
-                    if (assert-type visible? Bool) (memo-value-by :inner inner 1) 0
+                    fn-type $ Fn Bool (-> Number) (:features :erased-cache :state)
+                    if visible? (memo-value-by :inner inner 1) 0
                 reset-component-caches!
                 begin-memo-frame!
                 memo-value-by :outer outer true
@@ -6690,31 +6776,45 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |failed-callback-restores-dependency-stack)
               :code $ quote $ let
-                  bad $ fn () $ raise |memo-failure
-                  good $ fn (value) value
-                reset-component-caches!
-                begin-memo-frame!
-                try (memo-value-by :bad bad)
-                  fn (error) (assert= |memo-failure error)
-                when
-                  not= (&get-calcit-backend) :js
-                  abort-memo-frame!
-                  begin-memo-frame!
-                assert= ([]) @*memo-dependency-stack
-                memo-value-by :good good 1
-                finish-memo-frame!
-                assert= 1 $ component-cache-size
-                begin-memo-frame!
-                memo-value-by :good good 1
-                finish-memo-frame!
-                assert= 1 $ component-cache-size
-                reset-component-caches!
+                  run-probe $ fn ()
+                    fn-type $ Fn (-> Unit) (:features :erased-cache :js-ffi :state)
+                    let
+                        bad $ fn ()
+                          fn-type $ Fn $ -> Number
+                          raise |memo-failure
+                        good $ fn (value)
+                          fn-type $ Fn Number $ -> Number
+                          , value
+                      reset-component-caches!
+                      begin-memo-frame!
+                      if
+                        &= (&get-calcit-backend) :js
+                        match
+                          try-js $ memo-value-by :bad bad
+                          (:ok _) (assert |expected-memo-failure false)
+                          (:err _) &unit
+                        do (abort-memo-frame!) (begin-memo-frame!)
+                      assert= ([]) @*memo-dependency-stack
+                      memo-value-by :good good 1
+                      finish-memo-frame!
+                      assert= 1 $ component-cache-size
+                      begin-memo-frame!
+                      memo-value-by :good good 1
+                      finish-memo-frame!
+                      assert= 1 $ component-cache-size
+                      reset-component-caches!
+                run-probe
               :tags $ #{} :unit
             %{} 'TestEntry (:name |parent-hit-keeps-current-frame-child)
               :code $ quote $ let
                   calls $ ref 0
-                  child $ fn (value) (swap! calls inc) value
-                  outer $ fn () $ memo-value-by :child child 1
+                  child $ fn (value)
+                    fn-type $ Fn Number (-> Number) (:features :state)
+                    swap! calls inc
+                    , value
+                  outer $ fn ()
+                    fn-type $ Fn (-> Number) (:features :erased-cache :state)
+                    memo-value-by :child child 1
                 reset-component-caches!
                 begin-memo-frame!
                 memo-value-by :outer outer
@@ -6735,10 +6835,14 @@
               :code $ quote $ let
                   calls-a $ ref 0
                   calls-b $ ref 0
-                  fn-a $ fn (v) (swap! calls-a inc)
-                    &+ (assert-type v Number) 10
-                  fn-b $ fn (v) (swap! calls-b inc)
-                    &+ (assert-type v Number) 20
+                  fn-a $ fn (v)
+                    fn-type $ Fn Number (-> Number) (:features :state)
+                    swap! calls-a inc
+                    &+ v 10
+                  fn-b $ fn (v)
+                    fn-type $ Fn Number (-> Number) (:features :state)
+                    swap! calls-b inc
+                    &+ v 20
                 reset-component-caches!
                 begin-memo-frame!
                 &doseq
@@ -6800,6 +6904,15 @@
                   assert= 3 @calls
                 finish-memo-frame!
                 reset-component-caches!
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |memo-failure) (:name |propagates-callback-trap)
+              :code $ quote $ let
+                  bad $ fn ()
+                    fn-type $ Fn $ -> Number
+                    raise |memo-failure
+                reset-component-caches!
+                begin-memo-frame!
+                memo-value-by :bad bad
               :tags $ #{} :unit
         'memo-value-with-args $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn memo-value-with-args (key f args compute)
@@ -6930,7 +7043,7 @@
           :schema $ quote $ Fn MemoEntry (-> Unit) (:features :state)
           :tags $ #{} :internal
         'with-memo-frame $ %{} 'CodeEntry
-          :doc "|Build or render any result inside one managed memo frame. Commit only after the callback returns; abort on escaping errors. Nested calls reuse the active outer frame instead of resetting it. Use for SSR or custom renderers; the outermost caller owns commit/abort."
+          :doc "|Build or render any result inside one managed memo frame. Commit only after the callback returns; abort on escaping errors. Nested calls reuse the active outer frame instead of resetting it. The synchronous callback uses `(:features :pass)` so its `:state` or `:io` effects are forwarded to the caller without forcing pure builders to declare `:io`."
           :code $ quote $ defn with-memo-frame (build)
             if @*memo-frame-active? (build)
               do (begin-memo-frame!)
@@ -6948,31 +7061,61 @@
                     , value
           :examples $ []
           :schema $ quote $ Fn
-            Fn (-> Value) (:features :js-ffi :state)
+            Fn (-> Value) (:features :pass)
             -> Value
             :generics Value
             :features :js-ffi :state
-          :tests $ [] $ %{} 'TestEntry
-            :name |nested-scopes-preserve-outer-keys-and-return-value
-            :code $ quote $ let
-                output $ with-memo-frame $ fn ()
-                  let
-                      root-id $ data-key false
-                      child-id $ with-memo-frame $ fn ()
-                        data-key $ [] 1 2
-                    assert= root-id $ data-key false
-                    [] root-id child-id
-              assert= 2 $ component-cache-size
-              begin-memo-frame!
-              assert=
-                .unwrap $ get output 1
-                data-key $ [] 1 2
-              assert=
-                .unwrap $ get output 0
-                data-key false
-              finish-memo-frame!
-              reset-component-caches!
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry
+              :name |nested-scopes-preserve-outer-keys-and-return-value
+              :code $ quote $ let
+                  output $ with-memo-frame $ fn ()
+                    let
+                        root-id $ data-key false
+                        child-id $ with-memo-frame $ fn ()
+                          data-key $ [] 1 2
+                      assert= root-id $ data-key false
+                      [] root-id child-id
+                assert= 2 $ component-cache-size
+                begin-memo-frame!
+                assert=
+                  .unwrap $ get output 1
+                  data-key $ [] 1 2
+                assert=
+                  .unwrap $ get output 0
+                  data-key false
+                finish-memo-frame!
+                reset-component-caches!
+              :tags $ #{} :unit
+            %{} 'TestEntry
+              :name |forwards-state-and-io-effects-while-retaining-type
+              :code $ quote $ let
+                  *count $ ref 0
+                  pure-run $ fn ()
+                    fn-type $ Fn
+                      -> $ Map Tag Number
+                      :features :state
+                    with-memo-frame $ fn ()
+                      fn-type $ Fn
+                        -> $ Map Tag Number
+                        :features :state
+                      swap! *count inc
+                      {} $ :hits @*count
+                  io-run $ fn ()
+                    fn-type $ Fn (-> Number) (:features :io :state)
+                    with-memo-frame $ fn ()
+                      fn-type $ Fn (-> Number) (:features :io :state)
+                      if false (println |unreachable) &unit
+                      swap! *count inc
+                      , @*count
+                  m $ pure-run
+                  n $ io-run
+                assert-type m $ Map Tag Number
+                assert-type n Number
+                assert= (Some 1) (get m :hits)
+                assert= 2 n
+                reset-component-caches!
+              :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns respo.memo
           :require $ respo.util.detect :refer $ component?
@@ -7409,8 +7552,10 @@
                         :features :js-ffi
                       , nil
                   inner $ .assoc plain :ref $ fn (target)
+                    fn-type $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                     respo.core/append-dynamic! log $ [] :ref target
                   watch $ respo.schema/Effect :name :effect-watch :coord ([]) :args ([]) :method $ fn (_args params)
+                    fn-type $ Fn (List respo.schema/StateValue) respo.schema/EffectParams $ -> Unit
                     let
                         action $ :action params
                         target $ :target params
@@ -8622,7 +8767,9 @@
           :schema $ quote $ Fn Value (-> Value) (:generics Value)
           :tests $ [] $ %{} 'TestEntry (:name |preserves-mixed-and-empty-pair-lists)
             :code $ quote $ let
-                callback $ fn (value) value
+                callback $ fn (value)
+                  fn-type $ Fn Number $ -> Number
+                  , value
                 pairs $ [] ([] :id |probe) ([] :count 42) ([] :handler callback)
                   [] :missing $
                     fn ()
@@ -9890,7 +10037,9 @@
                         -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
                         :features :js-ffi
                       , nil
-                  run! $ fn (_target) &unit
+                  run! $ fn (_target)
+                    fn-type $ Fn respo.dom/DomElement $ -> Unit
+                    , &unit
                   patches $ [] (DomPatch :replace-prop coord n-coord :title |next) (DomPatch :add-prop coord n-coord :title |new) (DomPatch :rm-prop coord n-coord :title) (DomPatch :add-style coord n-coord :color |red) (DomPatch :replace-style coord n-coord :color |blue) (DomPatch :rm-style coord n-coord :color) (DomPatch :set-event coord n-coord :click) (DomPatch :rm-event coord n-coord :click) (DomPatch :add-element coord n-coord element) (DomPatch :rm-element coord n-coord) (DomPatch :replace-element coord n-coord element) (DomPatch :append-element coord n-coord element) (DomPatch :move-element n-coord 0 None) (DomPatch :effect-mount coord n-coord run!) (DomPatch :effect-unmount coord n-coord run!) (DomPatch :effect-update coord n-coord run!) (DomPatch :effect-before-update coord n-coord run!)
                 assert |all-variants-construct $ = 17 $ count patches
                 match (&list:nth patches 16)
@@ -10048,7 +10197,7 @@
           :examples $ []
           :schema $ quote UnionDef
         'States $ %{} 'CodeEntry
-          :doc "|组件 states 树的类型别名 Map Dynamic Dynamic；:cursor 存当前路径，:data 存组件状态，其余键是子分支。此名称仅用于类型，不是运行时空 Map。"
+          :doc "|组件 states 树的类型别名 Map respo.schema/StateValue respo.schema/StateValue；:cursor 存当前路径，:data 存组件状态，其余键是子分支。此名称仅用于类型，不是运行时空 Map。"
           :code $ quote $ deftype States (Map respo.schema/StateValue respo.schema/StateValue)
           :examples $ []
         'StyleKey $ %{} 'CodeEntry (:doc |)
@@ -10187,7 +10336,7 @@
                 {} $ :click $ fn (_event _dispatch!) &unit
               , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :js-ffi) (:open :decode)
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi) (:open :decode)
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! (root-host html-host)
             assert |typed-DOM-host-traverses-nested-child $ = &unit $ compare-to-dom!
@@ -10417,14 +10566,16 @@
           :tests $ [] $ %{} 'TestEntry (:name |preserves-callback-and-null)
             :code $ quote $ let
                 element $ respo.core/span $ {}
-                callback $ fn () &unit
-                events $ {} (:click callback)
-                  :focus $
-                    fn ()
-                      fn-type $ Fn
-                        -> $ JsNullish respo.schema/EventHandler
-                        :features :js-ffi
-                      , nil
+                callback $ respo.core/event-fn (_e _d!) &unit
+                null-handler $ fn ()
+                  fn-type $ Fn
+                    -> $ JsNullish respo.schema/EventHandler
+                    :features :js-ffi
+                  , nil
+                events $ assert-type
+                  {} (:click callback)
+                    :focus $ null-handler
+                  Map Tag $ JsNullish respo.schema/EventHandler
                 changed $ with-fixture-events element events
               assert= events $ :event changed
               assert= 0 $ count $ :event element
@@ -10803,33 +10954,22 @@
           :examples $ []
           :schema $ quote $ Fn schema/ChildPair (-> schema/NodeValue)
         'component-effects $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn component-effects (value)
-            let
-                component $ assert-type value schema/Component
-              :effects component
+          :code $ quote $ defn component-effects (value) (:effects value)
           :examples $ []
           :schema $ quote $ Fn schema/Component
             -> $ List schema/Effect
         'component-listeners $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn component-listeners (value)
-            let
-                component $ assert-type value schema/Component
-              :listeners component
+          :code $ quote $ defn component-listeners (value) (:listeners value)
           :examples $ []
           :schema $ quote $ Fn schema/Component
             -> $ List schema/RespoListener
         'component-name $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn component-name (value)
-            let
-                component $ assert-type value schema/Component
-              :name component
+          :code $ quote $ defn component-name (value) (:name value)
           :examples $ []
           :schema $ quote $ Fn schema/Component (-> Tag)
         'component-tree $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn component-tree (value)
-            let
-                component $ assert-type value schema/Component
-              (:tree component) .map respo.util.detect/render-node-value
+            (:tree value) .map respo.util.detect/render-node-value
           :examples $ []
           :schema $ quote $ Fn schema/Component
             -> $ Option schema/NodeValue
@@ -10865,26 +11005,17 @@
               assert= false $ respo.util.detect/component? $ Result :ok 1
             :tags $ #{} :regression :unit
         'effect-args $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn effect-args (value)
-            let
-                effect $ assert-type value schema/Effect
-              :args effect
+          :code $ quote $ defn effect-args (value) (:args value)
           :examples $ []
           :schema $ quote $ Fn schema/Effect
             -> $ List schema/StateValue
         'effect-method $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn effect-method (value)
-            let
-                effect $ assert-type value schema/Effect
-              :method effect
+          :code $ quote $ defn effect-method (value) (:method value)
           :examples $ []
           :schema $ quote $ Fn schema/Effect
             -> $ Fn (List schema/StateValue) schema/EffectParams $ -> Unit
         'effect-name $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn effect-name (value)
-            let
-                effect $ assert-type value schema/Effect
-              :name effect
+          :code $ quote $ defn effect-name (value) (:name value)
           :examples $ []
           :schema $ quote $ Fn schema/Effect (-> Tag)
         'effect? $ %{} 'CodeEntry
@@ -10899,8 +11030,8 @@
           :tests $ [] $ %{} 'TestEntry (:name |absence-migration-nominal-identity)
             :code $ quote $ do
               assert= true $ respo.util.detect/effect? $ respo.schema/Effect :name :probe :coord ([]) :args ([]) :method
-                fn (coord args)
-                  fn-type $ Fn (List Dynamic) schema/EffectParams $ -> Unit
+                fn (_coord _args)
+                  fn-type $ Fn (List schema/StateValue) schema/EffectParams $ -> Unit
                   , &unit
               assert= false $ respo.util.detect/effect? $ respo.schema/Component :name :probe :effects ([]) :listeners ([])
               assert= false $ respo.util.detect/effect? $
@@ -10916,10 +11047,7 @@
               assert= false $ respo.util.detect/effect? $ Result :ok 1
             :tags $ #{} :regression :unit
         'element-attrs $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn element-attrs (value)
-            let
-                element $ assert-type value schema/Element
-              :attrs element
+          :code $ quote $ defn element-attrs (value) (:attrs value)
           :examples $ []
           :schema $ quote $ Fn schema/Element
             -> $ List $ Tuple Tag schema/AttrValue
@@ -10930,10 +11058,7 @@
             -> $ List schema/ChildPair
         'element-event $ %{} 'CodeEntry
           :doc "|返回元素事件表，保留已有 nil/undefined handler 的语义；消费者在调用前排除 nullish 值。"
-          :code $ quote $ defn element-event (value)
-            let
-                element $ assert-type value schema/Element
-              :event element
+          :code $ quote $ defn element-event (value) (:event value)
           :examples $ []
           :schema $ quote $ Fn schema/Element
             -> $ Map Tag $ JsNullish schema/EventHandler
@@ -10953,10 +11078,7 @@
           :schema $ quote $ Fn schema/Element
             -> $ JsNullish $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
         'element-style $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn element-style (value)
-            let
-                element $ assert-type value schema/Element
-              :style element
+          :code $ quote $ defn element-style (value) (:style value)
           :examples $ []
           :schema $ quote $ Fn schema/Element
             -> $ List $ Tuple schema/StyleKey schema/CssValue
@@ -11026,10 +11148,7 @@
               :code $ quote $ expect-function :invalid |expected-callback
               :tags $ #{} :unit
         'listener-handler $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn listener-handler (value)
-            let
-                listener $ assert-type value schema/RespoListener
-              :handler listener
+          :code $ quote $ defn listener-handler (value) (:handler value)
           :examples $ []
           :schema $ quote $ Fn schema/RespoListener
             -> $ Fn Any
@@ -11164,6 +11283,7 @@
         'AttributeScalar $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion AttributeScalar String Tag Symbol Number Bool
           :examples $ []
+          :schema $ quote UnionDef
         'capitalize-ascii $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn capitalize-ascii (s)
             if (empty? s) s $ let
@@ -11875,6 +11995,9 @@
           :tests $ []
             %{} 'TestEntry (:name |filters-internal-and-empty-properties)
               :code $ quote $ let
+                  noop-ref $ fn (_target)
+                    fn-type $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                    , &unit
                   attrs $ pick-attrs $ {} (:value |string) (:title |ok) (:data-id |x)
                     :on-click $ fn () &unit
                     :data-empty $
@@ -11884,24 +12007,28 @@
                           :features :js-ffi
                         , nil
                     :style $ {} $ :color |red
-                    :ref $ fn (_target) &unit
+                    :ref noop-ref
                 assert |attributes-are-filtered $ &=
                   [] ([] :data-id |x) ([] :title |ok) ([] :value |string)
                   , attrs
               :tags $ #{} :unit
             %{} 'TestEntry (:name |preserves-falsy-attributes-and-order)
-              :code $ quote $ assert=
-                [] ([] :data-empty |) ([] :data-false false) ([] :data-zero 0) ([] :title |ok)
-                pick-attrs $ {} (:title |ok) (:data-zero 0) (:data-false false) (:data-empty |)
-                  :data-nil $
-                    fn ()
-                      fn-type $ Fn
-                        -> $ JsNullish Number
-                        :features :js-ffi
-                      , nil
-                  :on-click $ fn () &unit
-                  :style $ {} $ :color |red
-                  :ref $ fn (_target) &unit
+              :code $ quote $ let
+                  noop-ref $ fn (_target)
+                    fn-type $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                    , &unit
+                assert=
+                  [] ([] :data-empty |) ([] :data-false false) ([] :data-zero 0) ([] :title |ok)
+                  pick-attrs $ {} (:title |ok) (:data-zero 0) (:data-false false) (:data-empty |)
+                    :data-nil $
+                      fn ()
+                        fn-type $ Fn
+                          -> $ JsNullish Number
+                          :features :js-ffi
+                        , nil
+                    :on-click $ fn () &unit
+                    :style $ {} $ :color |red
+                    :ref noop-ref
               :tags $ #{} :attribute-sort :unit
         'pick-event $ %{} 'CodeEntry
           :doc "|Extracts event listeners from a properties map. Handles both :on map and on-* keys."

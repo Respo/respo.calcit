@@ -53,11 +53,11 @@ Respo 里剩下的 `Dynamic` 大多不是“还没来得及写”，而是当前
 
 | API | schema | 说明 |
 | --- | --- | --- |
-| `div` 等元素函数 | `Fn PropsInput & Dynamic (-> Element)`，`:generics PropsInput` | props 接受 `nil`、`Map Tag _` 或 `respo.schema/DomProps`；子节点是 `Element`、`Component` 或 `nil` |
-| `create-element` | `Fn Tag PropsInput & Dynamic (-> Element)` | 同上，第一个参数是标签名 |
-| `<>` | `Fn String & TextStyle (-> Element)` | 第一个参数是文本；可选第二个参数是 `respo.schema/TextStyle`：class-name 字符串或 `Map Tag CssValue`。传入的样式 def 要写 `Map Tag respo.schema/CssValue` schema，裸 `Map` 会被拒绝 |
-| `list->` | `Fn PropsInput (List (List Dynamic)) (-> Element)` | 子节点是 `[key child]` 对，key 为 Tag、String 或 Number |
-| `for-keyed` | `Fn (List T) (Fn T (-> K)) (Fn T Number (-> Dynamic)) (-> (List (List Dynamic)))`，`:generics T K` | items 和 key-fn 是精确泛型；渲染结果仍是开放的子节点 |
+| `div` 等元素宏 / `create-element-list` | 宏展开到 `Fn Tag PropsInput (List (JsNullish ChildNode)) (-> Element)` | props 接受 `nil`、`Map Tag _` 或 `respo.schema/DomProps`（内联 `:style` 字面量会在宏期做键值类型检查）；子节点受 `respo.schema/ChildNode`（`Element`、`Component`、`RenderNode` 或 `Option`）静态约束 |
+| `<>` | 宏，生成 `Element`（可选 `respo.schema/TextStyle`） | 第一个参数是文本；可选第二个参数为 class-name 字符串或 `Map StyleKey CssValue` |
+| `keyed->` / `create-keyed-element` | `Fn PropsInput (List ChildPair) (-> Element)` | 受检的 keyed 列表入口，配合 `keyed-element` 与 `keyed-component` 构造 `respo.schema/ChildPair` |
+| `list->` | `Fn PropsInput (List Pair) (-> Element)`，`:generics PropsInput Pair` | 开放兼容的 `[key child]` 列表入口，边界用 `read-coord-key` 检查 `CoordKey` |
+| `for-keyed` | `Fn (List T) (Fn T (-> K)) (Fn T Number (-> Child)) (-> (List (Tuple K Child)))` | items、key-fn 与子节点类型保持泛型关联 |
 | `defcomp` | 宏，生成 `Fn … (-> Component)` | 组件参数的类型写在组件定义的 schema 上 |
 | `space-x` / `space-y` | `Fn CssValue (-> Component)` | 水平或垂直间隔；Number 按像素，String / Tag 原样使用 |
 | `comp-space` / `=<` | `Fn Dynamic Dynamic (-> Component)` | 已标记 `:deprecated`，改用 `space-x` / `space-y`。用 `nil` 表示不设的写法无法写类型，而且非 nil 的宽度优先，`=< 0 16` 得到的是宽 0 |
@@ -79,19 +79,17 @@ props Map 和 `:style` Map 的值同样可以是 `Option`：`Option :some v` 取
 
 | API | schema | 说明 |
 | --- | --- | --- |
-| `>>` | `Fn Dynamic respo.schema/CoordKey (-> respo.schema/States)` | 从父 states 取出子分支，并把 key 追加到 `:cursor` |
+| `>>` | `Fn StateInput respo.schema/CoordKey (-> respo.schema/States)`，`:generics StateInput` | 从父 states 取出子分支，并把 `CoordKey` 追加到 `:cursor` |
+| `data-states` | `Fn StateInput Key (-> respo.schema/States)`，`:generics StateInput Key` | 数据检视器分支投影，保留异构业务 key 与原始身份 |
 | `as-states-map` | `Fn Dynamic (-> respo.schema/States)` | 在开放边界校验 states：nil 视为空 map，不是 map 时报错 |
-| `state-cursor` | `Fn Dynamic (-> (List CoordKey))` | 读取 cursor 并逐项检查成 `CoordKey`；缺失或 nil 时返回空列表 |
+| `state-cursor` | `Fn StateInput (-> (List CoordKey))`，`:generics StateInput` | 读取 cursor 并逐项检查成 `CoordKey`；缺失或 nil 时返回空列表 |
 | `pick-state` | 宏，`pick-state states TypeExpr default` | 返回值的类型就是 `TypeExpr`，这是把组件状态接回精确类型的位置 |
+| `respo.cursor/update-state-map` | `Fn (Map CoordKey StateValue) (List CoordKey) State (-> (Map CoordKey StateValue))` | 在 `CoordKey` 状态根 Map 上更新并保持根 Map 类型 |
+| `respo.cursor/update-state-map-path` | `Fn (Map CoordKey StateValue) (List Key) State (-> (Map CoordKey StateValue))` | 保留 `CoordKey` 根 Map 类型，同时允许首段之后的嵌套路径使用异构键（如 `Bool`） |
 
-`respo.schema/States` 是 `Map Dynamic Dynamic` 的类型名，可以用在 store 的字段上，
-例如 `:states 'respo.schema/States`。它只是别名，不校验内部结构。`update-state-tree` 系列为了兼容
-非 map 的旧状态仍返回 `Dynamic`，写回这样的字段前用 `as-states-map` 收窄。
+`respo.schema/States` 是 `deftype States (Map respo.schema/StateValue respo.schema/StateValue)`，可以用在 store 的字段与组件参数上（例如 `:states respo.schema/States`）。`update-state-tree` 系列为了兼容 List / Struct 等旧容器返回 `respo.schema/StateValue`，写回 `States` 字段前用 `as-states-map` 收窄，或直接使用 `update-state-map` / `update-state-map-path`。
 
-组件的 `states` 参数可以声明成 `respo.schema/States`：调用方传入的是 `>>` 的结果，它已经是
-`States`（demo 的 `comp-task`、`comp-todolist` 就这样写）。如果调用方传的是没收窄的 Dynamic，
-检查器不允许直接传给 `States` 参数，这时参数保持 `Dynamic`，或者先用 `as-states-map` 收窄。
-states 树把 `:cursor` 和各个子分支放在同一个 map 里，是异构的，所以 `States` 本身仍是 `Map Dynamic Dynamic`。读取自己的状态时用 `pick-state` 并给出 Struct 类型：
+组件的 `states` 参数可以声明成 `respo.schema/States`：调用方传入的是 `>>` 的结果，它已经是 `States`（demo 的 `comp-task`、`comp-todolist` 就这样写）。如果调用方传的是没收窄的 `Dynamic`，先用 `as-states-map` 收窄。states 树把 `:cursor`、`:data` 和各个子分支放在同一个异构 map 里；读取自己的状态时用 `pick-state` 并给出 Struct 类型：
 
 ```cirru.no-check
 defcomp comp-task (states task)
@@ -109,11 +107,13 @@ defcomp comp-task (states task)
 
 | API | schema | 说明 |
 | --- | --- | --- |
-| `respo.schema/EventHandler` | `Fn RespoEvent (Fn *dispatch-op (-> Unit)) (-> Unit)` | 事件是 `event->edn` 生成的 `respo.schema/RespoEvent` struct |
+| `respo.schema/EventHandler` | `Fn RespoEvent (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state)` | 事件是 `event->edn` 生成的 `respo.schema/RespoEvent` struct |
+| `event-fn` | 宏，`event-fn (e d!) body` | 生成满足 `EventHandler` 的内联回调，`e` 静态类型为 `RespoEvent` |
+| `dispatch-fn` | 宏，`dispatch-fn (arg... d!) body` | 生成满足 `EventHandler` 或自定义派发回调的内联函数，末参 `d!` 受 `*dispatch-op` 检查 |
 | `event-value` | `Fn Dynamic (-> String)` | 读取 `:value` 并检查是字符串 |
 | `event-checked?` | `Fn Dynamic (-> Bool)` | 读取 `:checked` 并检查是布尔值 |
 | `keyboard-info` | `Fn Dynamic (-> KeyboardInfo)` | 读取键盘字段，得到 `respo.schema/KeyboardInfo` 记录 |
-| `d!` | `Fn *dispatch-op (-> Unit)` | `*dispatch-op` 是类型槽，由每个 entry 绑定到应用的 `Op` |
+| `d!` | `Fn *dispatch-op (-> Unit) (:features :io :state)` | `*dispatch-op` 是类型槽，由每个 entry 绑定到应用的 `Op` |
 
 handler 的第一个参数是 `respo.schema/RespoEvent`：`:type` 是 Tag，`:original-event` / `:event`
 是原生 `respo.dom/DomEvent`，`:key`、`:checked`、`:key-code` 等字段在不相关的事件里为 nil，
@@ -126,8 +126,8 @@ handler 的第一个参数是 `respo.schema/RespoEvent`：`:type` 是 Tag，`:or
 
 | API | schema | 说明 |
 | --- | --- | --- |
-| `render!` | `Fn (JsNullish DomElement) Component (Fn *dispatch-op (-> Unit)) (-> Unit)` | 挂载点用 `respo.ffi.browser/query-selector` 取得 |
-| `render-with!` | `Fn (JsNullish DomElement) (Fn (-> Component)) (Fn *dispatch-op (-> Unit)) (-> Unit)` | 每帧调用 render 函数，配合 memo 使用 |
+| `render!` | `Fn (JsNullish DomElement) Component (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit)` | 挂载点用 `respo.ffi.browser/query-selector` 取得 |
+| `render-with!` | `Fn (JsNullish DomElement) (Fn (-> Component) (:features :pass)) (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit)` | 每帧同步调用建树回调（透传回调的 `:state` / `:io` 效果），配合 memo 使用 |
 | `realize-ssr!` | `Fn DomElement Component (Fn *dispatch-op (-> Unit)) (-> Unit)` | 接管服务端渲染出的 DOM |
 | `respo.ffi.browser/query-selector` | `Fn String (-> (Option DomElement))` | 找不到时返回 `Option :none` |
 | `respo.render.html/make-string` | `Fn Dynamic (-> String)` | 接受 `Element` 或 `Component`，输出 HTML |
@@ -156,6 +156,7 @@ effect 只在浏览器里运行（SSR 不执行 effect），所以回调和 `def
 | --- | --- | --- |
 | `memo-comp-by` | `Macro Syntax Syntax (& Syntax) (-> (Expr Component))` | key 为 `nil` 时不缓存 |
 | `memo-value-by` | `Macro Syntax Syntax (& Syntax) (-> (Expr Value))`（`:generics Value`） | 保留回调的具体返回类型 `Value` |
+| `respo.memo/with-memo-frame` | `Fn (Fn (-> Value) (:features :pass)) (-> Value)`（`:generics Value`、`:features :js-ffi :state`） | 在受管理 memo 帧内同步执行回调并保留返回类型 `Value`；`:pass` 将回调自身的 `:state` / `:io` 效果如实转发给外层调用方，不向纯构建函数强加 `:io` |
 
 `memo-value-by` 展开到泛型函数 `respo.memo/memo-value-with-args`，将计算函数的具体返回类型（如 `respo.schema/Element`、`List respo.schema/Element`）保留给调用方；内部缓存边界显式标记 `:erased-cache` 与 `:state`。
 
