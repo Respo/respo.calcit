@@ -3033,7 +3033,8 @@
           :examples $ [] $ quote
             memo-value-by :task-count count $ [] :a :b :c
           :schema $ quote $ Macro Syntax Syntax (& Syntax)
-            -> $ Expr schema/StateValue
+            -> $ Expr Value
+            :generics Value
         'mount-app! $ %{} 'CodeEntry
           :doc "|Mounts the Respo application to the DOM. Initializes the global element and event listeners. Browser-only (needs a DOM mount target), so usage is shown here rather than as an executable example: `mount-app! mount-target (comp-app) *dispatch-fn`"
           :code $ quote $ defn mount-app! (target element *dispatch-fn)
@@ -6563,7 +6564,8 @@
                 fn () $ ~f-sym ~@arg-syms
           :examples $ []
           :schema $ quote $ Macro Syntax Syntax (& Syntax)
-            -> $ Expr respo.schema/StateValue
+            -> $ Expr Value
+            :generics Value
           :tests $ []
             %{} 'TestEntry (:name |caches-values-and-prunes-frames)
               :code $ quote $ let
@@ -6759,39 +6761,81 @@
                 assert= 50 @calls-b
                 reset-component-caches!
               :tags $ #{} :regression :unit
+            %{} 'TestEntry
+              :name |preserves-concrete-element-and-list-return-types
+              :code $ quote $ let
+                  calls $ ref 0
+                  noop-ref $ fn (_el)
+                    fn-type $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
+                    , &unit
+                  build-element $ fn (tag)
+                    fn-type $ Fn Tag (-> respo.schema/Element) (:features :state)
+                    swap! calls inc
+                    respo.schema/Element :name tag :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref noop-ref
+                  build-elements $ fn (tag)
+                    fn-type $ Fn Tag
+                      -> $ List respo.schema/Element
+                      :features :state
+                    swap! calls inc
+                    [] $ respo.schema/Element :name tag :coord None :attrs ([]) :style ([]) :event ({}) :children ([]) :ref noop-ref
+                reset-component-caches!
+                let
+                    bypass-el $ memo-value-by :outside build-element :span
+                  assert-type bypass-el respo.schema/Element
+                  assert= :span $ :name bypass-el
+                begin-memo-frame!
+                let
+                    first-el $ memo-value-by :hdr build-element :div
+                    second-el $ memo-value-by :hdr build-element :div
+                    first-list $ memo-value-by :items build-elements :li
+                    second-list $ memo-value-by :items build-elements :li
+                  assert-type first-el respo.schema/Element
+                  assert-type second-el respo.schema/Element
+                  assert-type first-list $ List respo.schema/Element
+                  assert-type second-list $ List respo.schema/Element
+                  assert |same-element-hit-reuses-identity $ identical? first-el second-el
+                  assert |same-list-hit-reuses-identity $ identical? first-list second-list
+                  assert= :div $ :name second-el
+                  assert= 1 $ count second-list
+                  assert= 3 @calls
+                finish-memo-frame!
+                reset-component-caches!
+              :tags $ #{} :unit
         'memo-value-with-args $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn memo-value-with-args (key f args compute)
-            if
-              or (nil? key) (not @*memo-frame-active?)
-              call-value f compute
-              let
-                  cache-key $ MemoCacheKey :callback
-                    any:box $ unsafe-coerce f $ Fn (-> Unit)
-                    , :key $ respo.schema/state-value key
-                record-memo-child! cache-key
-                let
-                    frame-entry-option $ memo-frame-get cache-key
-                    entry-option $ match frame-entry-option
-                      (:none) (memo-committed-get cache-key)
-                      (:some entry) (Some entry)
-                    hit? $ match entry-option
-                      (:none) false
-                      (:some entry)
-                        &= args $ memo-entry-args entry
-                    resolved-entry $ if hit?
-                      match entry-option
-                        (:none) (raise |missing-memo-entry)
-                        (:some entry) entry
-                      compute-memo-entry f args compute
-                  memo-frame-put! cache-key resolved-entry
-                  if hit?
-                    do (retain-memo-children! resolved-entry) &unit
-                    , &unit
-                  memo-entry-value resolved-entry
+            let
+                raw $ if
+                  or (nil? key) (not @*memo-frame-active?)
+                  call-value f compute
+                  let
+                      cache-key $ MemoCacheKey :callback
+                        any:box $ unsafe-coerce f $ Fn (-> Unit)
+                        , :key $ respo.schema/state-value key
+                    record-memo-child! cache-key
+                    let
+                        frame-entry-option $ memo-frame-get cache-key
+                        entry-option $ match frame-entry-option
+                          (:none) (memo-committed-get cache-key)
+                          (:some entry) (Some entry)
+                        hit? $ match entry-option
+                          (:none) false
+                          (:some entry)
+                            &= args $ memo-entry-args entry
+                        resolved-entry $ if hit?
+                          match entry-option
+                            (:none) (raise |missing-memo-entry)
+                            (:some entry) entry
+                          compute-memo-entry f args compute
+                      memo-frame-put! cache-key resolved-entry
+                      if hit?
+                        do (retain-memo-children! resolved-entry) &unit
+                        , &unit
+                      memo-entry-value resolved-entry
+              unsafe-coerce raw Value
           :examples $ []
           :schema $ quote $ Fn KeyInput FnInput (List respo.schema/StateValue)
             Fn (-> Value) (:features :erased-cache :js-ffi :state)
-            -> respo.schema/StateValue
+            -> Value
             :generics KeyInput FnInput Value
             :features :erased-cache :js-ffi :state
             :open :decode

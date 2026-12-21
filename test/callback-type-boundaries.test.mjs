@@ -382,3 +382,74 @@ test('dispatch-fn and event-fn satisfy EventHandler and DomProps :on-click (#389
   , &unit`);
   assert.equal(result.status, 0, result.output);
 });
+
+test('memo-value-by preserves concrete Element and List Element return types (#391)', () => {
+  const result = evaluate(`respo.memo/with-memo-frame $ fn ()
+  let
+      build-el $ fn (label)
+        fn-type $ Fn String (-> respo.schema/Element)
+        respo.core/div ({}) (respo.core/<> label)
+      build-els $ fn (n)
+        fn-type $ Fn Number (-> (List respo.schema/Element))
+        [] (respo.core/span ({}) (respo.core/<> (str n)))
+      el-1 $ respo.core/memo-value-by :hdr build-el |ok
+      el-2 $ respo.core/memo-value-by :hdr build-el |ok
+      els-1 $ respo.memo/memo-value-by :items build-els 3
+      els-2 $ respo.memo/memo-value-by :items build-els 3
+      direct $ respo.memo/memo-value-with-args :direct build-el ([] (respo.schema/state-value |hi))
+        fn () $ build-el |hi
+    assert-type el-1 respo.schema/Element
+    assert-type el-2 respo.schema/Element
+    assert-type els-1 $ List respo.schema/Element
+    assert-type els-2 $ List respo.schema/Element
+    assert-type direct respo.schema/Element
+    assert |element-hit-reuses-identity $ identical? el-1 el-2
+    assert |list-hit-reuses-identity $ identical? els-1 els-2
+    , &unit`);
+  assert.equal(result.status, 0, result.output);
+});
+
+for (const [name, source, expectedGot] of [
+  [
+    'memo-value-by rejects asserting Element as Number',
+    `respo.memo/with-memo-frame $ fn ()
+  let
+      build-el $ fn (label)
+        fn-type $ Fn String (-> respo.schema/Element)
+        respo.core/div ({}) (respo.core/<> label)
+      el $ respo.core/memo-value-by :hdr build-el |ok
+    assert-type el Number`,
+    /got `'respo\.schema\/Element`/,
+  ],
+  [
+    'memo-value-by rejects asserting List Element as List Number',
+    `respo.memo/with-memo-frame $ fn ()
+  let
+      build-els $ fn (n)
+        fn-type $ Fn Number (-> (List respo.schema/Element))
+        [] (respo.core/span ({}) (respo.core/<> (str n)))
+      els $ respo.memo/memo-value-by :items build-els 3
+    assert-type els $ List Number`,
+    /got `list<'respo\.schema\/Element>`/,
+  ],
+  [
+    'memo-value-with-args rejects asserting Element as Number',
+    `respo.memo/with-memo-frame $ fn ()
+  let
+      build-el $ fn (label)
+        fn-type $ Fn String (-> respo.schema/Element)
+        respo.core/div ({}) (respo.core/<> label)
+      el $ respo.memo/memo-value-with-args :direct build-el ([] (respo.schema/state-value |hi))
+        fn () $ build-el |hi
+    assert-type el Number`,
+    /got `'respo\.schema\/Element`/,
+  ],
+]) {
+  test(`${name} (#391)`, () => {
+    const result = evaluate(source);
+    assert.notEqual(result.status, 0, 'mismatched memo return assertion must fail preprocessing');
+    assert.match(result.output, /E_ASSERT_TYPE_MISMATCH/);
+    assert.match(result.output, expectedGot);
+    assert.doesNotMatch(result.output, /took [\d.]+ms:/, 'mismatched memo assertion must not run');
+  });
+}
