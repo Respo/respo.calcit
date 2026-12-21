@@ -135,9 +135,9 @@ document 级的外部点击检测等集成可使用 `:stop-propagation? false`�
 
 `DomProps` 的 `:on-paste` 与其他事件字段一样，类型是 `Option EventHandler`；普通 props Map 里直接写回调：
 
-```cirru.no-check
-respo.core/textarea $ respo.schema/DomProps
-  :on-paste $ Some $ respo.core/event-fn (_event _dispatch!) &unit
+```cirru
+respo.core/textarea $ respo.schema/DomProps :on-paste
+  Some $ respo.core/event-fn (_event _dispatch!) &unit
 ```
 
 Paste 沿用通用事件转换：`:type` 是 Tag `:paste`，`:msg` 说明这是未单独识别的事件，
