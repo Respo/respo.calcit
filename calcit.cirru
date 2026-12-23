@@ -7448,7 +7448,7 @@
                               collect-own-mounting collect! coord n-coord new-tree true
                           (:element new-tree)
                             if (identical? old-tree new-tree) &unit $ let
-                                legacy-nil nil
+                                legacy-nil $ assert-type nil $ JsNullish respo.dom/DomElement
                               if
                                 not= (:name old-tree) (:name new-tree)
                                 do (respo.render.effect/collect-unmounting-node collect! coord n-coord old-node true)
@@ -8283,7 +8283,9 @@
                     js-nullish->option $ :ref tree
                     (:none) &unit
                     (:some ref!)
-                      collect! $ DomPatch :effect-unmount coord n-coord $ fn (_target) (ref! nil) &unit
+                      collect! $ DomPatch :effect-unmount coord n-coord $ fn (_target)
+                        ref! $ assert-type nil $ JsNullish respo.dom/DomElement
+                        , &unit
             , &unit
           :schema $ quote $ Fn
             Fn DomPatch $ -> Unit
@@ -9192,7 +9194,8 @@
           :code $ quote $ defn rm-event (target event-name)
             match (:listener-mode @respo.render.events/*event-config)
               (:property)
-                calcit.js/js-set target (event->prop event-name) nil
+                calcit.js/js-set target (event->prop event-name)
+                  assert-type nil $ JsNullish Unit
               (:add-event-listener) (remove-listener! target event-name)
             , &unit
           :schema $ quote $ Fn DomElement Tag (-> Unit) (:features :js-ffi :state)
@@ -9213,7 +9216,8 @@
                       calcit.js/js-delete target.:dataset $ slice prop-str 5
                       , &unit
                     do
-                      calcit.js/aset target (dashed->camel prop-str) nil
+                      calcit.js/aset target (dashed->camel prop-str)
+                        assert-type nil $ JsNullish Unit
                       target .remove-attribute! $ respo.util.format/prop->attr prop-str
                       , &unit
           :schema $ quote $ Fn DomElement Tag (-> Unit) (:features :io :js-ffi)
@@ -9221,7 +9225,9 @@
           :code $ quote $ defn rm-style (target op)
             &let
               style-name $ dashed->camel $ respo.util.format/style-key-text op
-              do (calcit.js/js-set target.:style style-name nil) &unit
+              do
+                calcit.js/js-set target.:style style-name $ assert-type nil $ JsNullish Unit
+                , &unit
           :schema $ quote $ Fn DomElement respo.schema/StyleKey (-> Unit) (:features :js-ffi)
         'run-effect $ %{} 'CodeEntry
           :doc "|Runs side effect functions.\n\nParameters:\n  target - Target DOM element or component instance, nil if target not found\n  method - Method function to execute on the target\n  coord - Coordinate information for identifying location in console warnings\n\nFunctionality:\n  If target exists, calls method function on target; if target is nil, outputs warning to console.\n  Mainly used to execute various side effects during rendering patch process, such as event listening, DOM operations, etc."
@@ -10875,7 +10881,27 @@
           :doc "|按事件类型构造 RespoEvent：先填好 :type 和原生事件，其余字段为 nil，再按事件类型补上键盘或输入字段。"
           :code $ quote $ defn event-base-edn (event event-type)
             let
-                base $ respo.schema/RespoEvent :type (to-tag event-type) :value nil :checked nil :original-event event :event event :key nil :code nil :key-code nil :keycode nil :ctrl? nil :meta? nil :alt? nil :shift? nil :msg nil
+                base $ respo.schema/RespoEvent :type (to-tag event-type) :value
+                  assert-type nil $ JsNullish respo.schema/AttrValue
+                  , :checked
+                    assert-type nil $ JsNullish Bool
+                    , :original-event event :event event :key
+                      assert-type nil $ JsNullish String
+                      , :code
+                        assert-type nil $ JsNullish String
+                        , :key-code
+                          assert-type nil $ JsNullish Number
+                          , :keycode
+                            assert-type nil $ JsNullish Number
+                            , :ctrl?
+                              assert-type nil $ JsNullish Bool
+                              , :meta?
+                                assert-type nil $ JsNullish Bool
+                                , :alt?
+                                  assert-type nil $ JsNullish Bool
+                                  , :shift?
+                                    assert-type nil $ JsNullish Bool
+                                    , :msg $ assert-type nil (JsNullish String)
               match event-type (|click base)
                 |keydown $ -> (map-keyboard-event base event) (&struct:assoc :key-code event.:key-code) (&struct:assoc :keycode event.:key-code)
                 |keypress $ map-keyboard-event base event
@@ -11033,12 +11059,13 @@
           :code $ quote $ defn purify-element (markup)
             cond
                 nil? markup
-                , nil
+                assert-type nil $ JsNullish respo.schema/Element
               (component? markup)
                 purify-render-node $ respo.util.detect/as-render-node markup
               (element? markup)
                 purify-element-node $ respo.util.detect/as-element markup
-              true $ do (js/console.warn |Unknown-markup-during-purify: markup) nil
+              true $ do (js/console.warn |Unknown-markup-during-purify: markup)
+                assert-type nil $ JsNullish respo.schema/Element
           :schema $ quote $ Fn Dynamic
             -> $ JsNullish respo.schema/Element
             :features :js-ffi
@@ -11102,7 +11129,9 @@
                   (:none) (raise |tree-is-empty)
                   (:some tree) (purify-render-node tree)
               (:element element)
-                -> element (.assoc :ref nil)
+                -> element
+                  .assoc :ref $ assert-type nil $ JsNullish
+                    Fn (JsNullish respo.dom/DomElement) (-> Unit)
                   .assoc :event $ {}
                   .assoc :children $ map (:children element)
                     fn (pair)
