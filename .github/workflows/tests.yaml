@@ -34,11 +34,11 @@ jobs:
           corepack enable
           corepack prepare yarn@4.18.0 --activate
 
-      - uses: calcit-lang/setup-calcit@v1.5.3
+      - uses: calcit-lang/setup-calcit@v1.5.4
         with:
           tools: calcit,caps
           deps-file: deps.cirru
-          caps-version: 0.2.0
+          caps-version: 0.2.1
 
       - name: "load deps"
         run: |
@@ -56,7 +56,7 @@ jobs:
 
       - name: Keep unresolved weak types from growing
         env:
-          UNRESOLVED_LIMIT: "21"
+          UNRESOLVED_LIMIT: "2"
         run: |
           set -euo pipefail
           actual="$(calcit calcit.cirru analyze weak-types --summary-only --format json | jq -e '.data.summary.intents.unresolved')"
