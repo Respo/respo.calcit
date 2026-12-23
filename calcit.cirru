@@ -3,9 +3,9 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |respo
   :entries $ {} $ :default
-    {} (:init-fn 'respo.main/main!) (:mode :js) (:reload-fn 'respo.main/reload!) (:target :browser)
+    {} (:init-fn 'respo.main/main!) (:reload-fn 'respo.main/reload!) (:target :browser)
       :feature-policy $ {} (:io :warn) (:state :warn)
-      :modules $ [] |js-ffi/
+      :modules $ []
       :type-slots $ {} $ :dispatch-op 'respo.app.schema/Op
   :files $ {}
     'respo.app.comp.container $ %{} 'FileEntry
