@@ -1,5 +1,7 @@
 ## Respo: A virtual DOM library in Calcit-js
 
+在 [Calcit Viewer](https://repo.calcit-lang.org/calcit-viewer/?repo=Respo/respo.calcit) 中在线浏览 `calcit.cirru` 源码。
+
 ### 0.20.13 / Calcit 0.62.0-alpha.3
 
 `load-resource!` 的 `:ready` 和 `:failed` 载荷改为 `JsValue`，调用方需要先按实际宿主值解码，再转换为应用的 `ResourceAction T E`；原有泛型 reducer 保持不变。调用方和有状态或 IO 的回调需声明相应效果，配对 JS-FFI 0.2.43。成功值、异常和 Promise 拒绝的运行语义不变。0.20.13 配对 Calcit / `@calcit/procs` 0.62.0-alpha.3，尚未完成 alpha.4 迁移。
