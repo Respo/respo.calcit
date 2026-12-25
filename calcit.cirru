@@ -2055,9 +2055,15 @@
         'defeffect $ %{} 'CodeEntry
           :doc "|Macro for defining component effects.\n\n`defeffect name (args...) (action el at-place?) body` builds an effect. Respo calls it with up to three lifecycle values: `action` (`:mount`, `:before-update`, `:update` or `:unmount`), the root element `el`, and `at-place?`. You may bind fewer than three; binding more raises when the macro expands, because Respo never supplies a fourth value.\n\nUse it inside a component effect vector like `[] (effect ...) child-tree`. `el` is typed as `respo.dom/DomElement` (the method receives a `respo.schema/EffectParams`), so members of that trait such as `.focus!`, `:offset-top` or `.query-selector` are checked."
           :code $ quote $ defmacro defeffect (effect-name args params & body)
-            assert "|args in symbol" $ every? args symbol?
-            assert "|params like [action el at-place?]" $ every? params symbol?
-            assert "|defeffect binds at most 3 lifecycle params: (action el at-place?)" $ &<= (count params) 3
+            when
+              not $ every? args symbol?
+              raise "|args in symbol"
+            when
+              not $ every? params symbol?
+              raise "|params like [action el at-place?]"
+            when
+              not $ &<= (count params) 3
+              raise "|defeffect binds at most 3 lifecycle params: (action el at-place?)"
             let
                 args-var $ gensym |_args
                 params-var $ gensym |params
