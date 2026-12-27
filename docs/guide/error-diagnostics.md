@@ -2,7 +2,7 @@
 title: "错误诊断与调试指南"
 scope: "module"
 kind: "guide"
-category: "debugging"
+category: "tools"
 aliases:
   - "error diagnostics"
   - "RespoError"
