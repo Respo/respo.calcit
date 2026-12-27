@@ -17,6 +17,7 @@
     "check-framework-types": "bash scripts/check-framework-types.sh",
     "test-nominal-accessors": "bash scripts/check-nominal-accessors.sh",
     "test-patch-lookup": "calcit js && node --test test/patch-lookup.test.mjs",
+    "test-error-diagnostics": "calcit js && node --test test/error-diagnostics.test.mjs",
     "bench-render": "calcit js && node test/render-performance-bench.mjs",
     "test-memo": "calcit js && node --test test/memo.test.mjs",
     "bench-memo": "calcit js && node test/memo-bench.mjs"
