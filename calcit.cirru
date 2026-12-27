@@ -3004,12 +3004,15 @@
               assert-type ({}) (Map Tag schema/StateValue)
               match (try-struct->map props)
                 (:some m)
-                  &map:fold-kv m
-                    assert-type ({}) (Map Tag schema/StateValue)
-                    fn (acc key raw-val)
-                      match (resolve-prop-value raw-val)
-                        (:some value) (&map:assoc acc key value)
-                        (:none) acc
+                  struct-match props
+                    schema/Element el $ raise $ str "|[Respo] expected props map or DomProps, got Element (" (:name el) "|) — pass props directly (e.g. keyed-> ({} ...)) instead of wrapping in an element call"
+                    schema/Component comp $ raise $ str "|[Respo] expected props map or DomProps, got Component (" (:name comp) "|) — pass props directly (e.g. keyed-> ({} ...)) instead of wrapping in a component call"
+                    _ _ $ &map:fold-kv m
+                      assert-type ({}) (Map Tag schema/StateValue)
+                      fn (acc key raw-val)
+                        match (resolve-prop-value raw-val)
+                          (:some value) (&map:assoc acc key value)
+                          (:none) acc
                 (:none)
                   if (map? props)
                     &map:fold-kv props
@@ -3057,6 +3060,18 @@
               :tags $ #{} :regression :unit
             %{} 'TestEntry (:expect-trap true) (:name |rejects-list-props-input)
               :code $ quote $ normalize-dom-props ([])
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry
+              :expect-trap "|[Respo] expected props map or DomProps, got Element (:div)"
+              :name |rejects-element-props-input
+              :code $ quote $ normalize-dom-props
+                div $ {}
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry
+              :expect-trap "|[Respo] expected props map or DomProps, got Component (:comp-demo)"
+              :name |rejects-component-props-input
+              :code $ quote $ normalize-dom-props
+                respo.schema/Component :name :comp-demo :effects ([]) :listeners ([]) :tree None
               :tags $ #{} :regression :unit
         'normalize-ref $ %{} 'CodeEntry
           :doc "|在 props 的开放数据边界验证 ref，返回明确的 nullable DOM 回调；nil 保留，非法函数沿用调用方消息。"

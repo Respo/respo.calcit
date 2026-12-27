@@ -11,7 +11,7 @@ const c = await import('../js-out/calcit.core.mjs');
 const { DomPatch, DomProps, Component, RenderNode, format_respo_error } = await import('../js-out/respo.schema.mjs');
 const { apply_dom_changes, try_apply_dom_changes, try_move_element$bang } = await import('../js-out/respo.render.patch.mjs');
 const { $defref } = await import('../js-out/$runtime.mjs');
-const { try_render$bang, _$starglobal_element, clear_cache$bang } = await import('../js-out/respo.core.mjs');
+const { try_render$bang, _$starglobal_element, clear_cache$bang, keyed_$gt, list_$gt } = await import('../js-out/respo.core.mjs');
 const { build_deliver_event } = await import('../js-out/respo.controller.resolve.mjs');
 const { div } = await import('./tag-helpers.mjs');
 
@@ -208,4 +208,29 @@ test('create-element macro rejects static :inner-text/:innerHTML combined with c
     ['eval', '--dep', './calcit.cirru', 'respo.core/div ({} (:inner-text nil)) (respo.core/span ({}))'],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
   );
+});
+
+test('keyed-> and list-> reject Element or Component passed as props with actionable error', () => {
+  const el = makeDiv('accidental-div');
+  const comp = makeComp('comp-card', el);
+
+  for (const fn of [keyed_$gt, list_$gt]) {
+    assert.throws(
+      () => fn(el, list([])),
+      err => {
+        assert.match(err.message, /\[Respo\] expected props map or DomProps, got Element \(:div\)/);
+        assert.match(err.message, /pass props directly.*instead of wrapping in an element call/);
+        return true;
+      },
+    );
+
+    assert.throws(
+      () => fn(comp, list([])),
+      err => {
+        assert.match(err.message, /\[Respo\] expected props map or DomProps, got Component \(:comp-card\)/);
+        assert.match(err.message, /pass props directly.*instead of wrapping in a component call/);
+        return true;
+      },
+    );
+  }
 });
