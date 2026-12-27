@@ -1057,9 +1057,19 @@
                 traverse-and-call root event dispatch!
                 assert= ([] :root :nested :first :second) @calls
                 assert= ([] :root :nested :first :second) @op-tags
+        'try-patch-instance! $ %{} 'CodeEntry
+          :doc "|Result-returning variant of patch-instance! that returns a structured RespoError without throwing."
+          :code $ quote $ defn try-patch-instance! (changes mount-point deliver-event)
+            let
+                listener-builder $ fn (event-name) (build-listener event-name deliver-event)
+              try-apply-dom-changes changes mount-point listener-builder
+          :schema $ quote $ Fn (List respo.schema/DomPatch) DomElement
+            Fn (List respo.schema/CoordKey) Tag respo.schema/RespoEvent $ -> Unit
+            -> $ Result Unit respo.schema/RespoError
+            :features :io :js-ffi :state
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.controller.client $ :require
-          respo.render.patch :refer $ apply-dom-changes
+          respo.render.patch :refer $ apply-dom-changes try-apply-dom-changes
           respo.util.format :refer $ event->edn
           respo.render.dom :refer $ make-element
           respo.core :refer $ *dispatch-fn *global-element
@@ -1072,26 +1082,41 @@
           :doc "|Creates a function to dispatch events from the DOM to Respo's event handling system."
           :code $ quote $ defn build-deliver-event (*global-element *dispatch-fn)
             fn (coord event-name simple-event)
+              fn-type $ Fn (List respo.schema/CoordKey) Tag respo.schema/RespoEvent $ -> Unit
               let
-                  target-element-option $ find-event-target
-                      deref *global-element
-                      , .unwrap
-                    , coord event-name
-                  target-listener-option $ match target-element-option
-                    (:none)
-                      do (js/console.warn |found-no-element coord event-name) None
-                    (:some target-element)
-                      match
-                        get (element-event target-element) event-name
-                        (:none) None
-                        (:some handler)
-                          if (js-present? handler) (Some handler) None
+                  target-listener-option $ match @*global-element
+                    (:none) None
+                    (:some root-element)
+                      match (find-event-target root-element coord event-name)
+                        (:none)
+                          do
+                            js/console.warn
+                              str "|[Respo] event " event-name "| target not found at " $ respo.schema/format-coord coord
+                              , coord event-name
+                            , None
+                        (:some target-element)
+                          match
+                            get (element-event target-element) event-name
+                            (:none) None
+                            (:some handler)
+                              if (js-present? handler) (Some handler) None
                 match target-listener-option
                   (:none) &unit
                   (:some target-listener)
-                    &let
-                      _handled $ target-listener simple-event $ deref *dispatch-fn
-                      , &unit
+                    if
+                      &= (&get-calcit-backend) :js
+                      match
+                        try-js $ target-listener simple-event $ deref *dispatch-fn
+                        (:ok _) &unit
+                        (:err msg)
+                          let
+                              empty-n-coord $ assert-type ([]) (List Number)
+                              err $ respo.schema/RespoError :kind :event-handler-error :op event-name :coord coord :n-coord empty-n-coord :detail msg :hint "|An exception was thrown inside a Respo DOM event handler."
+                            js/console.error $ respo.schema/format-respo-error err
+                            raise msg
+                      &let
+                        _handled $ target-listener simple-event $ deref *dispatch-fn
+                        , &unit
           :schema $ quote $ Fn
             Ref $ Option respo.schema/Component
             Ref $ Fn *dispatch-op (-> Unit) (:features :io :state)
@@ -1497,6 +1522,37 @@
               <> "|Click me"
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'check-static-content-children $ %{} 'CodeEntry
+          :doc "|Compile-time macro helper that rejects elements statically combining non-nil :inner-text/:innerHTML literals with child elements."
+          :code $ quote $ defn check-static-content-children (tag-name props children)
+            when
+              and
+                not $ empty? children
+                list? props
+                not $ empty? props
+                &= '{} $ .unwrap $ .get props 0
+              loop
+                  idx 1
+                if
+                  >= idx $ count props
+                  , &unit $ let
+                      pair $ .unwrap $ .get props idx
+                    if
+                      and (list? pair)
+                        >= (count pair) 2
+                      let
+                          k $ .unwrap $ .get pair 0
+                          v $ .unwrap $ .get pair 1
+                        if
+                          and
+                            or (&= :inner-text k) (&= :innerHTML k)
+                            or (string? v) (number? v) (bool? v) (tag? v)
+                          raise $ str "|[Respo/compile] <" tag-name "|> cannot combine " k "| with child elements; use either " k "| or children, not both (mixing them overwrites child DOM nodes and causes DOM patch target mismatch)"
+                          recur $ inc idx
+                      recur $ inc idx
+            , &unit
+          :schema $ quote $ Fn Dynamic Dynamic (List Dynamic) (-> Unit) (:open :reflect)
+          :tags $ #{} :internal
         'clear-cache! $ %{} 'CodeEntry
           :doc "|Clear memoized render caches used by Respo.\n\nThis is mainly useful during hot reloading or code swapping, where mounted DOM may stay in place but cached render results must be dropped before the next render."
           :code $ quote $ defn clear-cache! () (memo/reset-component-caches!)
@@ -1610,7 +1666,7 @@
             :open :decode
         'create-element $ %{} 'CodeEntry
           :doc "|Low-level helper for creating a virtual DOM element.\n\nPass a tag name, an optional props map, and child nodes; a child can also be an Option, and none is left out like nil. Public helpers such as `div`, `span`, `button`, and `input` are thin wrappers around this function."
-          :code $ quote $ defmacro create-element (tag-name props & children)
+          :code $ quote $ defmacro create-element (tag-name props & children) (respo.core/check-static-content-children tag-name props children)
             let
                 typed-props $ respo.core/type-props-style-literals props
               quasiquote $ respo.core/create-element-list ~tag-name ~typed-props $ [] ~@children
@@ -2022,7 +2078,8 @@
         'defcomp $ %{} 'CodeEntry
           :doc "|Macro for defining a Respo component.\n\n`defcomp` expands to a function that returns a `respo.schema/Component`, decorates the component name, and extracts component effects declared from the render result. Use it for reusable view functions that accept props or state cursors and return virtual DOM."
           :code $ quote $ defmacro defcomp (comp-name params & body)
-            assert "|some component retured" $ &> (count body) 0
+            assert (str "|[Respo/compile] defcomp " comp-name "| requires at least one body expression")
+              &> (count body) 0
             quasiquote $ defn ~comp-name (~ params)
               decorate-defcomp
                 extract-effects-list
@@ -2924,15 +2981,10 @@
         'mount-app! $ %{} 'CodeEntry
           :doc "|Mounts the Respo application to the DOM. Initializes the global element and event listeners. Browser-only (needs a DOM mount target), so usage is shown here rather than as an executable example: `mount-app! mount-target (comp-app) *dispatch-fn`"
           :code $ quote $ defn mount-app! (target element *dispatch-fn)
-            let
-                deliver-event $ build-deliver-event *global-element *dispatch-fn
-              activate-instance! element target deliver-event
-              let
-                  changes $ collect-patches $ fn (collect!)
-                    collect-mounting collect! ([]) ([]) element true
-                reset! *global-element $ Some element
-                patch-instance! changes target deliver-event
-            , &unit
+            match (try-mount-app! target element *dispatch-fn)
+              (:ok _) &unit
+              (:err err)
+                raise $ schema/format-respo-error err
           :schema $ quote $ Fn respo.dom/DomElement schema/Component
             Ref $ Fn *dispatch-op (-> Unit) (:features :io :state)
             -> Unit
@@ -3240,12 +3292,11 @@
             :features :io :js-ffi :state
         'render! $ %{} 'CodeEntry
           :doc "|Synchronize a component tree to a mount target.\n\nThe first call mounts the app. Later calls diff against `*global-element` and patch the existing DOM. `dispatch!` is stored internally and used by generated event listeners to deliver action tuples.\n\nThe stored example wraps the call in a function so `check-examples` validates the public call shape without executing browser DOM effects."
-          :code $ quote $ defn render! (target markup dispatch!) (reset! *dispatch-fn dispatch!)
-            if (js-nullish? target) (raise |[Respo/render!]-expected-mount-target)
-              match @*global-element
-                (:none) (mount-app! target markup *dispatch-fn)
-                (:some _) (rerender-app! target markup *dispatch-fn)
-            , &unit
+          :code $ quote $ defn render! (target markup dispatch!)
+            match (try-render! target markup dispatch!)
+              (:ok _) &unit
+              (:err err)
+                raise $ schema/format-respo-error err
           :examples $ [] $ quote
             fn (mount-target component dispatch!)
               fn-type $ Fn (JsNullish respo.dom/DomElement) schema/Component
@@ -3335,19 +3386,10 @@
         'rerender-app! $ %{} 'CodeEntry
           :doc "|Diffs the new element against the global element and patches the DOM. Used internally by render!. Browser-only (needs a DOM mount target); usage: `rerender-app! mount-target (comp-demo) *dispatch-fn`"
           :code $ quote $ defn rerender-app! (target element *dispatch-fn)
-            match @*global-element
-              (:none) (mount-app! target element *dispatch-fn)
-              (:some old-element)
-                if (identical? old-element element) &unit $ let
-                    deliver-event $ build-deliver-event *global-element *dispatch-fn
-                    changes-list $ collect-patches $ fn (collect!)
-                      find-element-diffs collect! ([]) ([]) old-element element
-                  match @*changes-logger
-                    (:none) &unit
-                    (:some logger) (logger old-element element changes-list)
-                  reset! *global-element $ Some element
-                  patch-instance! changes-list target deliver-event
-            , &unit
+            match (try-rerender-app! target element *dispatch-fn)
+              (:ok _) &unit
+              (:err err)
+                raise $ schema/format-respo-error err
           :schema $ quote $ Fn respo.dom/DomElement schema/Component
             Ref $ Fn *dispatch-op (-> Unit) (:features :io :state)
             -> Unit
@@ -3634,6 +3676,82 @@
             quasiquote $ respo.core/create-element :title ~props ~@children
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'try-mount-app! $ %{} 'CodeEntry
+          :doc "|Result-returning variant of mount-app! that rolls back *global-element if initial effect patching fails."
+          :code $ quote $ defn try-mount-app! (target element *dispatch-fn)
+            let
+                deliver-event $ build-deliver-event *global-element *dispatch-fn
+              activate-instance! element target deliver-event
+              let
+                  changes $ collect-patches $ fn (collect!)
+                    collect-mounting collect! ([]) ([]) element true
+                reset! *global-element $ Some element
+                match (try-patch-instance! changes target deliver-event)
+                  (:ok _) (Result :ok &unit)
+                  (:err err)
+                    do
+                      reset! *global-element $ assert-type None $ Option schema/Component
+                      Result :err err
+          :schema $ quote $ Fn respo.dom/DomElement schema/Component
+            Ref $ Fn *dispatch-op (-> Unit) (:features :io :state)
+            -> $ Result Unit schema/RespoError
+            :features :io :js-ffi :state
+        'try-render! $ %{} 'CodeEntry
+          :doc "|Synchronize a component tree to a mount target, returning Result Unit RespoError so callers can inspect structured component/DOM diagnostics instead of catching raw exceptions."
+          :code $ quote $ defn try-render! (target markup dispatch!) (reset! *dispatch-fn dispatch!)
+            if (js-nullish? target)
+              let
+                  empty-coord $ assert-type ([]) (List schema/CoordKey)
+                  empty-n-coord $ assert-type ([]) (List Number)
+                Result :err $ schema/RespoError :kind :missing-mount-target :op :render :coord empty-coord :n-coord empty-n-coord :detail "|mount target DOM element is null or undefined" :hint "|Ensure the DOM container exists before calling render! or try-render!."
+              match @*global-element
+                (:none) (try-mount-app! target markup *dispatch-fn)
+                (:some _) (try-rerender-app! target markup *dispatch-fn)
+          :schema $ quote $ Fn (JsNullish respo.dom/DomElement) schema/Component
+            Fn *dispatch-op (-> Unit) (:features :io :state)
+            -> $ Result Unit schema/RespoError
+            :features :io :js-ffi :state
+          :tests $ [] $ %{} 'TestEntry (:name |returns-structured-err-on-nil-target)
+            :code $ quote $ let
+                make-nil-target $ fn ()
+                  fn-type $ Fn
+                    -> $ JsNullish respo.dom/DomElement
+                    :features :js-ffi
+                  , nil
+                comp $ respo.schema/Component :name :comp-test :effects ([]) :listeners ([]) :tree None
+                res $ respo.core/try-render! (make-nil-target) comp $ fn (_op) &unit
+              match res
+                (:ok _) (assert "|expected err on nil mount target" false)
+                (:err err)
+                  do
+                    assert= :missing-mount-target $ :kind err
+                    assert= :render $ :op err
+                    assert "|formatted message keeps legacy substring" $ includes? (respo.schema/format-respo-error err) |[Respo/render!]-expected-mount-target
+        'try-rerender-app! $ %{} 'CodeEntry
+          :doc "|Result-returning variant of rerender-app! that restores the previous *global-element snapshot if DOM patching fails, preventing cascading desync errors."
+          :code $ quote $ defn try-rerender-app! (target element *dispatch-fn)
+            match @*global-element
+              (:none) (try-mount-app! target element *dispatch-fn)
+              (:some old-element)
+                if (identical? old-element element) (Result :ok &unit)
+                  let
+                      deliver-event $ build-deliver-event *global-element *dispatch-fn
+                      changes-list $ collect-patches $ fn (collect!)
+                        find-element-diffs collect! ([]) ([]) old-element element
+                    match @*changes-logger
+                      (:none) &unit
+                      (:some logger) (logger old-element element changes-list)
+                    reset! *global-element $ Some element
+                    match (try-patch-instance! changes-list target deliver-event)
+                      (:ok _) (Result :ok &unit)
+                      (:err err)
+                        do
+                          reset! *global-element $ Some old-element
+                          Result :err err
+          :schema $ quote $ Fn respo.dom/DomElement schema/Component
+            Ref $ Fn *dispatch-op (-> Unit) (:features :io :state)
+            -> $ Result Unit schema/RespoError
+            :features :io :js-ffi :state
         'type-inline-style-expr $ %{} 'CodeEntry
           :code $ quote $ defn type-inline-style-expr (x)
             if (list? x)
@@ -3736,7 +3854,7 @@
             respo.render.effect :refer $ collect-mounting
             respo.util.format :refer $ purify-element mute-element
             respo.ffi.browser :refer $ host-element
-            respo.controller.client :refer $ activate-instance! patch-instance!
+            respo.controller.client :refer $ activate-instance! patch-instance! try-patch-instance!
             respo.util.list :refer $ pick-attrs pick-event val-exists?
             respo.schema :as schema
             respo.util.dom :refer $ compare-to-dom!
@@ -7464,11 +7582,21 @@
                                     old-children $ :children old-tree
                                     new-children $ :children new-tree
                                     children-first? $ and (empty? new-children) (owns-inner-content? new-tree)
-                                  if
-                                    and dev? $ detect-keys-dup $ map new-children
-                                      fn (entry) (:key entry)
-                                    do (js/console.error "|Parent that has dups" new-tree) &unit
-                                    , &unit
+                                  when dev?
+                                    when
+                                      and
+                                        not $ empty? new-children
+                                        owns-inner-content? new-tree
+                                      js/console.warn $ str "|[Respo] <" (:name new-tree) "|> at " (respo.schema/format-coord coord) "| sets :inner-text/:innerHTML while also rendering " (count new-children) "| children; this overwrites child DOM nodes and will cause DOM patch mismatches."
+                                    match
+                                      first-duplicate-key $ map new-children $ fn (entry) (:key entry)
+                                      (:none) &unit
+                                      (:some dup-key)
+                                        do
+                                          js/console.error
+                                            str "|[Respo] duplicate child key " (to-lispy-string dup-key) "| in <" (:name new-tree) "|> at " $ respo.schema/format-coord coord
+                                            , new-tree
+                                          , &unit
                                   when children-first? $ find-children-diffs collect! coord n-coord 0 old-children new-children
                                   find-props-diffs collect! coord n-coord (:attrs old-tree) (:attrs new-tree)
                                   let
@@ -7935,7 +8063,9 @@
             match node
               (:component component)
                 match (:tree component)
-                  (:none) (raise |expected-component-tree-for-dom-element)
+                  (:none)
+                    raise $ str "|[Respo] expected-component-tree-for-dom-element for component :" (:name component) "| at " $ respo.schema/format-coord
+                      append coord $ :name component
                   (:some tree)
                     make-render-node-element tree listener-builder
                       append coord $ :name component
@@ -8764,6 +8894,10 @@
           :code $ quote $ defref *patch-target-cache ({})
           :schema $ quote $ Ref
             Map (List Number) DomElement
+        'MissingTargetInfo $ %{} 'CodeEntry
+          :code $ quote $ defstruct MissingTargetInfo (:detail String)
+            :last-dom $ Option DomElement
+          :schema $ quote StructDef
         'MoveScrollState $ %{} 'CodeEntry
           :code $ quote $ defstruct MoveScrollState (:node respo.dom/DomElement) (:top Number) (:left Number)
           :schema $ quote StructDef
@@ -8834,159 +8968,10 @@
         'apply-dom-changes $ %{} 'CodeEntry
           :doc "|Internal DOM patch executor.\n\nIt walks collected diff operations, finds the target node by DOM coordinate, and applies prop, style, event, element, and effect changes in order."
           :code $ quote $ defn apply-dom-changes (changes mount-point listener-builder)
-            let
-                target-cache $ do
-                  reset! *patch-target-cache $ assert-type ({})
-                    Map (List Number) DomElement
-                  , *patch-target-cache
-                find-target-at $ fn (n-coord)
-                  fn-type $ Fn (List Number)
-                    -> $ Option DomElement
-                  match
-                    js-nullish->option $ mount-point.:first-element-child
-                    (:none) None
-                    (:some root) (find-target-cached root n-coord target-cache)
-                require-target-at $ fn (n-coord)
-                  fn-type $ Fn (List Number) (-> DomElement)
-                  match (find-target-at n-coord)
-                    (:some target) target
-                    (:none)
-                      raise $ str "|[Respo] missing DOM patch target at coord: " $ to-lispy-string n-coord
-                child-snapshots $ do
-                  reset! *patch-child-snapshots $ assert-type ({})
-                    Map (List Number) (List DomElement)
-                  , *patch-child-snapshots
-                scroll-snapshot $ ref $ assert-type ({})
-                  Map (List Number) (List MoveScrollState)
-                flush-scroll! $ fn ()
-                  fn-type $ Fn (-> Unit) (:features :js-ffi)
-                  &doseq
-                    states $ map-list-kv @scroll-snapshot $ fn (_coord states) states
-                    &doseq (entry states)
-                      let
-                          node $ :node entry
-                        calcit.js/set! node.:scroll-top $ :top entry
-                        calcit.js/set! node.:scroll-left $ :left entry
-                  reset! scroll-snapshot $ assert-type ({})
-                    Map (List Number) (List MoveScrollState)
-                  reset! child-snapshots $ assert-type ({})
-                    Map (List Number) (List DomElement)
-                  , &unit
-                invalidate-at! $ fn (n-coord)
-                  fn-type $ Fn (List Number) (-> Unit)
-                  if (empty? n-coord)
-                    do
-                      reset! target-cache $ assert-type ({})
-                        Map (List Number) DomElement
-                      , &unit
-                    invalidate-target-children! target-cache $ slice n-coord 0 $ Some
-                      dec $ count n-coord
-                  , &unit
-              &doseq (op changes)
-                match op
-                  (:replace-prop _coord n-coord key value)
-                    do (flush-scroll!)
-                      replace-prop (require-target-at n-coord) key value
-                      if
-                        contains? (#{} :outerHTML :outer-html) key
-                        invalidate-at! n-coord
-                        if
-                          contains? (#{} :inner-text :innerHTML :inner-html :innerText :textContent :text-content) key
-                          invalidate-target-children! target-cache n-coord
-                          , &unit
-                  (:add-prop _coord n-coord key value)
-                    do (flush-scroll!)
-                      add-prop (require-target-at n-coord) key value
-                      if
-                        contains? (#{} :outerHTML :outer-html) key
-                        invalidate-at! n-coord
-                        if
-                          contains? (#{} :inner-text :innerHTML :inner-html :innerText :textContent :text-content) key
-                          invalidate-target-children! target-cache n-coord
-                          , &unit
-                  (:rm-prop _coord n-coord key)
-                    do (flush-scroll!)
-                      rm-prop (require-target-at n-coord) key
-                      if
-                        contains? (#{} :outerHTML :outer-html) key
-                        invalidate-at! n-coord
-                        when
-                          contains? (#{} :inner-text :innerHTML :inner-html :innerText :textContent :text-content) key
-                          invalidate-target-children! target-cache n-coord
-                  (:add-style _coord n-coord key value)
-                    do (flush-scroll!)
-                      add-style (require-target-at n-coord) key value
-                  (:replace-style _coord n-coord key value)
-                    do (flush-scroll!)
-                      replace-style (require-target-at n-coord) key value
-                  (:rm-style _coord n-coord key)
-                    do (flush-scroll!)
-                      rm-style (require-target-at n-coord) key
-                  (:set-event coord n-coord event-name)
-                    do (flush-scroll!)
-                      add-event (require-target-at n-coord) event-name listener-builder coord
-                  (:rm-event _coord n-coord event-name)
-                    do (flush-scroll!)
-                      rm-event (require-target-at n-coord) event-name
-                  (:add-element coord n-coord element)
-                    do (flush-scroll!)
-                      add-element (require-target-at n-coord) element listener-builder coord
-                      invalidate-at! n-coord
-                  (:rm-element _coord n-coord)
-                    do (flush-scroll!)
-                      rm-element $ find-target-at n-coord
-                      invalidate-at! n-coord
-                  (:replace-element coord n-coord element)
-                    do (flush-scroll!)
-                      replace-element (require-target-at n-coord) element listener-builder coord
-                      invalidate-at! n-coord
-                  (:append-element coord n-coord element)
-                    do (flush-scroll!)
-                      append-element (require-target-at n-coord) element listener-builder coord
-                      invalidate-target-children! target-cache n-coord
-                  (:move-element n-coord source anchor)
-                    let
-                        parent $ require-target-at n-coord
-                        nodes $ assert-type
-                          match (get @child-snapshots n-coord)
-                            (:none) (snapshot-children parent)
-                            (:some cached) cached
-                          List DomElement
-                      reset! child-snapshots $ .assoc @child-snapshots n-coord nodes
-                      if
-                        not $ contains? (deref scroll-snapshot) n-coord
-                        do
-                          reset! scroll-snapshot $ .assoc @scroll-snapshot n-coord $ collect-scroll-states parent
-                          , &unit
-                        , &unit
-                      move-element! parent nodes source anchor
-                      invalidate-target-children! target-cache n-coord
-                  (:effect-mount _coord n-coord run!)
-                    do (flush-scroll!)
-                      run-effect (require-target-at n-coord) run! n-coord
-                      reset! target-cache $ assert-type ({})
-                        Map (List Number) DomElement
-                      , &unit
-                  (:effect-unmount _coord n-coord run!)
-                    do (flush-scroll!)
-                      run-effect (require-target-at n-coord) run! n-coord
-                      reset! target-cache $ assert-type ({})
-                        Map (List Number) DomElement
-                      , &unit
-                  (:effect-update _coord n-coord run!)
-                    do (flush-scroll!)
-                      run-effect (require-target-at n-coord) run! n-coord
-                      reset! target-cache $ assert-type ({})
-                        Map (List Number) DomElement
-                      , &unit
-                  (:effect-before-update _coord n-coord run!)
-                    do (flush-scroll!)
-                      run-effect (require-target-at n-coord) run! n-coord
-                      reset! target-cache $ assert-type ({})
-                        Map (List Number) DomElement
-                      , &unit
-              flush-scroll!
-            , &unit
+            match (try-apply-dom-changes changes mount-point listener-builder)
+              (:ok _) &unit
+              (:err err)
+                raise $ format-respo-error err
           :schema $ quote $ Fn (List DomPatch) DomElement
             Fn Tag $ -> $ Fn respo.dom/DomEvent (List respo.schema/CoordKey) (-> Unit)
             -> Unit
@@ -9003,6 +8988,60 @@
           :schema $ quote $ Fn DomElement
             -> $ List MoveScrollState
             :features :js-ffi
+        'describe-dom-element $ %{} 'CodeEntry
+          :code $ quote $ defn describe-dom-element (el)
+            let
+                raw-tag $ assert-type (el.:tag-name) (JsNullish String)
+                tag $ match (js-nullish->option raw-tag)
+                  (:some s) s
+                  (:none) |element
+                raw-id $ assert-type (el.:id) (JsNullish String)
+                id-part $ match (js-nullish->option raw-id)
+                  (:some s)
+                    if (empty? s) | $ str |# s
+                  (:none) |
+                raw-cls $ assert-type (el.:class-name) (JsNullish String)
+                cls-part $ match (js-nullish->option raw-cls)
+                  (:some s)
+                    let
+                        trimmed $ .trim s
+                      if (empty? trimmed) | $ str |. $ .replace trimmed "| " |.
+                  (:none) |
+                len $ let
+                    children $ el.:children
+                  children.:length
+              str |< tag id-part cls-part "|> (children=" len "|)"
+          :schema $ quote $ Fn DomElement (-> String) (:features :js-ffi)
+        'diagnose-missing-target $ %{} 'CodeEntry
+          :code $ quote $ defn diagnose-missing-target (mount-point n-coord)
+            match (js-nullish->option mount-point.:first-element-child)
+              (:none)
+                MissingTargetInfo :detail
+                  str "|mount-point " (describe-dom-element mount-point) "| has no mounted root element"
+                  , :last-dom $ Some mount-point
+              (:some root)
+                let
+                    total $ count n-coord
+                  loop
+                      current root
+                      depth 0
+                    fn-type $ Fn DomElement Number $ -> MissingTargetInfo
+                    if (>= depth total)
+                      MissingTargetInfo :detail
+                        str "|target unexpectedly missing at depth " depth |/ total "| on " $ describe-dom-element current
+                        , :last-dom $ Some current
+                      let
+                          idx $ &list:nth n-coord depth
+                          children $ current.:children
+                        match
+                          js-nullish->option $ .item children idx
+                          (:some next-el)
+                            recur next-el $ inc depth
+                          (:none)
+                            MissingTargetInfo :detail
+                              str "|failed at depth " depth |/ total "|: index " idx "| out of bounds on " $ describe-dom-element current
+                              , :last-dom $ Some current
+          :schema $ quote $ Fn DomElement (List Number) (-> MissingTargetInfo) (:features :js-ffi)
         'find-target $ %{} 'CodeEntry
           :doc "|Locates a DOM node by traversing children using a coordinate path."
           :code $ quote $ defn find-target (root coord)
@@ -9097,43 +9136,27 @@
               assert= &unit $ invalidate-target-children! *patch-target-cache $ []
               assert= ({}) @*patch-target-cache
             :tags $ #{} :ref-write :unit
+        'make-missing-target-error $ %{} 'CodeEntry
+          :code $ quote $ defn make-missing-target-error (mount-point op coord n-coord extra-detail)
+            let
+                info $ diagnose-missing-target mount-point n-coord
+                detail-body $ if (empty? extra-detail) (:detail info)
+                  str extra-detail "|; " $ :detail info
+                err $ RespoError :kind :missing-patch-target :op op :coord coord :n-coord n-coord :detail detail-body :hint "|Check if a parent element mixes :inner-text/:innerHTML with children, has duplicate keys, or was mutated outside Respo (defeffect / browser extension / SSR mismatch)."
+              report-patch-error! err $ :last-dom info
+              , err
+          :schema $ quote $ Fn DomElement Tag (List respo.schema/CoordKey) (List Number) String (-> RespoError) (:features :io :js-ffi)
         'move-element! $ %{} 'CodeEntry
           :doc "|Move a source node before its snapshot anchor, or to the end. Prefer state-preserving moveBefore for connected nodes; fall back to insertion with focus and subtree scroll restoration."
           :code $ quote $ defn move-element! (parent nodes source anchor)
-            match (nth nodes source)
-              (:none)
-                raise $ str "|[Respo] missing move source element at index: " source
-              (:some node)
-                let
-                    focused $ if (.matches? node |:focus) (Some node)
-                      js-nullish->option $ .query-selector node |:focus
-                  if
-                    and (js-present? parent.:move-before-fn) (identical? true parent.:is-connected) (identical? true node.:is-connected)
-                    match anchor
-                      (:none)
-                        do
-                          .move-before! parent node $ assert-type nil $ JsNullish DomElement
-                          , &unit
-                      (:some index)
-                        match (nth nodes index)
-                          (:none)
-                            raise $ str "|[Respo] missing move anchor element at index: " index
-                          (:some anchor-node) (.move-before! parent node anchor-node)
-                    match anchor
-                      (:none)
-                        do (.append-child! parent node) &unit
-                      (:some index)
-                        match (nth nodes index)
-                          (:none)
-                            raise $ str "|[Respo] missing move anchor element at index: " index
-                          (:some anchor-node)
-                            do (.insert-before! parent node anchor-node) &unit
-                  match focused
-                    (:none) &unit
-                    (:some active)
-                      when-not (.matches? active |:focus)
-                        .focus-preserving-scroll! active $ js-object $ :preventScroll true
-          :schema $ quote $ Fn DomElement (List DomElement) Number (Option Number) (-> Unit) (:features :js-ffi)
+            let
+                empty-coord $ assert-type ([]) (List respo.schema/CoordKey)
+                empty-n-coord $ assert-type ([]) (List Number)
+              match (try-move-element! parent nodes source anchor empty-coord empty-n-coord)
+                (:ok _) &unit
+                (:err err)
+                  raise $ format-respo-error err
+          :schema $ quote $ Fn DomElement (List DomElement) Number (Option Number) (-> Unit) (:features :io :js-ffi)
         'remove-target! $ %{} 'CodeEntry
           :code $ quote $ defn remove-target! (target) (.remove! target) &unit
           :schema $ quote $ Fn DomElement (-> Unit) (:features :js-ffi)
@@ -9186,6 +9209,17 @@
               calcit.js/aset target.:style style-name $ respo.util.format/get-style-value v style-name
             , &unit
           :schema $ quote $ Fn DomElement respo.schema/StyleKey respo.schema/CssValue (-> Unit) (:features :js-ffi)
+        'report-patch-error! $ %{} 'CodeEntry
+          :code $ quote $ defn report-patch-error! (err last-dom)
+            when dev?
+              js/console.groupCollapsed $ str "|[Respo] DOM patch failed (" (:op err) "|) at " $ format-coord (:coord err)
+              js/console.error $ format-respo-error err
+              match last-dom
+                (:some el) (js/console.log "|Last valid DOM ancestor:" el)
+                (:none) &unit
+              js/console.groupEnd
+            , &unit
+          :schema $ quote $ Fn RespoError (Option DomElement) (-> Unit) (:features :io :js-ffi)
         'rm-element $ %{} 'CodeEntry (:doc "|Removes the DOM element from the document.")
           :code $ quote $ defn rm-element (target)
             match target
@@ -9246,6 +9280,11 @@
             List Number
             -> Unit
             :features :js-ffi
+        'run-effect-at $ %{} 'CodeEntry
+          :code $ quote $ defn run-effect-at (target method _phase _coord _n-coord) (method target) &unit
+          :schema $ quote $ Fn DomElement
+            Fn DomElement $ -> Unit
+            , Tag (List respo.schema/CoordKey) (List Number) (-> Unit) (:features :io :js-ffi)
         'set-svg-prop! $ %{} 'CodeEntry
           :code $ quote $ defn set-svg-prop! (target p value)
             let
@@ -9286,13 +9325,296 @@
         'svg-target? $ %{} 'CodeEntry
           :code $ quote $ defn svg-target? (target) (= target.:namespace-uri |http://www.w3.org/2000/svg)
           :schema $ quote $ Fn DomElement (-> Bool) (:features :js-ffi)
+        'try-apply-dom-changes $ %{} 'CodeEntry
+          :doc "|Result-returning DOM patch executor. Applies diff operations in order and short-circuits with a structured RespoError on missing targets or invalid moves without hot-path diagnostic overhead."
+          :code $ quote $ defn try-apply-dom-changes (changes mount-point listener-builder)
+            let
+                target-cache $ do
+                  reset! *patch-target-cache $ assert-type ({})
+                    Map (List Number) DomElement
+                  , *patch-target-cache
+                find-target-at $ fn (n-coord)
+                  fn-type $ Fn (List Number)
+                    -> $ Option DomElement
+                  match (js-nullish->option mount-point.:first-element-child)
+                    (:none) None
+                    (:some root) (find-target-cached root n-coord target-cache)
+                child-snapshots $ do
+                  reset! *patch-child-snapshots $ assert-type ({})
+                    Map (List Number) (List DomElement)
+                  , *patch-child-snapshots
+                scroll-snapshot $ ref $ assert-type ({})
+                  Map (List Number) (List MoveScrollState)
+                flush-scroll! $ fn ()
+                  fn-type $ Fn (-> Unit) (:features :js-ffi)
+                  &doseq
+                    states $ map-list-kv @scroll-snapshot $ fn (_coord states) states
+                    &doseq (entry states)
+                      let
+                          node $ :node entry
+                        calcit.js/set! node.:scroll-top $ :top entry
+                        calcit.js/set! node.:scroll-left $ :left entry
+                  reset! scroll-snapshot $ assert-type ({})
+                    Map (List Number) (List MoveScrollState)
+                  reset! child-snapshots $ assert-type ({})
+                    Map (List Number) (List DomElement)
+                  , &unit
+                invalidate-at! $ fn (n-coord)
+                  fn-type $ Fn (List Number) (-> Unit)
+                  if (empty? n-coord)
+                    do
+                      reset! target-cache $ assert-type ({})
+                        Map (List Number) DomElement
+                      , &unit
+                    invalidate-target-children! target-cache $ slice n-coord 0 $ Some
+                      dec $ count n-coord
+                  , &unit
+                empty-coord $ assert-type ([]) (List respo.schema/CoordKey)
+                total $ count changes
+              loop
+                  idx 0
+                fn-type $ Fn Number $ -> (Result Unit RespoError)
+                if (>= idx total)
+                  do (flush-scroll!) (Result :ok &unit)
+                  let
+                      op $ &list:nth changes idx
+                      step-result $ match op
+                        (:replace-prop coord n-coord key value)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :replace-prop coord n-coord $ str |key= key
+                              (:some target)
+                                do (replace-prop target key value)
+                                  if
+                                    contains? (#{} :outerHTML :outer-html) key
+                                    invalidate-at! n-coord
+                                    if
+                                      contains? (#{} :inner-text :innerHTML :inner-html :innerText :textContent :text-content) key
+                                      invalidate-target-children! target-cache n-coord
+                                      , &unit
+                                  Result :ok &unit
+                        (:add-prop coord n-coord key value)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :add-prop coord n-coord $ str |key= key
+                              (:some target)
+                                do (add-prop target key value)
+                                  if
+                                    contains? (#{} :outerHTML :outer-html) key
+                                    invalidate-at! n-coord
+                                    if
+                                      contains? (#{} :inner-text :innerHTML :inner-html :innerText :textContent :text-content) key
+                                      invalidate-target-children! target-cache n-coord
+                                      , &unit
+                                  Result :ok &unit
+                        (:rm-prop coord n-coord key)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :rm-prop coord n-coord $ str |key= key
+                              (:some target)
+                                do (rm-prop target key)
+                                  if
+                                    contains? (#{} :outerHTML :outer-html) key
+                                    invalidate-at! n-coord
+                                    when
+                                      contains? (#{} :inner-text :innerHTML :inner-html :innerText :textContent :text-content) key
+                                      invalidate-target-children! target-cache n-coord
+                                  Result :ok &unit
+                        (:add-style coord n-coord key value)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :add-style coord n-coord $ str |style= (respo.util.format/style-key-text key)
+                              (:some target)
+                                do (add-style target key value) (Result :ok &unit)
+                        (:replace-style coord n-coord key value)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :replace-style coord n-coord $ str |style= (respo.util.format/style-key-text key)
+                              (:some target)
+                                do (replace-style target key value) (Result :ok &unit)
+                        (:rm-style coord n-coord key)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :rm-style coord n-coord $ str |style= (respo.util.format/style-key-text key)
+                              (:some target)
+                                do (rm-style target key) (Result :ok &unit)
+                        (:set-event coord n-coord event-name)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :set-event coord n-coord $ str |event= event-name
+                              (:some target)
+                                do (add-event target event-name listener-builder coord) (Result :ok &unit)
+                        (:rm-event coord n-coord event-name)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :rm-event coord n-coord $ str |event= event-name
+                              (:some target)
+                                do (rm-event target event-name) (Result :ok &unit)
+                        (:add-element coord n-coord element)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :add-element coord n-coord "|inserting element"
+                              (:some target)
+                                do (add-element target element listener-builder coord) (invalidate-at! n-coord) (Result :ok &unit)
+                        (:rm-element _coord n-coord)
+                          do (flush-scroll!)
+                            rm-element $ find-target-at n-coord
+                            invalidate-at! n-coord
+                            Result :ok &unit
+                        (:replace-element coord n-coord element)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :replace-element coord n-coord "|replacing element"
+                              (:some target)
+                                do (replace-element target element listener-builder coord) (invalidate-at! n-coord) (Result :ok &unit)
+                        (:append-element coord n-coord element)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :append-element coord n-coord "|appending element"
+                              (:some target)
+                                do (append-element target element listener-builder coord) (invalidate-target-children! target-cache n-coord) (Result :ok &unit)
+                        (:move-element n-coord source anchor)
+                          match (find-target-at n-coord)
+                            (:none)
+                              Result :err $ make-missing-target-error mount-point :move-element empty-coord n-coord $ str |source= source
+                            (:some parent)
+                              let
+                                  nodes $ assert-type
+                                    match (get @child-snapshots n-coord)
+                                      (:none) (snapshot-children parent)
+                                      (:some cached) cached
+                                    List DomElement
+                                reset! child-snapshots $ .assoc @child-snapshots n-coord nodes
+                                when
+                                  not $ contains? (deref scroll-snapshot) n-coord
+                                  reset! scroll-snapshot $ .assoc @scroll-snapshot n-coord $ collect-scroll-states parent
+                                let
+                                    move-res $ try-move-element! parent nodes source anchor empty-coord n-coord
+                                  invalidate-target-children! target-cache n-coord
+                                  , move-res
+                        (:effect-mount coord n-coord run!)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :effect-mount coord n-coord "|mount effect"
+                              (:some target)
+                                do (run-effect-at target run! :effect-mount coord n-coord)
+                                  reset! target-cache $ assert-type ({})
+                                    Map (List Number) DomElement
+                                  Result :ok &unit
+                        (:effect-unmount coord n-coord run!)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :effect-unmount coord n-coord "|unmount effect"
+                              (:some target)
+                                do (run-effect-at target run! :effect-unmount coord n-coord)
+                                  reset! target-cache $ assert-type ({})
+                                    Map (List Number) DomElement
+                                  Result :ok &unit
+                        (:effect-update coord n-coord run!)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :effect-update coord n-coord "|update effect"
+                              (:some target)
+                                do (run-effect-at target run! :effect-update coord n-coord)
+                                  reset! target-cache $ assert-type ({})
+                                    Map (List Number) DomElement
+                                  Result :ok &unit
+                        (:effect-before-update coord n-coord run!)
+                          do (flush-scroll!)
+                            match (find-target-at n-coord)
+                              (:none)
+                                Result :err $ make-missing-target-error mount-point :effect-before-update coord n-coord "|before-update effect"
+                              (:some target)
+                                do (run-effect-at target run! :effect-before-update coord n-coord)
+                                  reset! target-cache $ assert-type ({})
+                                    Map (List Number) DomElement
+                                  Result :ok &unit
+                    match step-result
+                      (:ok _)
+                        recur $ inc idx
+                      (:err err)
+                        do (flush-scroll!) (Result :err err)
+          :schema $ quote $ Fn (List DomPatch) DomElement
+            Fn Tag $ -> $ Fn respo.dom/DomEvent (List respo.schema/CoordKey) (-> Unit)
+            -> $ Result Unit RespoError
+            :features :io :js-ffi :state
+        'try-move-element! $ %{} 'CodeEntry
+          :code $ quote $ defn try-move-element! (parent nodes source anchor coord n-coord)
+            match (nth nodes source)
+              (:none)
+                let
+                    detail $ str "|missing move source element at index: " source "| on " (describe-dom-element parent) "| (snapshot=" (count nodes) "|)"
+                    err $ RespoError :kind :missing-move-source :op :move-element :coord coord :n-coord n-coord :detail detail :hint "|Check for duplicate keys or external DOM mutation during keyed list reorder."
+                  report-patch-error! err $ Some parent
+                  Result :err err
+              (:some node)
+                let
+                    focused $ if (.matches? node |:focus) (Some node)
+                      js-nullish->option $ .query-selector node |:focus
+                    move-result $ if
+                      and (js-present? parent.:move-before-fn) (identical? true parent.:is-connected) (identical? true node.:is-connected)
+                      match anchor
+                        (:none)
+                          do
+                            .move-before! parent node $ assert-type nil $ JsNullish DomElement
+                            Result :ok &unit
+                        (:some index)
+                          match (nth nodes index)
+                            (:none)
+                              let
+                                  detail $ str "|missing move anchor element at index: " index "| on " (describe-dom-element parent) "| (snapshot=" (count nodes) "|)"
+                                  err $ RespoError :kind :missing-move-anchor :op :move-element :coord coord :n-coord n-coord :detail detail :hint "|Check for duplicate keys or external DOM mutation during keyed list reorder."
+                                report-patch-error! err $ Some parent
+                                Result :err err
+                            (:some anchor-node)
+                              do (.move-before! parent node anchor-node) (Result :ok &unit)
+                      match anchor
+                        (:none)
+                          do (.append-child! parent node) (Result :ok &unit)
+                        (:some index)
+                          match (nth nodes index)
+                            (:none)
+                              let
+                                  detail $ str "|missing move anchor element at index: " index "| on " (describe-dom-element parent) "| (snapshot=" (count nodes) "|)"
+                                  err $ RespoError :kind :missing-move-anchor :op :move-element :coord coord :n-coord n-coord :detail detail :hint "|Check for duplicate keys or external DOM mutation during keyed list reorder."
+                                report-patch-error! err $ Some parent
+                                Result :err err
+                            (:some anchor-node)
+                              do (.insert-before! parent node anchor-node) (Result :ok &unit)
+                  match move-result
+                    (:err err) (Result :err err)
+                    (:ok _)
+                      do
+                        match focused
+                          (:none) &unit
+                          (:some active)
+                            when-not (.matches? active |:focus)
+                              .focus-preserving-scroll! active $ js-object $ :preventScroll true
+                        Result :ok &unit
+          :schema $ quote $ Fn DomElement (List DomElement) Number (Option Number) (List respo.schema/CoordKey) (List Number)
+            -> $ Result Unit RespoError
+            :features :io :js-ffi
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.render.patch $ :require
           respo.util.format :refer $ dashed->camel event->prop style-value-text prop->attr svg-attr-name
           respo.render.dom :refer $ make-element style->string
           respo.schema.op :as op
           respo.dom :refer $ DomElement
-          respo.schema :refer $ DomPatch
+          respo.schema :refer $ DomPatch RespoError format-respo-error format-coord dev?
           js-ffi.browser :as browser
           respo.ffi.browser :refer $ host-element
           respo.render.events :refer $ install-listener! remove-listener!
@@ -9775,6 +10097,14 @@
         'RenderNode $ %{} 'CodeEntry (:doc "|渲染节点的具名并集；每个变体保留具体 Element 或 Component payload。")
           :code $ quote $ defenum RenderNode (:element respo.schema/Element) (:component respo.schema/Component)
           :schema $ quote EnumDef
+        'RespoError $ %{} 'CodeEntry
+          :doc "|Structured Respo runtime error carrying logical component/key path (coord), DOM index path (n-coord), operation kind, diagnostic detail, and actionable hint."
+          :code $ quote $ defstruct RespoError (:kind Tag) (:op Tag)
+            :coord $ List CoordKey
+            :n-coord $ List Number
+            :detail String
+            :hint String
+          :schema $ quote StructDef
         'RespoEvent $ %{} 'CodeEntry
           :doc "|Event value passed to event handlers (see EventHandler), built by event->edn. `:type` is the event name as a Tag and `:original-event` / `:event` hold the native event; fields that do not apply to the event type are nil. Read fields with `(:value e)`, or use event-value, event-checked? and keyboard-info for checked reads."
           :code $ quote $ defstruct RespoEvent (:type Tag)
@@ -9829,6 +10159,51 @@
           :code $ quote $ def effect
             Effect :name :effect :coord ([]) :args ([]) :method $ fn (_args _params) &unit
           :schema $ quote Effect
+        'format-coord $ %{} 'CodeEntry
+          :doc "|Format a logical Respo coordinate (component names and keyed child segments) into a readable breadcrumb path."
+          :code $ quote $ defn format-coord (coord)
+            if (empty? coord) |<root> $ .join-string
+              map coord $ fn (segment)
+                match segment
+                  (Tag t) (calcit.core/to-string t)
+                  (String s) s
+                  (Number n) (calcit.core/to-string n)
+              , "| > "
+          :schema $ quote $ Fn (List CoordKey) (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |formats-empty-and-nested-coords)
+            :code $ quote $ do
+              assert= |<root> $ respo.schema/format-coord $ []
+              assert= "|comp-container > comp-list > item-42 > 0" $ respo.schema/format-coord $ [] :comp-container :comp-list |item-42 0
+        'format-respo-error $ %{} 'CodeEntry
+          :doc "|Format a structured RespoError into a human-readable diagnostic message suitable for both development and minified production environments."
+          :code $ quote $ defn format-respo-error (err)
+            let
+                kind $ :kind err
+                op $ :op err
+                coord $ :coord err
+                n-coord $ :n-coord err
+                detail $ :detail err
+                hint $ :hint err
+                headline $ match kind (:missing-patch-target "|[Respo] missing DOM patch target") (:missing-move-source "|[Respo] missing move source element") (:missing-move-anchor "|[Respo] missing move anchor element") (:missing-mount-target |[Respo/render!]-expected-mount-target) (:empty-component-tree "|[Respo] expected-component-tree-for-dom-element") (:event-handler-error "|[Respo] error in event handler") (:effect-error "|[Respo] error in effect")
+                  _ $ str "|[Respo] error (" kind "|)"
+                coord-line $ if (empty? coord) | $ str "|\n  component: " (format-coord coord)
+                n-coord-line $ if (empty? n-coord) | $ str "|\n  n-coord:   " (to-lispy-string n-coord)
+                detail-line $ if (empty? detail) | $ str "|\n  detail:    " detail
+                hint-line $ if (empty? hint) | $ str "|\n  hint:      " hint
+              str headline coord-line "|\n  op:        " op n-coord-line detail-line hint-line
+          :schema $ quote $ Fn RespoError (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |formats-structured-patch-error)
+            :code $ quote $ let
+                coord $ assert-type ([] :comp-container :comp-row |task-1) (List CoordKey)
+                n-coord $ [] 1 2 0
+                err $ respo.schema/RespoError :kind :missing-patch-target :op :replace-prop :coord coord :n-coord n-coord :detail "|key=:value; failed at depth 2/3 on <div.list> (children=1)" :hint "|Check :inner-text/:innerHTML mixed with children or duplicate keys."
+                msg $ respo.schema/format-respo-error err
+              assert "|contains headline" $ includes? msg "|[Respo] missing DOM patch target"
+              assert "|contains component breadcrumb" $ includes? msg "|comp-container > comp-row > task-1"
+              assert "|contains op" $ includes? msg |:replace-prop
+              assert "|contains n-coord" $ includes? msg "|([] 1 2 0)"
+              assert "|contains detail" $ includes? msg "|<div.list> (children=1)"
+              assert "|contains hint" $ includes? msg "|duplicate keys"
         'state-value $ %{} 'CodeEntry
           :code $ quote $ defn state-value (x) (unsafe-coerce x respo.schema/StateValue)
           :schema $ quote $ Fn Input (-> StateValue) (:generics Input) (:features :erased-cache :js-ffi)

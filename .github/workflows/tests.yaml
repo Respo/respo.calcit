@@ -141,6 +141,9 @@ jobs:
       - name: Test patch lookup and duplicate keys
         run: yarn test-patch-lookup
 
+      - name: Test structured error diagnostics and compile-time checks
+        run: yarn test-error-diagnostics
+
       - name: "check docs markdown"
         run: bash scripts/check-docs-md.sh
 

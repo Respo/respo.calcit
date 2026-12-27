@@ -37,6 +37,7 @@ calcit query def respo.render.html/make-string
 `calcit query examples <ns/def>` is also useful when an API has runnable examples.
 
 The type contract of each public API (which positions are precise and which stay open on purpose) is collected in [公共 API 的类型契约](guide/api-types.md).
+Error handling (`Result`-based `try-render!`, structured `RespoError`, compile-time checks, and DOM patch diagnostics) is documented in [错误诊断与调试指南](guide/error-diagnostics.md).
 
 ### User APIs
 
@@ -50,6 +51,7 @@ The type contract of each public API (which positions are precise and which stay
 |                      | `event-fn`        |
 |                      | `create-element`  |
 |                      | `render!`         |
+|                      | `try-render!`     |
 |                      | `configure-events!` |
 |                      | `render-with!`    |
 |                      | `memo-comp-by`    |
@@ -72,6 +74,7 @@ The type contract of each public API (which positions are precise and which stay
 |                      | `pick-state` `state-cursor` |
 |                      | `event-value` `event-checked?` `keyboard-info` |
 | `respo.resource`     | `resource-idle` `resource-reducer` `load-resource!` |
+| `respo.schema`       | `RespoError` `format-coord` `format-respo-error` |
 | `respo.comp.space`   | `comp-space` `=<` `space-x` `space-y` |
 | `respo.comp.inspect` | `comp-inspect`    |
 | `respo.render.html`  | `make-string`     |
@@ -88,9 +91,9 @@ Normally you do not need these lower level APIs for everyday component work, but
 |                           | `mute-element`       |
 | `respo.util.list`         | `map-with-idx`       |
 | `respo.render.diff`       | `find-element-diffs` |
-| `respo.render.patch`      | `apply-dom-changes`  |
+| `respo.render.patch`      | `apply-dom-changes` `try-apply-dom-changes` |
 | `respo.controller.client` | `activate-instance!` |
-|                           | `patch-instance!`    |
+|                           | `patch-instance!` `try-patch-instance!` |
 
 Legacy standalone API pages were merged into source doc strings. Older names such as `make-html` and `render-app` are no longer separate API pages.
 
