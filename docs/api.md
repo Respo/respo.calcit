@@ -44,6 +44,10 @@ Error handling (`Result`-based `try-render!`, structured `RespoError`, compile-t
 | Namespace            | Function          |
 | -------------------- | ----------------- |
 | `respo.core`         | `defcomp`         |
+| `respo.hooks`        | `use-state` `use-toggle` `use-disclosure` `use-text-state` `use-num-state` |
+|                      | `use-ref` `clear-ephemeral-refs-under!` `use-scroll` `scroll-options` |
+|                      | `RespoPlugin` `DomBehavior` `Scrollable` `OverlayOps` `DomPropsChainOps` |
+|                      | `register-states-op!` `bind-states-op` `dispatch-state!` `make-hook-sandbox` |
 |                      | `div`             |
 |                      | `<>`              |
 |                      | `defeffect`       |

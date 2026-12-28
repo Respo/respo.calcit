@@ -17,6 +17,7 @@ calcit_bin=${CALCIT_BIN:-calcit}
   --ns respo.cursor \
   --ns respo.dom \
   --ns respo.ffi.browser \
+  --ns respo.hooks \
   --ns respo.memo \
   --ns respo.render.diff \
   --ns respo.render.dom \

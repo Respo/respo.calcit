@@ -2,6 +2,28 @@
 
 在 <a href="https://repo.calcit-lang.org/calcit-viewer/?repo=Respo/respo.calcit" target="_blank" rel="noopener noreferrer">Calcit Viewer</a> 中在线浏览 `calcit.cirru` 源码。
 
+### 0.21.0 / Polymorphic Hooks & DOM Behaviors (`respo.hooks`)
+
+0.21.0 新增多态 Hooks 与 DOM 行为组合模块 `respo.hooks`，保持既有 `defcomp`、`>>`、`pick-state`、`DomProps`、事件与渲染 API 完全兼容：
+
+- **多态特征**：`RespoPlugin`（`.ui`）、`DomBehavior`（`.attach`）、`Scrollable`（`.scrolled?`、`.near-bottom?`、`.raw-top`、`.scroll-to-top!`）、`OverlayOps`（`.open?`、`.open!`、`.close!`、`.toggle!`）以及 `DomProps` 上的非覆盖链式组合 `DomPropsChainOps`（`.chain-ref`、`.chain-on`、`.attach-behavior`）；`respo.schema/DomProps` 新增 `:on-scroll`，`respo.dom` 新增 `set-scroll-top!`。
+- **静态类型本地状态与引用**：`use-state` 返回泛型 `StateSlot<S>`（`.get`、`.cursor`、`.set!`、`.update!`、`.reset!`，复用 `pick-state` 支持持久化 Map 恢复），提供 `use-toggle`、`use-disclosure`、`use-text-state`、`use-num-state`；`use-ref` 提供按 cursor 隔离且不污染序列化 `States` 的 `EphemeralRef<T>`，卸载时可用 `clear-ephemeral-refs-under!` 按前缀回收。
+- **多态滚动 Hook 与 `state-op` 适配**：`use-scroll` 同时实现 `Scrollable` 与 `DomBehavior`，将 60fps `scrollTop` 保存在 `EphemeralRef`，仅在 `:scrolled?` 或 `:near-bottom?` 跨越阈值时派发状态更新；状态派发按作用域 `bind-states-op`（随 `>>` 自动向下继承）→ 应用级 `register-states-op!` → 默认 `:states` 回退的顺序解析。
+- **纯 Native 无头测试沙箱**：`make-hook-sandbox`（及 `make-hook-sandbox-with`）在内存中直接驱动 `States` 树与派发计数，可在毫秒级 `calcit test` 中测试任意自定义 Hook。
+
+```cirru.no-check
+; ns app.demo $ :require
+  respo.core :refer $ defcomp div >> <>
+  respo.schema :refer $ DomProps
+  respo.hooks :refer $ use-state use-toggle use-scroll scroll-options
+
+let
+    sandbox $ respo.hooks/make-hook-sandbox
+    d! $ .dispatcher sandbox
+    flag $ respo.hooks/use-toggle (respo.core/>> (.states sandbox) :flag) false
+  .toggle! flag d!
+```
+
 ### 0.20.13 / Calcit 0.62.0-alpha.3
 
 `load-resource!` 的 `:ready` 和 `:failed` 载荷改为 `JsValue`，调用方需要先按实际宿主值解码，再转换为应用的 `ResourceAction T E`；原有泛型 reducer 保持不变。调用方和有状态或 IO 的回调需声明相应效果，配对 JS-FFI 0.2.43。成功值、异常和 Promise 拒绝的运行语义不变。0.20.13 配对 Calcit / `@calcit/procs` 0.62.0-alpha.3，尚未完成 alpha.4 迁移。
@@ -542,6 +564,14 @@ calcit query def respo.render.html/make-string
 | `apply-dom-changes`     | `respo.render.patch/apply-dom-changes`       | Apply DOM patches                      |
 | `realize-ssr!`          | `respo.core/realize-ssr!`                    | Server-side rendering                  |
 | `list->`                | `respo.core/list->`                          | Create list containers                 |
+| `use-state`             | `respo.hooks/use-state`                      | Typed local `StateSlot<S>` hook        |
+| `use-toggle`            | `respo.hooks/use-toggle`                     | Boolean `ToggleHook`                   |
+| `use-disclosure`        | `respo.hooks/use-disclosure`                 | `OverlayOps` open/close/toggle hook    |
+| `use-ref`               | `respo.hooks/use-ref`                        | Cursor-scoped `EphemeralRef<T>`        |
+| `use-scroll`            | `respo.hooks/use-scroll`                     | Polymorphic `Scrollable` `DomBehavior` |
+| `bind-states-op`        | `respo.hooks/bind-states-op`                 | Scoped `state-op` inherited across `>>`|
+| `register-states-op!`   | `respo.hooks/register-states-op!`            | App-level nominal `Op` state builder   |
+| `make-hook-sandbox`     | `respo.hooks/make-hook-sandbox`              | Headless Native/JS hook test sandbox   |
 
 Legacy page names such as `make-html` and `render-app` were removed during the migration to source doc strings.
 
