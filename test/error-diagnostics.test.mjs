@@ -11,7 +11,7 @@ const c = await import('../js-out/calcit.core.mjs');
 const { DomPatch, DomProps, Component, RenderNode, format_respo_error } = await import('../js-out/respo.schema.mjs');
 const { apply_dom_changes, try_apply_dom_changes, try_move_element$bang } = await import('../js-out/respo.render.patch.mjs');
 const { $defref } = await import('../js-out/$runtime.mjs');
-const { try_render$bang, _$starglobal_element, clear_cache$bang, keyed_$gt, list_$gt } = await import('../js-out/respo.core.mjs');
+const { try_render$bang, _$starglobal_element, clear_cache$bang, keyed_$gt, list_$gt, warn_mount_target_inline_style$bang } = await import('../js-out/respo.core.mjs');
 const { build_deliver_event } = await import('../js-out/respo.controller.resolve.mjs');
 const { div } = await import('./tag-helpers.mjs');
 
@@ -232,5 +232,78 @@ test('keyed-> and list-> reject Element or Component passed as props with action
         return true;
       },
     );
+  }
+});
+
+test('compile-time PropsInput check rejects Element or Component passed as props to keyed->, list->, and div', () => {
+  const calcitBin = process.env.CALCIT_BIN || 'calcit';
+  const invalidCases = [
+    ['keyed-> (div ...)', 'respo.core/keyed-> (respo.core/div ({} (:class-name |list))) ([])'],
+    ['list-> (div ...)', 'respo.core/list-> (respo.core/div ({} (:class-name |list))) ([])'],
+    ['div (span ...)', 'respo.core/div (respo.core/span ({}))'],
+    ['keyed-> (Component ...)', 'respo.core/keyed-> (respo.schema/Component :name :comp-card :effects ([]) :listeners ([]) :tree None) ([])'],
+  ];
+
+  for (const [label, expr] of invalidCases) {
+    assert.throws(
+      () => {
+        execFileSync(calcitBin, ['eval', '--dep', './calcit.cirru', expr], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+      },
+      err => {
+        const combined = `${err.stdout || ''}\n${err.stderr || ''}`;
+        assert.match(combined, /E_GENERIC_WHERE_BOUND_MISMATCH/, `${label} must fail at compile time`);
+        return true;
+      },
+    );
+  }
+
+  // Valid props inputs (plain map, DomProps, and literal nil on element macros) must still pass
+  execFileSync(
+    calcitBin,
+    [
+      'eval',
+      '--dep',
+      './calcit.cirru',
+      [
+        'respo.core/keyed-> ({} (:class-name |list) (:on-click (fn (_e _d!) &unit))) ([])',
+        'respo.core/keyed-> (respo.schema/DomProps :class-name (Some |list)) ([])',
+        'respo.core/list-> ({} (:class-name |list)) ([])',
+        'respo.core/div (respo.schema/DomProps :class-name (Some |box))',
+        'respo.core/div nil (respo.core/span ({}))',
+      ].join('\n'),
+    ],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+});
+
+test('warn-mount-target-inline-style! warns on non-empty inline style without mutating target', () => {
+  const warnings = [];
+  const origWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(' '));
+  try {
+    const mount = new ElementHost('div');
+    mount.id = 'app';
+    mount.setAttribute('style', 'padding:24px;text-align:center');
+
+    warn_mount_target_inline_style$bang(mount);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /\[Respo\] mount target <DIV#app> has an inline style attribute \(style=padding:24px;text-align:center\)/);
+    assert.match(warnings[0], /boot splash/);
+    // Must not mutate intentional user styles on the mount container
+    assert.equal(mount.getAttribute('style'), 'padding:24px;text-align:center');
+
+    // Empty or whitespace-only style attribute should stay silent
+    warnings.length = 0;
+    const cleanMount = new ElementHost('div');
+    cleanMount.id = 'clean';
+    warn_mount_target_inline_style$bang(cleanMount);
+    cleanMount.setAttribute('style', '   ');
+    warn_mount_target_inline_style$bang(cleanMount);
+    assert.equal(warnings.length, 0);
+  } finally {
+    console.warn = origWarn;
   }
 });

@@ -39,8 +39,24 @@ export class ElementHost {
   set innerHTML(value) { this.html = value; this.clearChildren(); }
   get innerHTML() { return this.html ?? ''; }
   clearChildren() { for (const node of [...this.nodes]) node.remove(); }
-  removeAttribute(name) { delete this[name]; }
-  setAttribute(name, value) { this[name] = value; }
+  getAttribute(name) {
+    if (name === 'style') return typeof this.styleAttr === 'string' ? this.styleAttr : null;
+    return this[name] ?? null;
+  }
+  removeAttribute(name) {
+    if (name === 'style') {
+      delete this.styleAttr;
+      return;
+    }
+    delete this[name];
+  }
+  setAttribute(name, value) {
+    if (name === 'style') {
+      this.styleAttr = String(value);
+      return;
+    }
+    this[name] = value;
+  }
   querySelector() { return null; }
   matches(selector) { return selector === 'svg' && this.localName === 'svg'; }
   getContext() { return null; }

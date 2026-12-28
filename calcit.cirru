@@ -1735,6 +1735,7 @@
             List $ JsNullish schema/ChildNode
             -> schema/Element
             :generics PropsInput
+            :where $ PropsInput Emptyable
         'create-keyed-element $ %{} 'CodeEntry
           :doc "|Typed counterpart of create-list-element. Takes ChildPair values, usually built with keyed-element or keyed-component, instead of [key child] lists. Keys must be non-nil; pairs whose :node is Option :none are omitted, like nil children in create-list-element. Keys, order and diffing behave the same as list->."
           :code $ quote $ defn create-keyed-element (tag-name props pairs)
@@ -1747,21 +1748,35 @@
               {} $ :class-name |list
               [] $ keyed-element :item-1 $ span ({})
           :schema $ quote $ Fn Tag PropsInput (List schema/ChildPair) (-> schema/Element) (:generics PropsInput)
-          :tests $ [] $ %{} 'TestEntry (:name |matches-list-element)
-            :code $ quote $ let
-                child $ span $ {}
-              assert=
-                list-> ({})
-                  [] ([] :a child)
-                    [] :gone $
-                      fn ()
-                        fn-type $ Fn
-                          -> $ JsNullish Number
-                          :features :js-ffi
-                        , nil
-                keyed-> ({})
-                  [] (keyed-element :a child) (respo.schema/ChildPair :key :gone :node None)
-            :tags $ #{} :unit
+            :where $ PropsInput Emptyable
+          :tests $ []
+            %{} 'TestEntry (:name |matches-list-element)
+              :code $ quote $ let
+                  child $ span $ {}
+                assert=
+                  list-> ({})
+                    [] ([] :a child)
+                      [] :gone $
+                        fn ()
+                          fn-type $ Fn
+                            -> $ JsNullish Number
+                            :features :js-ffi
+                          , nil
+                  keyed-> ({})
+                    [] (keyed-element :a child) (respo.schema/ChildPair :key :gone :node None)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |accepts-dom-props-and-emptyable)
+              :code $ quote $ let
+                  empty-props $ .empty $ schema/DomProps :id (Some |box)
+                  el $ keyed->
+                    schema/DomProps :class-name $ Some |list
+                    [] $ keyed-element :a $ div ({})
+                assert= (schema/DomProps) empty-props
+                assert= :div $ :name el
+                assert=
+                  [] $ [] :class-name |list
+                  :attrs el
+              :tags $ #{} :unit
         'create-list-element $ %{} 'CodeEntry
           :doc "|Creates an element for ordered keyed children. Validates each [key child] pair and non-nil key before omitting absent children. Child values can be Option: some keeps the original key and child; none is omitted directly without erasing it to nil. Bare nil children remain omitted."
           :code $ quote $ defn create-list-element (tag-name props child-pairs)
@@ -1775,7 +1790,9 @@
             create-list-element :div
               {} $ :class-name |list
               [] $ [] :item-1 $ span ({})
-          :schema $ quote $ Fn Tag Dynamic (List Pair) (-> schema/Element) (:generics Pair) (:open :decode)
+          :schema $ quote $ Fn Tag PropsInput (List Pair) (-> schema/Element) (:generics PropsInput Pair)
+            :where $ PropsInput Emptyable
+            :open :decode
           :tests $ []
             %{} 'TestEntry (:expect-trap true) (:name |rejects-invalid-child-collections)
               :code $ quote $ create-list-element-open :div ({}) :invalid
@@ -1919,6 +1936,7 @@
             List $ Tuple Key Child
             -> schema/Element
             :generics PropsInput Key Child
+            :where $ PropsInput Emptyable
             :features :state
         'data-states $ %{} 'CodeEntry
           :doc "|Descend a data inspector state tree using the original data key. Unlike the DOM coordinate helper >>, the data key and resulting cursor may be heterogeneous; branch data and raw key identity are preserved. Pair with data-list-> for rendering; this does not widen CoordKey."
@@ -2793,6 +2811,7 @@
           :code $ quote $ defn hr (props)
             create-element-list :hr props $ []
           :schema $ quote $ Fn PropsInput (-> schema/Element) (:generics PropsInput)
+            :where $ PropsInput Emptyable
         'html $ %{} 'CodeEntry
           :code $ quote $ defmacro html (props & children)
             quasiquote $ respo.core/create-element :html ~props ~@children
@@ -2857,6 +2876,7 @@
             keyed-> ({})
               [] $ keyed-element :a $ div ({})
           :schema $ quote $ Fn PropsInput (List schema/ChildPair) (-> schema/Element) (:generics PropsInput)
+            :where $ PropsInput Emptyable
         'keyed-component $ %{} 'CodeEntry
           :doc "|Build a ChildPair for keyed-> from a key and a Component."
           :code $ quote $ defn keyed-component (key component)
@@ -2883,7 +2903,9 @@
           :examples $ [] $ quote
             list-> ({})
               [] $ [] :a $ div ({})
-          :schema $ quote $ Fn PropsInput (List Pair) (-> schema/Element) (:generics PropsInput Pair) (:open :decode)
+          :schema $ quote $ Fn PropsInput (List Pair) (-> schema/Element) (:generics PropsInput Pair)
+            :where $ PropsInput Emptyable
+            :open :decode
         'make-keyed-element $ %{} 'CodeEntry
           :doc "|Shared builder for create-list-element and create-keyed-element: normalizes props, sorts styles and attaches already validated ChildPair children. label names the caller in error messages."
           :code $ quote $ defn make-keyed-element (label tag-name props children)
@@ -2895,6 +2917,7 @@
                 event $ pick-event props-map
               schema/Element :name tag-name :coord None :attrs attrs :style styles :event event :children children :ref ref!
           :schema $ quote $ Fn String Tag PropsInput (List schema/ChildPair) (-> schema/Element) (:generics PropsInput)
+            :where $ PropsInput Emptyable
         'make-render-scheduler $ %{} 'CodeEntry
           :doc "|Returns a zero-argument scheduler. Pass Option:none (or omit the trailing Option argument) to coalesce requests via queueMicrotask, or Option:some enqueue! to supply custom timing. The callback reads the latest application state when it runs; only queued metadata is stored. render! and render-with! themselves remain synchronous. Reuse one scheduler per store watch; resetting its queued flag before rendering allows later requests to schedule another callback."
           :code $ quote $ defn make-render-scheduler (render! enqueue-option)
@@ -3694,6 +3717,7 @@
         'try-mount-app! $ %{} 'CodeEntry
           :doc "|Result-returning variant of mount-app! that rolls back *global-element if initial effect patching fails."
           :code $ quote $ defn try-mount-app! (target element *dispatch-fn)
+            when schema/dev? $ warn-mount-target-inline-style! target
             let
                 deliver-event $ build-deliver-event *global-element *dispatch-fn
               activate-instance! element target deliver-event
@@ -3828,7 +3852,12 @@
                             append acc $ assert-type ([] :style typed-style) Dynamic
                         recur (inc idx) (append acc pair)
                 , props
-              , props
+              if
+                &= (quote nil) props
+                assert-type
+                  [] $ quote {}
+                  , Dynamic
+                , props
           :schema $ quote $ Fn Dynamic (-> Dynamic) (:open :reflect)
           :tags $ #{} :internal
         'ul $ %{} 'CodeEntry
@@ -3836,6 +3865,25 @@
             quasiquote $ respo.core/create-element :ul ~props ~@children
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'warn-mount-target-inline-style! $ %{} 'CodeEntry
+          :doc "|Warn in dev mode when the mount target element carries a non-empty inline style attribute on first mount (for example, leftover boot-splash styles) without mutating user styles."
+          :code $ quote $ defn warn-mount-target-inline-style! (target)
+            match
+              js-nullish->option $ target .get-attribute |style
+              (:some raw-style)
+                let
+                    trimmed $ trim raw-style
+                  when
+                    not $ blank? trimmed
+                    let
+                        raw-id target.:id
+                        raw-tag target.:tag-name
+                        id-part $ if (blank? raw-id) | $ str |# raw-id
+                        tag-part $ if (blank? raw-tag) |ELEMENT raw-tag
+                      js/console.warn $ str "|[Respo] mount target <" tag-part id-part "|> has an inline style attribute (style=" trimmed "|). activate-instance! clears innerHTML on first mount, but keeps attributes on the mount container. If this style came from a boot splash or loading placeholder, move it onto a child element inside the mount container (or clear it before calling render!) so it does not affect your mounted app."
+              (:none) &unit
+            , &unit
+          :schema $ quote $ Fn respo.dom/DomElement (-> Unit) (:features :io :js-ffi)
         'with-attrs $ %{} 'CodeEntry
           :doc "|Merge serialized DOM attributes (Map<Tag, String>) into an Element without changing its children, event handlers, ref or styles. New values replace attributes with the same Tag; the result retains canonical Tag ordering. Use common props with create-element and this helper for SVG/custom attributes. Convert numbers explicitly with to-string; this is not an event/style props entry."
           :code $ quote $ defn with-attrs (element attrs)
@@ -10014,7 +10062,7 @@
               :tags $ #{} :unit
         'DomProps $ %{} 'CodeEntry
           :doc "|Typed DOM props. Every field is an Option, so a constructor lists only the props it sets and the rest are filled with none; none leaves the attribute out."
-          :code $ quote $ defstruct DomProps
+          :code $ quote $ defstruct DomProps (:impls Emptyable)
             :class-name $ Option String
             :style $ Option $ Map respo.schema/StyleKey respo.schema/CssEntryValue
             :value $ Option respo.schema/AttrValue
@@ -10064,6 +10112,11 @@
             :accept $ Option String
             :ref $ Option $ Fn (JsNullish respo.dom/DomElement) (-> Unit)
           :schema $ quote StructDef
+        'DomProps-Emptyable $ %{} 'CodeEntry
+          :doc "|Emptyable implementation for DomProps so typed DOM props satisfy the compile-time PropsInput constraint."
+          :code $ quote $ defimpl DomProps Emptyable
+            .empty $ fn (_self) (DomProps)
+          :schema $ quote Impl
         'Effect $ %{} 'CodeEntry
           :code $ quote $ defstruct Effect (:name Tag)
             :coord $ List CoordKey

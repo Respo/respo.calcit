@@ -53,10 +53,10 @@ Respo 里剩下的 `Dynamic` 大多不是“还没来得及写”，而是当前
 
 | API | schema | 说明 |
 | --- | --- | --- |
-| `div` 等元素宏 / `create-element-list` | 宏展开到 `Fn Tag PropsInput (List (JsNullish ChildNode)) (-> Element)` | props 接受 `nil`、`Map Tag _` 或 `respo.schema/DomProps`（内联 `:style` 字面量会在宏期做键值类型检查）；子节点受 `respo.schema/ChildNode`（`Element`、`Component`、`RenderNode` 或 `Option`）静态约束 |
+| `div` 等元素宏 / `create-element-list` | 宏展开到 `Fn Tag PropsInput (List (JsNullish ChildNode)) (-> Element)`，`:where (PropsInput Emptyable)` | props 接受 `nil`（字面量由宏规整为空 map）、`Map Tag _` 或 `respo.schema/DomProps`（均满足 `Emptyable`，编译期拦截误传 `Element`/`Component`；内联 `:style` 字面量会在宏期做键值类型检查）；子节点受 `respo.schema/ChildNode`（`Element`、`Component`、`RenderNode` 或 `Option`）静态约束 |
 | `<>` | 宏，生成 `Element`（可选 `respo.schema/TextStyle`） | 第一个参数是文本；可选第二个参数为 class-name 字符串或 `Map StyleKey CssValue` |
-| `keyed->` / `create-keyed-element` | `Fn PropsInput (List ChildPair) (-> Element)` | 受检的 keyed 列表入口，配合 `keyed-element` 与 `keyed-component` 构造 `respo.schema/ChildPair` |
-| `list->` | `Fn PropsInput (List Pair) (-> Element)`，`:generics PropsInput Pair` | 开放兼容的 `[key child]` 列表入口，边界用 `read-coord-key` 检查 `CoordKey` |
+| `keyed->` / `create-keyed-element` | `Fn PropsInput (List ChildPair) (-> Element)`，`:where (PropsInput Emptyable)` | 受检的 keyed 列表入口，配合 `keyed-element` 与 `keyed-component` 构造 `respo.schema/ChildPair`，编译期拒绝把 `Element`/`Component` 误作 props |
+| `list->` | `Fn PropsInput (List Pair) (-> Element)`，`:generics PropsInput Pair`，`:where (PropsInput Emptyable)` | 开放兼容的 `[key child]` 列表入口，边界用 `read-coord-key` 检查 `CoordKey`，编译期拒绝把 `Element`/`Component` 误作 props |
 | `for-keyed` | `Fn (List T) (Fn T (-> K)) (Fn T Number (-> Child)) (-> (List (Tuple K Child)))` | items、key-fn 与子节点类型保持泛型关联 |
 | `defcomp` | 宏，生成 `Fn … (-> Component)` | 组件参数的类型写在组件定义的 schema 上 |
 | `space-x` / `space-y` | `Fn CssValue (-> Component)` | 水平或垂直间隔；Number 按像素，String / Tag 原样使用 |
