@@ -41,7 +41,7 @@ The Respo project is a virtual DOM library written in Calcit-js, containing:
 **User-facing APIs** (what you typically use):
 
 - `respo.core` - Core APIs: defcomp, div, render-with!, memo-comp-by, clear-cache!, etc.
-- `respo.hooks` - Polymorphic Hooks & DOM Behaviors: `use-state`, `use-toggle`, `use-disclosure`, `use-ref`, `use-scroll`, `bind-states-op`, `make-hook-sandbox`, and traits (`RespoPlugin`, `DomBehavior`, `Scrollable`, `OverlayOps`)
+- `respo.hooks` - Polymorphic Hooks & DOM Behaviors: `use-state`, `use-toggle`, `use-disclosure`, `use-ref`, `use-scroll`, `use-window-scroll`, `bind-states-op`, `bind-states-value-op`, `on-toggle-click`, `on-input-slot`, `make-hook-sandbox`, and traits (`RespoPlugin`, `DomBehavior`, `Scrollable`, `OverlayOps`)
 - `respo.resource` - Immutable async resource actions and reducer
 - `respo.comp.space` - Utility component comp-space (=<)
 - `respo.comp.inspect` - Debugging component comp-inspect
@@ -494,9 +494,9 @@ button $ {}
 
 新代码和重构统一遵循 `respo.hooks` 的多态句柄与 Trait 约定，完整文档见 [Polymorphic Hooks Guide](./guide/hooks.md)：
 
-1. **根部绑定 `state-op` 一次，不再使用 `use-*-with`**：在应用根组件入口调用 `respo.hooks/bind-states-op`（或 Reel 项目使用 `reel.typed/bind-reel-states`），子组件通过 `>>` 自动继承状态派发构造器；不要再逐层传递 `use-*-with` 变体。
-2. **优先使用 typed Hooks 替代手工解码**：用 `respo.hooks/use-state`、`use-text-state`、`use-num-state`、`use-toggle`、`use-disclosure` 与 `use-ref` 管理局部状态和瞬时引用，替代手工读取 `(:cursor states)` / `(:data states)` 与裸 `pick-state` 样板。
-3. **优先用 `DomBehavior` + `DomProps` 链式组合挂载 DOM 行为**：对滚动等 DOM 行为（如 `use-scroll`），在 `respo.schema/DomProps` 上使用 `.attach-behavior`、`.chain-on`、`.chain-ref`，避免覆盖宿主已有的 `:ref` 或事件回调。
+1. **根部绑定 `state-op` 一次，不再使用 `use-*-with`**：在应用根组件入口调用 `respo.hooks/bind-states-value-op`（Op 载荷为 `respo.schema/StateValue` 时免写 `fn-type`）或 `respo.hooks/bind-states-op`（或 Reel 项目使用 `reel.typed/bind-reel-states`），子组件通过 `>>` 自动继承；相同顶层构造器自动去重（O(1) 内存），不要再逐层传递 `use-*-with` 变体。
+2. **优先使用 typed Hooks 与零样板事件组合子**：用 `respo.hooks/use-state`（自动通过 `encode-hook-state` 将用户 `defstruct` 编码为运行期安全的 `StateValue` Map 并在 `pick-state` 自动还原）、`use-text-state`、`use-num-state`、`use-toggle`、`use-disclosure`、`use-ref` 管理局部状态，配合 `on-toggle-click`、`on-turn-on-click`、`on-turn-off-click`、`on-set-click`、`on-reset-click`、`on-input-slot` 省去事件回调 `fn-type` 样板；名义 Store updater 使用 `respo.cursor/empty-states` 与 `respo.cursor/update-states-tree` 直接返回 `respo.schema/States`。
+3. **优先用 `DomBehavior` + `DomProps` 链式组合或 `use-window-scroll`**：容器滚动使用 `use-scroll` 配合 `.attach-behavior` / `.chain-on` / `.chain-ref`；移动端整页 `window` 滚动使用 `use-window-scroll` 并在树中挂载 `(.ui scroll)`，两者都实现 `Scrollable`。
 4. **生态插件统一走 Trait 与名义 `*Options`**：在 `respo-alerts`（`alerts 0.15.0+`）、`respo-message`（`0.5.0+`）、`respo-value`（`0.8.0+`）、`respo-markdown`（`0.9.30+`）和 `form.calcit`（`0.1.0+`）中，统一通过 `.ui`（`RespoPlugin`）、`.open!` / `.close!` / `.toggle!`（`OverlayOps`）、`.ask!` 与名义 `*Options` Struct 交互，不拼裸 Map 选项。
 5. **用 `make-hook-sandbox` 编写纯 Native 无头 Hook 测试**：在 definition `:tests` 中通过 `respo.hooks/make-hook-sandbox`（或 `make-hook-sandbox-with`）直接测试 Hook 状态流转与派发次数；若仓库同时通过 JS Typed-IR 重放 `:tests`，给沙箱测试打上 `:sandbox` / `native-only` tag。
 

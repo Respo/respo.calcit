@@ -45,9 +45,10 @@ Error handling (`Result`-based `try-render!`, structured `RespoError`, compile-t
 | -------------------- | ----------------- |
 | `respo.core`         | `defcomp`         |
 | `respo.hooks`        | `use-state` `use-toggle` `use-disclosure` `use-text-state` `use-num-state` |
-|                      | `use-ref` `clear-ephemeral-refs-under!` `use-scroll` `scroll-options` |
+|                      | `use-ref` `clear-ephemeral-refs-under!` `use-scroll` `use-window-scroll` `scroll-options` |
 |                      | `RespoPlugin` `DomBehavior` `Scrollable` `OverlayOps` `DomPropsChainOps` |
-|                      | `register-states-op!` `bind-states-op` `dispatch-state!` `make-hook-sandbox` |
+|                      | `register-states-op!` `bind-states-op` `bind-states-value-op` `encode-hook-state` `dispatch-state!` `make-hook-sandbox` |
+|                      | `on-toggle-click` `on-turn-on-click` `on-turn-off-click` `on-set-click` `on-reset-click` `on-input-slot` |
 |                      | `div`             |
 |                      | `<>`              |
 |                      | `defeffect`       |
@@ -77,6 +78,8 @@ Error handling (`Result`-based `try-render!`, structured `RespoError`, compile-t
 |                      | `>>`              |
 |                      | `pick-state` `state-cursor` |
 |                      | `event-value` `event-checked?` `keyboard-info` |
+| `respo.cursor`       | `empty-states` `update-states-tree` `update-state-map` `update-state-tree` `get-state-at` |
+| `respo.dom`          | `window-scroll-y` `document-scroll-height` `window-inner-height` `window-scroll-to-top!` |
 | `respo.resource`     | `resource-idle` `resource-reducer` `load-resource!` |
 | `respo.schema`       | `RespoError` `format-coord` `format-respo-error` |
 | `respo.comp.space`   | `comp-space` `=<` `space-x` `space-y` |

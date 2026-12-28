@@ -16,7 +16,11 @@ entry_for:
   - "use-disclosure"
   - "use-ref"
   - "use-scroll"
+  - "use-window-scroll"
   - "bind-states-op"
+  - "bind-states-value-op"
+  - "on-toggle-click"
+  - "on-input-slot"
   - "make-hook-sandbox"
 ---
 
@@ -59,7 +63,8 @@ Respo 不使用隐式调用顺序栈。每个 Hook 都以显式 `states`（由 `
 
 派发解析按以下优先级执行：
 
-1. **作用域绑定**：`respo.hooks/bind-states-op` 挂在根 `states` 上，经由 `>>` 自动向下继承。
+1. **作用域绑定**：`respo.hooks/bind-states-op` 或 `respo.hooks/bind-states-value-op` 挂在根 `states` 上，经由 `>>` 自动向下继承。相同顶层构造器函数在重复渲染时自动复用已有注册槽（O(1) 内存，不随渲染次数增长）。
+   - 当应用的 `:states` Op 载荷为 `respo.schema/StateValue` 时，优先使用 `bind-states-value-op`：其回调参数类型已固定为 `(List CoordKey) StateValue`，直接写 `(fn (cursor next-state) (Op :states cursor next-state))` 无需手写 `fn-type`。
 2. **应用级默认注册**：`respo.hooks/register-states-op!`（测试清理可用 `clear-states-op!`）。
 3. **默认回退**：构造标准 `(:states cursor value)` 动作。
 
@@ -100,10 +105,12 @@ let
 
 ### 状态 Hooks：`use-state`、`use-text-state`、`use-num-state`、`use-toggle`、`use-disclosure`
 
-- `use-state (states type-expr default-val)`：返回 `StateSlot<S>`，内部复用 `pick-state`，可无缝恢复来自 `localStorage` / EDN 存档的 Map 数据。
+- `use-state (states type-expr default-val)`：返回 `StateSlot<S>`，内部复用 `pick-state`，可无缝恢复来自 `localStorage` / EDN 存档的 Map 数据。派发时 `build-states-op` 会通过 `encode-hook-state` 自动将用户自定义 `defstruct` 编码为纯 `Map`（保留标量、`Option`、`List`、`Set`、`Map` 与内置 `respo.schema/*` 结构体），确保运行期满足闭合联合 `respo.schema/StateValue` 约束，并在下次渲染由 `pick-state` 自动还原为同名义 `defstruct`。
 - `use-text-state (states default-str)` / `use-num-state (states default-num)`：标量特化版本，分别返回 `StateSlot String` 与 `StateSlot Number`。
 - `use-toggle (states initial-on?)`：返回 `ToggleHook`（实现 `ToggleOps`：`.on?`、`.set!`、`.toggle!`、`.turn-on!`、`.turn-off!`）。
 - `use-disclosure (states initial-open?)`：返回 `DisclosureHook`（实现 `OverlayOps`：`.open?`、`.open!`、`.close!`、`.toggle!`）。
+- **零样板事件组合子**：`on-toggle-click`、`on-turn-on-click`、`on-turn-off-click`、`on-set-click`、`on-reset-click`、`on-input-slot` 直接返回 `respo.schema/EventHandler`，免去严格模式下的多行 `fn-type` 标注。
+- **名义 Store 状态树辅助**：`respo.cursor/empty-states` 与 `respo.cursor/update-states-tree` 直接返回类型化的 `respo.schema/States`，在 `:states respo.schema/States` 的名义 `defstruct AppStore` updater 中无需手写 `try-decode-map-as`。
 
 ```cirru
 ns app.demo $ :require
@@ -207,6 +214,31 @@ do (clear-all-ephemeral-refs!)
 ```
 
 配合 `respo-ui`（0.17.0+）的 `comp-sticky-bar` 与 `comp-back-top`，可将任意 `Scrollable` 直接接入页面：
+
+### 移动端文档/窗口滚动：`use-window-scroll`
+
+移动端 PWA 通常直接在 `window` / 文档流上滚动（便于 iOS Safari 自动收起地址栏），而非内嵌滚动容器。`use-window-scroll (states options)` 返回 `WindowScrollHook`，同时实现 `Scrollable` 与 `RespoPlugin`：
+
+- 在组件树中渲染 `(.ui scroll)`，挂载零布局隐藏哨兵 `<span data-name="window-scroll-sentinel">`，在 `:mount` 绑定 passive `window` `"scroll"` 监听、`:unmount` 自动卸载。
+- 高频 `window.scrollY` 保存在 `EphemeralRef Number` 中（`.raw-top` 读取），仅在跨越 `:sticky-threshold` / `:bottom-offset` 时派发 `ScrollFlags` 更新；`.scroll-to-top!` 调用 `respo.dom/window-scroll-to-top!`。
+
+```cirru.no-check
+; ns app.comp.page
+  :require
+    respo.core :refer $ defcomp div >> <>
+    respo.hooks :refer $ use-window-scroll scroll-options
+    respo-ui.comp :refer $ comp-back-top
+
+defcomp comp-page (states)
+  let
+      scroll $ use-window-scroll (>> states :scroll) (scroll-options)
+    div ({})
+      .ui scroll
+      div ({}) (<> |Mobile-first document scroll content)
+      comp-back-top scroll None
+```
+
+内嵌滚动容器的用法（`use-scroll`）：
 
 ```cirru.no-check
 ; ns app.comp.feed

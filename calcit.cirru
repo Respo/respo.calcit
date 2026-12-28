@@ -4432,6 +4432,14 @@
             -> $ Option JsTypeRefValidatorMap
             :features :js-ffi
           :tags $ #{} :internal
+        'empty-states $ %{} 'CodeEntry (:doc "|Return an empty typed respo.schema/States map.")
+          :code $ quote $ defn empty-states ()
+            assert-type ({}) respo.schema/States
+          :schema $ quote $ Fn (-> respo.schema/States)
+          :tests $ [] $ %{} 'TestEntry (:name |empty-states-is-typed-map)
+            :code $ quote $ let
+                st $ empty-states
+              assert= ({}) st
         'extract-owner-ns $ %{} 'CodeEntry
           :code $ quote $ defn extract-owner-ns (has-owner? full-name)
             if has-owner?
@@ -5741,6 +5749,26 @@
                             , nil
                     update-states-merge existing ([] :child) seed changes
               :tags $ #{} :regression :unit
+        'update-states-tree $ %{} 'CodeEntry
+          :doc "|Update a states tree at cursor and return a typed respo.schema/States map directly, avoiding manual try-decode-map-as boilerplate in nominal store updaters."
+          :code $ quote $ defn update-states-tree (states cursor new-state)
+            let
+                updated $ update-state-tree states cursor new-state
+              match updated
+                (Map m) m
+                _ $ raise $ str-spaced "|expected States map from update-states-tree, got:" updated
+          :schema $ quote $ Fn StateInput (List KeyInput) ValueInput (-> respo.schema/States) (:generics StateInput KeyInput ValueInput)
+          :tests $ [] $ %{} 'TestEntry (:name |update-states-tree-returns-states)
+            :code $ quote $ let
+                st0 $ empty-states
+                st1 $ update-states-tree st0 ([] :panel :filter) |active
+                st2 $ update-states-tree st1 ([] :panel 2) 99
+              assert=
+                Some $ respo.schema/state-value |active
+                get-state-at st2 $ [] :panel :filter :data
+              assert=
+                Some $ respo.schema/state-value 99
+                get-state-at st2 $ [] :panel 2 :data
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.cursor
     'respo.dom $ %{} 'FileEntry
@@ -5896,7 +5924,7 @@
           :schema $ quote Trait
         'DomWindow $ %{} 'CodeEntry
           :doc "|Window APIs used by Respo, including storage, timers, unload hooks, and global listeners."
-          :code $ quote $ deftrait DomWindow (:document 'respo.dom/DomDocument) (:local-storage 'respo.dom/DomStorage)
+          :code $ quote $ deftrait DomWindow (:document 'respo.dom/DomDocument) (:local-storage 'respo.dom/DomStorage) (:scroll-y 'Number) (:inner-height 'Number)
             :on-before-unload $ Fn respo.dom/DomEvent $ -> Unit
             :devtools-formatters $ JsNullish JsObject
             .add-event-listener! $ Fn T String
@@ -5910,9 +5938,18 @@
             .set-timeout $ Fn T
               Fn $ -> Unit
               , Number (-> Number) (:generics T)
+            .scroll-to! $ Fn T Number Number (-> Unit) (:generics T)
           :ffi $ {} (:backend :js) (:kind :external-object)
-            :names $ {} (:add-event-listener! |addEventListener) (:devtools-formatters |devtoolsFormatters) (:local-storage |localStorage) (:on-before-unload |onbeforeunload) (:remove-event-listener! |removeEventListener) (:set-timeout |setTimeout)
+            :names $ {} (:add-event-listener! |addEventListener) (:devtools-formatters |devtoolsFormatters) (:inner-height |innerHeight) (:local-storage |localStorage) (:on-before-unload |onbeforeunload) (:remove-event-listener! |removeEventListener) (:scroll-to! |scrollTo) (:scroll-y |scrollY) (:set-timeout |setTimeout)
           :schema $ quote Trait
+        'document-scroll-height $ %{} 'CodeEntry
+          :doc "|Read document.documentElement.scrollHeight at the typed JS FFI boundary."
+          :code $ quote $ defn document-scroll-height ()
+            let
+                doc $ js-cast js/document DomDocument
+                root doc.:document-element
+              , root.:scroll-height
+          :schema $ quote $ Fn (-> Number) (:features :js-ffi)
         'set-inner-html! $ %{} 'CodeEntry
           :code $ quote $ defn set-inner-html! (style-el content) (calcit.js/set! style-el.:inner-html content) &unit
           :schema $ quote $ Fn DomElement String (-> Unit) (:features :js-ffi)
@@ -5920,6 +5957,28 @@
           :doc "|Set scrollTop on a DomElement at the typed JS FFI boundary."
           :code $ quote $ defn set-scroll-top! (el top) (calcit.js/set! el.:scroll-top top) &unit
           :schema $ quote $ Fn DomElement Number (-> Unit) (:features :js-ffi)
+        'window-inner-height $ %{} 'CodeEntry
+          :doc "|Read window.innerHeight at the typed JS FFI boundary."
+          :code $ quote $ defn window-inner-height ()
+            let
+                w $ js-cast js/window DomWindow
+              , w.:inner-height
+          :schema $ quote $ Fn (-> Number) (:features :js-ffi)
+        'window-scroll-to-top! $ %{} 'CodeEntry
+          :doc "|Scroll window to (0, 0) at the typed JS FFI boundary."
+          :code $ quote $ defn window-scroll-to-top! ()
+            let
+                w $ js-cast js/window DomWindow
+              .scroll-to! w 0 0
+              , &unit
+          :schema $ quote $ Fn (-> Unit) (:features :js-ffi)
+        'window-scroll-y $ %{} 'CodeEntry
+          :doc "|Read window.scrollY at the typed JS FFI boundary."
+          :code $ quote $ defn window-scroll-y ()
+            let
+                w $ js-cast js/window DomWindow
+              , w.:scroll-y
+          :schema $ quote $ Fn (-> Number) (:features :js-ffi)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.dom $ :require (js-ffi.browser :as browser)
     'respo.ffi.browser $ %{} 'FileEntry
@@ -5975,6 +6034,17 @@
           :doc "|Internal registry mapping integer :respo/state-op tokens stored in States maps to their StatesOpBuilder."
           :code $ quote $ defref *scoped-states-ops ({})
           :schema $ quote $ Ref (Map Number StatesOpBuilder)
+        '*window-scroll-hooks $ %{} 'CodeEntry
+          :doc "|Internal cursor-keyed registry keeping the latest WindowScrollHook handle so passive window scroll listeners never capture stale ScrollFlags."
+          :code $ quote $ defref *window-scroll-hooks ({})
+          :schema $ quote $ Ref
+            Map (List schema/CoordKey) WindowScrollHook
+        '*window-scroll-listeners $ %{} 'CodeEntry
+          :doc "|Internal cursor-keyed registry of active passive window scroll listeners for clean removal on unmount."
+          :code $ quote $ defref *window-scroll-listeners ({})
+          :schema $ quote $ Ref
+            Map (List schema/CoordKey)
+              Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
         'DefaultStatesOp $ %{} 'CodeEntry
           :doc "|Nominal :states fallback action shape used when neither a scoped :respo/state-op nor register-states-op! is configured."
           :code $ quote $ defenum DefaultStatesOp (:generics V)
@@ -6156,6 +6226,11 @@
             .dispatch-count $ Fn Self (-> Number) (:features :state)
             .reset-sandbox! $ Fn Self (-> Unit) (:features :state)
           :schema $ quote Trait
+        'HookTestRecord $ %{} 'CodeEntry
+          :doc "|Internal test fixture struct for verifying nominal defstruct roundtrips through use-state."
+          :code $ quote $ defstruct HookTestRecord (:title String) (:count Number)
+          :schema $ quote StructDef
+          :tags $ #{} :internal
         'OverlayOps $ %{} 'CodeEntry
           :doc "|Polymorphic open/close/toggle contract for modal, drawer, popover, and disclosure hooks."
           :code $ quote $ deftrait OverlayOps
@@ -6266,6 +6341,18 @@
           :code $ quote $ defstruct StatesOpBuilder
             :build $ Fn (List respo.schema/CoordKey) respo.schema/StateValue (-> *dispatch-op) (:features :state)
           :schema $ quote StructDef
+        'TestNominalOp $ %{} 'CodeEntry
+          :doc "|Internal test fixture enum asserting runtime StateValue validation in %::."
+          :code $ quote $ defenum TestNominalOp
+            :states (List respo.schema/CoordKey) respo.schema/StateValue
+          :schema $ quote EnumDef
+          :tags $ #{} :internal
+        'TestNominalStore $ %{} 'CodeEntry
+          :doc "|Internal test fixture struct asserting runtime Map<CoordKey, StateValue> validation in &%{}."
+          :code $ quote $ defstruct TestNominalStore
+            :states $ Map respo.schema/CoordKey respo.schema/StateValue
+          :schema $ quote StructDef
+          :tags $ #{} :internal
         'ToggleHook $ %{} 'CodeEntry
           :doc "|Typed boolean toggle hook handle returned by use-toggle."
           :code $ quote $ defstruct ToggleHook (:impls ToggleOps)
@@ -6310,6 +6397,42 @@
               -> Unit
               :features :io :state
           :schema $ quote Trait
+        'WindowScrollHook $ %{} 'CodeEntry
+          :doc "|Polymorphic window/document scroll hook implementing both Scrollable and RespoPlugin (.ui renders a zero-layout sentinel span that attaches a passive window scroll listener on mount and cleans it up on unmount)."
+          :code $ quote $ defstruct WindowScrollHook (:impls Scrollable RespoPlugin)
+            :cursor $ List schema/CoordKey
+            :flags-slot $ StateSlot ScrollFlags
+            :top-ref $ EphemeralRef Number
+            :mounted?-ref $ EphemeralRef Bool
+            :options ScrollOptions
+          :schema $ quote StructDef
+        'WindowScrollHook-RespoPlugin $ %{} 'CodeEntry
+          :code $ quote $ defimpl WindowScrollHook RespoPlugin
+            .ui $ fn (self)
+              swap! *window-scroll-hooks $ fn (m)
+                assoc m (:cursor self) self
+              schema/Component :name :window-scroll-sentinel :effects
+                [] $ effect-window-scroll $ :cursor self
+                , :listeners ([]) :tree $ Some $ schema/RenderNode :element
+                  span $ DomProps :data-name (Some |window-scroll-sentinel) :aria-hidden (Some true) :style $ Some
+                    {} $ :display :none
+          :schema $ quote Impl
+        'WindowScrollHook-Scrollable $ %{} 'CodeEntry
+          :code $ quote $ defimpl WindowScrollHook Scrollable
+            .scrolled? $ fn (self)
+              :scrolled? $ .get $ :flags-slot self
+            .near-bottom? $ fn (self)
+              :near-bottom? $ .get $ :flags-slot self
+            .raw-top $ fn (self)
+              .get-ref $ :top-ref self
+            .scroll-to-top! $ fn (self)
+              .set-ref! (:top-ref self) 0
+              if
+                .get-ref $ :mounted?-ref self
+                dom/window-scroll-to-top!
+                , &unit
+              , &unit
+          :schema $ quote Impl
         'attach-scroll-element-ref! $ %{} 'CodeEntry
           :code $ quote $ defn attach-scroll-element-ref! (self maybe-el)
             if (js-nullish? maybe-el)
@@ -6328,37 +6451,70 @@
             -> schema/States
             :generics StateInput S
             :features :state
-          :tests $ [] $ %{} 'TestEntry
-            :name |priority-order-scoped-over-registered-over-fallback
-            :code $ quote $ do (clear-states-op!)
-              let
-                  fallback $ build-states-op ({}) ([] :a) |plain
-                match fallback
-                  (:states c v)
+          :tests $ []
+            %{} 'TestEntry
+              :name |priority-order-scoped-over-registered-over-fallback
+              :code $ quote $ do (clear-states-op!)
+                let
+                    fallback $ build-states-op ({}) ([] :a) |plain
+                  match fallback
+                    (:states c v)
+                      do
+                        assert= ([] :a) c
+                        assert= (schema/state-value |plain) v
+                    _ $ raise "|expected fallback :states op"
+                register-states-op! $ fn (cursor _s)
+                  respo.app.schema/Op :add $ schema/format-coord cursor
+                let
+                    registered-op $ build-states-op
+                      >> ({}) :reg
+                      [] :reg
+                      , |v
+                    scoped-root $ bind-states-op ({})
+                      fn (cursor _s)
+                        respo.app.schema/Op :toggle $ schema/format-coord cursor
+                    deep-branch $ >> (>> scoped-root :lvl1) :lvl2
+                    scoped-op $ build-states-op deep-branch (state-cursor deep-branch) |v
+                  assert= (respo.app.schema/Op :add |reg) registered-op
+                  assert= (respo.app.schema/Op :toggle "|lvl1 > lvl2") scoped-op
+                clear-states-op!
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |deduplicates-repeated-top-level-builder)
+              :code $ quote $ let
+                  _first $ bind-states-op ({}) test-top-level-states-op
+                  count-after-first $ count @*scoped-states-ops
+                loop
+                    i 0
+                  if (< i 10)
                     do
-                      assert= ([] :a) c
-                      assert= (schema/state-value |plain) v
-                  _ $ raise "|expected fallback :states op"
-              register-states-op! $ fn (cursor _s)
-                respo.app.schema/Op :add $ schema/format-coord cursor
-              let
-                  registered-op $ build-states-op
-                    >> ({}) :reg
-                    [] :reg
-                    , |v
-                  scoped-root $ bind-states-op ({})
-                    fn (cursor _s)
-                      respo.app.schema/Op :toggle $ schema/format-coord cursor
-                  deep-branch $ >> (>> scoped-root :lvl1) :lvl2
-                  scoped-op $ build-states-op deep-branch (state-cursor deep-branch) |v
-                assert= (respo.app.schema/Op :add |reg) registered-op
-                assert= (respo.app.schema/Op :toggle "|lvl1 > lvl2") scoped-op
-              clear-states-op!
-            :tags $ #{} :unit
+                      bind-states-op ({}) test-top-level-states-op
+                      recur $ + i 1
+                    , &unit
+                assert= count-after-first $ count @*scoped-states-ops
+              :tags $ #{} :unit
         'bind-states-op-id $ %{} 'CodeEntry
           :code $ quote $ defn bind-states-op-id (states op-id)
             &map:assoc (coerce-states-input states) :respo/state-op $ schema/state-value op-id
           :schema $ quote $ Fn StateInput Number (-> schema/States) (:generics StateInput)
+        'bind-states-value-op $ %{} 'CodeEntry
+          :doc "|Attach a scoped state-op constructor with a concrete respo.schema/StateValue parameter onto a States tree, so inline (fn (cursor next-state) ...) builders require zero fn-type annotations."
+          :code $ quote $ defn bind-states-value-op (states builder)
+            bind-states-op-id states $ register-scoped-states-op! builder
+          :schema $ quote $ Fn StateInput
+            Fn (List schema/CoordKey) schema/StateValue (-> *dispatch-op) (:features :state)
+            -> schema/States
+            :generics StateInput
+            :features :state
+          :tests $ [] $ %{} 'TestEntry (:name |unannotated-inline-builder-works)
+            :code $ quote $ let
+                root $ bind-states-value-op ({})
+                  fn (cursor next-state) (respo.app.schema/Op :states cursor next-state)
+                branch $ >> root :panel
+                op $ build-states-op branch (state-cursor branch) |ready
+              assert=
+                respo.app.schema/Op :states ([] :panel) |ready
+                , op
+            :tags $ #{} :unit
         'build-default-or-fallback-states-op $ %{} 'CodeEntry
           :code $ quote $ defn build-default-or-fallback-states-op (cursor raw-next)
             match @*default-states-op
@@ -6372,7 +6528,7 @@
           :code $ quote $ defn build-states-op (states cursor next-state)
             let
                 states-map $ coerce-states-input states
-                raw-next $ schema/state-value next-state
+                raw-next $ encode-hook-state next-state
               match (&map:get states-map :respo/state-op)
                 (:some raw-token)
                   match raw-token
@@ -6586,6 +6742,106 @@
                   , props
               (:none) props
           :schema $ quote $ Fn DomProps Tag (-> DomProps)
+        'effect-window-scroll $ %{} 'CodeEntry
+          :doc "|Lifecycle effect attaching a passive window scroll listener on :mount and removing it on :unmount."
+          :code $ quote $ defeffect effect-window-scroll (cursor) (action _el _at?)
+            let
+                passive-opts $ browser/EventListenerOptions :capture None :once None :passive $ Some true
+              cond
+                  = action :mount
+                  do
+                    match (get @*window-scroll-listeners cursor)
+                      (:some prev-handler) (browser/remove-event-listener-with-options! |scroll prev-handler passive-opts)
+                      (:none) &unit
+                    match (get @*window-scroll-hooks cursor)
+                      (:some current-hook)
+                        .set-ref! (:mounted?-ref current-hook) true
+                      (:none) &unit
+                    let
+                        handler $ fn (_event)
+                          fn-type $ Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                          match (get @*window-scroll-hooks cursor)
+                            (:some current-hook)
+                              sync-window-scroll-metrics! current-hook (dom/window-scroll-y) (dom/document-scroll-height) (dom/window-inner-height) @*dispatch-fn
+                            (:none) &unit
+                          , &unit
+                      swap! *window-scroll-listeners $ fn (m) (assoc m cursor handler)
+                      browser/add-event-listener-with-options! |scroll handler passive-opts
+                      , &unit
+                (= action :unmount)
+                  do
+                    match (get @*window-scroll-listeners cursor)
+                      (:some handler) (browser/remove-event-listener-with-options! |scroll handler passive-opts)
+                      (:none) &unit
+                    swap! *window-scroll-listeners $ fn (m) (dissoc m cursor)
+                    match (get @*window-scroll-hooks cursor)
+                      (:some current-hook)
+                        .set-ref! (:mounted?-ref current-hook) false
+                      (:none) &unit
+                    swap! *window-scroll-hooks $ fn (m) (dissoc m cursor)
+                    , &unit
+                true &unit
+          :schema $ quote $ Fn (List schema/CoordKey) (-> schema/Effect) (:features :js-ffi :state)
+        'encode-hook-state $ %{} 'CodeEntry
+          :doc "|Encode a hook state payload into a runtime-valid respo.schema/StateValue. Converts non-Respo user defstructs into plain Maps via respo.core/&state-plain while leaving scalars, Option, List, Set, Map, and built-in respo.schema/* structs intact."
+          :code $ quote $ defn encode-hook-state (value)
+            match (try-struct->map value)
+              (:some _)
+                struct-match value
+                  schema/OpaqueValue v $ schema/state-value v
+                  schema/Element v $ schema/state-value v
+                  schema/Component v $ schema/state-value v
+                  schema/Effect v $ schema/state-value v
+                  schema/RespoListener v $ schema/state-value v
+                  schema/EventConfig v $ schema/state-value v
+                  _ v $ &state-plain v
+              (:none) (schema/state-value value)
+          :schema $ quote $ Fn NextState (-> schema/StateValue) (:generics NextState) (:features :erased-cache :js-ffi) (:open :decode)
+          :tests $ [] $ %{} 'TestEntry
+            :name |nominal-defstruct-roundtrip-and-builtin-preservation
+            :code $ quote $ let
+                *store $ ref $ TestNominalStore :states ({})
+                d! $ fn (_op)
+                  fn-type $ Fn *dispatch-op (-> Unit) (:features :io :state)
+                  , &unit
+                make-op $ fn (c v)
+                  fn-type $ Fn (List schema/CoordKey) schema/StateValue (-> *dispatch-op) (:features :state)
+                  let
+                      nominal-op $ TestNominalOp :states c v
+                    match nominal-op $
+                      :states nc nv
+                      swap! *store $ fn (st)
+                        TestNominalStore :states $ cursor/update-state-map (:states st) nc nv
+                    respo.app.schema/Op :states c v
+                initial $ HookTestRecord :title |draft :count 0
+                updated $ HookTestRecord :title |saved :count 7
+                root0 $ bind-states-value-op (:states @*store) make-op
+                slot0 $ use-state (>> root0 :editor) HookTestRecord initial
+              assert= initial $ .get slot0
+              .set! slot0 updated d!
+              let
+                  root1 $ bind-states-value-op (:states @*store) make-op
+                  slot1 $ use-state (>> root1 :editor) HookTestRecord initial
+                assert= updated $ .get slot1
+              ; Verify scalars, Option, List, Set, Map, and built-in respo.schema/Element stay intact
+              assert= (schema/state-value 42) (encode-hook-state 42)
+              assert= (schema/state-value |ok) (encode-hook-state |ok)
+              assert=
+                schema/state-value $ Some |x
+                encode-hook-state $ Some |x
+              assert=
+                schema/state-value $ [] 1 2
+                encode-hook-state $ [] 1 2
+              assert=
+                schema/state-value $ #{} :a
+                encode-hook-state $ #{} :a
+              assert=
+                schema/state-value $ {} $ :k 1
+                encode-hook-state $ {} $ :k 1
+              let
+                  el $ span $ DomProps :class-name (Some |keep)
+                assert= (schema/state-value el) (encode-hook-state el)
+            :tags $ #{} :unit
         'ephemeral-ref-clear! $ %{} 'CodeEntry
           :code $ quote $ defn ephemeral-ref-clear! (self)
             swap! *ephemeral-store $ fn (store)
@@ -6688,6 +6944,22 @@
           :schema $ quote $ Fn StateInput S S
             -> $ StateSlot S
             :generics StateInput S
+        'make-test-respo-event $ %{} 'CodeEntry
+          :doc "|Internal test fixture helper building a synthetic RespoEvent without leaking nil literals into strict tests."
+          :code $ quote $ defn make-test-respo-event (event-type value-opt)
+            let
+                raw-val $ match value-opt
+                  (:some s)
+                    unsafe-coerce s $ JsNullish respo.schema/AttrValue
+                  (:none)
+                    assert-type nil $ JsNullish schema/AttrValue
+                no-bool $ assert-type nil $ JsNullish Bool
+                no-str $ assert-type nil $ JsNullish String
+                no-num $ assert-type nil $ JsNullish Number
+                fake-dom-evt $ unsafe-coerce ({}) respo.dom/DomEvent
+              schema/RespoEvent :type event-type :value raw-val :checked no-bool :original-event fake-dom-evt :event fake-dom-evt :key no-str :code no-str :key-code no-num :keycode no-num :ctrl? no-bool :meta? no-bool :alt? no-bool :shift? no-bool :msg no-str
+          :schema $ quote $ Fn Tag (Option String) (-> schema/RespoEvent) (:features :js-ffi)
+          :tags $ #{} :internal
         'merge-prev-handlers $ %{} 'CodeEntry
           :code $ quote $ defn merge-prev-handlers (map-opt named-opt next-handler)
             let
@@ -6710,6 +6982,110 @@
                 to-tag $ &str:slice raw 3
                 , event-tag
           :schema $ quote $ Fn Tag (-> Tag)
+        'on-input-slot $ %{} 'CodeEntry
+          :doc "|Build a typed EventHandler that reads (:value e) via respo.core/event-value and calls (.set! slot val d!) on a StateSlot String."
+          :code $ quote $ defn on-input-slot (slot)
+            fn (e d!)
+              fn-type $ Fn schema/RespoEvent
+                Fn *dispatch-op (-> Unit) (:features :io :state)
+                -> Unit
+                :features :io :state
+              .set! slot (event-value e) d!
+          :schema $ quote $ Fn (StateSlot String) (-> schema/EventHandler)
+        'on-reset-click $ %{} 'CodeEntry
+          :doc "|Build a typed EventHandler that calls (.reset! slot d!)."
+          :code $ quote $ defn on-reset-click (slot)
+            fn (_e d!)
+              fn-type $ Fn schema/RespoEvent
+                Fn *dispatch-op (-> Unit) (:features :io :state)
+                -> Unit
+                :features :io :state
+              .reset! slot d!
+          :schema $ quote $ Fn (StateSlot V) (-> schema/EventHandler) (:generics V)
+        'on-set-click $ %{} 'CodeEntry
+          :doc "|Build a typed EventHandler that calls (.set! slot next-val d!)."
+          :code $ quote $ defn on-set-click (slot next-val)
+            fn (_e d!)
+              fn-type $ Fn schema/RespoEvent
+                Fn *dispatch-op (-> Unit) (:features :io :state)
+                -> Unit
+                :features :io :state
+              .set! slot next-val d!
+          :schema $ quote $ Fn (StateSlot V) V (-> schema/EventHandler) (:generics V)
+        'on-toggle-click $ %{} 'CodeEntry
+          :doc "|Build a typed EventHandler that calls (.toggle! toggle d!)."
+          :code $ quote $ defn on-toggle-click (toggle)
+            fn (_e d!)
+              fn-type $ Fn schema/RespoEvent
+                Fn *dispatch-op (-> Unit) (:features :io :state)
+                -> Unit
+                :features :io :state
+              .toggle! toggle d!
+          :schema $ quote $ Fn T (-> schema/EventHandler) (:generics T)
+            :where $ T ToggleOps
+          :tests $ [] $ %{} 'TestEntry (:name |event-handler-combinators-update-hooks)
+            :code $ quote $ let
+                sandbox $ make-hook-sandbox
+                d! $ .dispatcher sandbox
+                click-evt $ make-test-respo-event :click None
+                input-evt $ make-test-respo-event :input $ Some |hello
+                t0 $ use-toggle
+                  >> (.states sandbox) :flag
+                  , false
+                s0 $ use-text-state
+                  >> (.states sandbox) :text
+                  , |init
+              (on-toggle-click t0) click-evt d!
+              assert= true $ .on? $ use-toggle
+                >> (.states sandbox) :flag
+                , false
+              (on-turn-off-click (use-toggle (>> (.states sandbox) :flag) false))
+                , click-evt d!
+              assert= false $ .on? $ use-toggle
+                >> (.states sandbox) :flag
+                , false
+              (on-turn-on-click (use-toggle (>> (.states sandbox) :flag) false))
+                , click-evt d!
+              assert= true $ .on? $ use-toggle
+                >> (.states sandbox) :flag
+                , false
+              (on-set-click s0 |custom) click-evt d!
+              assert= |custom $ .get $ use-text-state
+                >> (.states sandbox) :text
+                , |init
+              (on-input-slot (use-text-state (>> (.states sandbox) :text) |init))
+                , input-evt d!
+              assert= |hello $ .get $ use-text-state
+                >> (.states sandbox) :text
+                , |init
+              (on-reset-click (use-text-state (>> (.states sandbox) :text) |init))
+                , click-evt d!
+              assert= |init $ .get $ use-text-state
+                >> (.states sandbox) :text
+                , |init
+            :tags $ #{} :unit
+        'on-turn-off-click $ %{} 'CodeEntry
+          :doc "|Build a typed EventHandler that calls (.turn-off! toggle d!)."
+          :code $ quote $ defn on-turn-off-click (toggle)
+            fn (_e d!)
+              fn-type $ Fn schema/RespoEvent
+                Fn *dispatch-op (-> Unit) (:features :io :state)
+                -> Unit
+                :features :io :state
+              .turn-off! toggle d!
+          :schema $ quote $ Fn T (-> schema/EventHandler) (:generics T)
+            :where $ T ToggleOps
+        'on-turn-on-click $ %{} 'CodeEntry
+          :doc "|Build a typed EventHandler that calls (.turn-on! toggle d!)."
+          :code $ quote $ defn on-turn-on-click (toggle)
+            fn (_e d!)
+              fn-type $ Fn schema/RespoEvent
+                Fn *dispatch-op (-> Unit) (:features :io :state)
+                -> Unit
+                :features :io :state
+              .turn-on! toggle d!
+          :schema $ quote $ Fn T (-> schema/EventHandler) (:generics T)
+            :where $ T ToggleOps
         'put-sandbox-state-at $ %{} 'CodeEntry
           :doc "|Pure cross-backend (Native, JS, WASM) recursive States tree updater used by HookSandbox."
           :code $ quote $ defn put-sandbox-state-at (states-map cursor value)
@@ -6744,11 +7120,27 @@
         'register-scoped-states-op! $ %{} 'CodeEntry
           :code $ quote $ defn register-scoped-states-op! (builder)
             let
-                op-id @*next-scoped-op-id
                 wrapped $ wrap-states-op-builder builder
-              reset! *next-scoped-op-id $ + op-id 1
-              swap! *scoped-states-ops $ fn (m) (assoc m op-id wrapped)
-              , op-id
+                existing $ foldl (to-pairs @*scoped-states-ops)
+                  assert-type None $ Option Number
+                  fn (acc pair)
+                    fn-type $ Fn (Option Number) (Tuple Number StatesOpBuilder)
+                      -> $ Option Number
+                    match acc
+                      (:some _) acc
+                      (:none)
+                        let
+                            op-id $ nth pair 0
+                            entry $ nth pair 1
+                          if (= entry wrapped) (Some op-id) None
+              match existing
+                (:some op-id) op-id
+                (:none)
+                  let
+                      op-id @*next-scoped-op-id
+                    reset! *next-scoped-op-id $ + op-id 1
+                    swap! *scoped-states-ops $ fn (m) (assoc m op-id wrapped)
+                    , op-id
           :schema $ quote $ Fn
             Fn (List schema/CoordKey) S (-> *dispatch-op) (:features :state)
             -> Number
@@ -6863,6 +7255,35 @@
             Fn *dispatch-op (-> Unit) (:features :io :state)
             -> Unit
             :features :io :state
+        'sync-window-scroll-metrics! $ %{} 'CodeEntry
+          :doc "|Record high-frequency window.scrollY into the ephemeral ref and dispatch a ScrollFlags state update only when :scrolled? or :near-bottom? flips."
+          :code $ quote $ defn sync-window-scroll-metrics! (hook top scroll-height inner-height d!)
+            .set-ref! (:top-ref hook) top
+            let
+                opts $ :options hook
+                next-scrolled? $ > top $ :sticky-threshold opts
+                remaining $ - scroll-height $ + top inner-height
+                next-near-bottom? $ <= remaining $ :bottom-offset opts
+                prev-flags $ .get $ :flags-slot hook
+                reached-bottom-now? $ and
+                  not $ :near-bottom? prev-flags
+                  , next-near-bottom?
+              if
+                or
+                  not $ = next-scrolled? $ :scrolled? prev-flags
+                  not $ = next-near-bottom? $ :near-bottom? prev-flags
+                .set! (:flags-slot hook) (ScrollFlags :scrolled? next-scrolled? :near-bottom? next-near-bottom?) d!
+                , &unit
+              if reached-bottom-now?
+                match (:on-reach-bottom opts)
+                  (:some on-reach) (on-reach d!)
+                  (:none) &unit
+                , &unit
+              , &unit
+          :schema $ quote $ Fn WindowScrollHook Number Number Number
+            Fn *dispatch-op (-> Unit) (:features :io :state)
+            -> Unit
+            :features :io :state
         'take-sandbox-payload! $ %{} 'CodeEntry
           :code $ quote $ defn take-sandbox-payload! (pid)
             let
@@ -6872,6 +7293,11 @@
           :schema $ quote $ Fn Number
             -> $ Option schema/StateValue
             :features :state
+        'test-top-level-states-op $ %{} 'CodeEntry
+          :doc "|Internal top-level state-op builder fixture for bind-states-op deduplication tests."
+          :code $ quote $ defn test-top-level-states-op (cursor next-state) (respo.app.schema/Op :states cursor next-state)
+          :schema $ quote $ Fn (List schema/CoordKey) schema/StateValue (-> *dispatch-op) (:features :state)
+          :tags $ #{} :internal
         'use-disclosure $ %{} 'CodeEntry
           :doc "|Create a DisclosureHook at `states` implementing OverlayOps (.open?, .open!, .close!, .toggle!)."
           :code $ quote $ defn use-disclosure (states initial-open?)
@@ -7153,6 +7579,66 @@
                 >> (.states sandbox) :flag
                 , false
             :tags $ #{} :unit
+        'use-window-scroll $ %{} 'CodeEntry
+          :doc "|Create a polymorphic WindowScrollHook (implementing Scrollable and RespoPlugin) for mobile-first document/window scrolling apps. Render (.ui scroll) inside your component tree to attach the passive window scroll listener."
+          :code $ quote $ defn use-window-scroll (states options)
+            let
+                cursor $ state-cursor states
+                flags-slot $ use-state (>> states :scroll-flags) ScrollFlags $ ScrollFlags :scrolled? false :near-bottom? false
+                top-ref $ use-ref (>> states :scroll-top) 0
+                mounted?-ref $ use-ref (>> states :scroll-mounted) false
+              WindowScrollHook :cursor cursor :flags-slot flags-slot :top-ref top-ref :mounted?-ref mounted?-ref :options options
+          :schema $ quote $ Fn StateInput ScrollOptions (-> WindowScrollHook) (:generics StateInput)
+          :tests $ [] $ %{} 'TestEntry (:name |window-scroll-thresholds-and-sentinel-ui)
+            :code $ quote $ do (clear-all-ephemeral-refs!)
+              let
+                  *bottom-hits $ ref 0
+                  sandbox $ make-hook-sandbox
+                  d! $ .dispatcher sandbox
+                  opts $ -> (scroll-options) (.with-sticky-threshold 12) (.with-bottom-offset 40)
+                    .with-on-reach-bottom $ fn (_d!)
+                      fn-type $ Fn
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
+                        -> Unit
+                        :features :io :state
+                      swap! *bottom-hits $ fn (n) (+ n 1)
+                      , &unit
+                  w0 $ use-window-scroll
+                    >> (.states sandbox) :page
+                    , opts
+                  sentinel $ .ui w0
+                assert= :window-scroll-sentinel $ :name sentinel
+                assert= 1 $ count $ :effects sentinel
+                assert= false $ .scrolled? w0
+                assert= false $ .near-bottom? w0
+                assert= 0 $ .raw-top w0
+                sync-window-scroll-metrics! w0 6 1200 600 d!
+                assert= 6 $ .raw-top w0
+                assert= 0 $ .dispatch-count sandbox
+                sync-window-scroll-metrics! w0 20 1200 600 d!
+                assert= 20 $ .raw-top w0
+                assert= 1 $ .dispatch-count sandbox
+                let
+                    w1 $ use-window-scroll
+                      >> (.states sandbox) :page
+                      , opts
+                  assert= true $ .scrolled? w1
+                  assert= false $ .near-bottom? w1
+                  sync-window-scroll-metrics! w1 570 1200 600 d!
+                assert= 2 $ .dispatch-count sandbox
+                assert= 1 @*bottom-hits
+                let
+                    w2 $ use-window-scroll
+                      >> (.states sandbox) :page
+                      , opts
+                  assert= true $ .scrolled? w2
+                  assert= true $ .near-bottom? w2
+                  .scroll-to-top! w2
+                  assert= 0 $ .raw-top w2
+                swap! *window-scroll-hooks $ fn (m)
+                  dissoc m $ :cursor w0
+                clear-all-ephemeral-refs!
+            :tags $ #{} :unit
         'wrap-states-op-builder $ %{} 'CodeEntry
           :code $ quote $ defn wrap-states-op-builder (builder)
             StatesOpBuilder :build $ unsafe-coerce builder $ Fn (List respo.schema/CoordKey) respo.schema/StateValue (-> *dispatch-op) (:features :state)
@@ -7164,10 +7650,12 @@
             :open :decode
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.hooks $ :require
-          respo.core :refer $ >> pick-state state-cursor
+          respo.core :refer $ >> pick-state state-cursor defeffect span event-value &state-plain *dispatch-fn
           respo.dom :as dom
           respo.schema :as schema
           respo.schema :refer $ *dispatch-op DomProps
+          js-ffi.browser :as browser
+          respo.cursor :as cursor
     'respo.main $ %{} 'FileEntry
       :defs $ {}
         'main! $ %{} 'CodeEntry
