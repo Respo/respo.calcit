@@ -95,7 +95,14 @@ let
 
 ## 编译期前置拦截
 
-`respo.core/create-element` 宏（以及基于它的 `div`、`span`、`button`、`p` 等元素宏）会在编译展开阶段检查静态 props 字面量：如果同一元素同时传入非 `nil` 静态字面量 `:inner-text` 或 `:innerHTML` 与子元素，编译阶段就会直接报错并阻止生成有缺陷的代码。显式传入 `:inner-text nil` 或动态条件表达式则正常放行。
+- **`:inner-text` / `:innerHTML` 与子元素混用**：`respo.core/create-element` 宏（以及基于它的 `div`、`span`、`button`、`p` 等元素宏）会在编译展开阶段检查静态 props 字面量：如果同一元素同时传入非 `nil` 静态字面量 `:inner-text` 或 `:innerHTML` 与子元素，编译阶段就会直接报错并阻止生成有缺陷的代码。显式传入 `:inner-text nil` 或动态条件表达式则正常放行。
+- **Props 类型约束（拦截误传 `Element` / `Component`）**：`keyed->`、`create-keyed-element`、`list->`、`create-list-element`、`data-list->`、`create-element-list` 与 `hr` 对 props 参数要求 `:where (PropsInput Emptyable)`（`Map` 与 `respo.schema/DomProps` 均满足 `Emptyable`）。误把 `(div ({} ...))` 或组件实例传给 props 位置（例如 `keyed-> (div ({} ...)) pairs`）会在 `--check-only` 预处理阶段直接报 `E_GENERIC_WHERE_BOUND_MISMATCH`，而无需等到运行期才在 `normalize-dom-props` 暴露。
+
+## 首次挂载容器的内联样式提示（开发模式）
+
+首次调用 `render!` / `try-render!` 挂载应用时，`activate-instance!` 会清空挂载容器（例如 `#app`）的 `innerHTML`，但不会清除容器节点自身携带的属性。如果入口 HTML 为了启动占位（boot splash / loading placeholder）在 `#app` 上写了 `style="padding:24px;text-align:center"`，挂载后该样式仍会保留并影响应用布局。
+
+开发模式（`dev?`）下，首次挂载检测到挂载容器带有非空内联 `style` 属性时，会通过 `console.warn` 输出明确提示（不自动修改或清除容器样式，避免破坏刻意设置的用户样式）。建议把启动占位样式放到 `#app` 内部的子节点上，或在调用 `render!` 前显式清理。
 
 ## 开发模式与生产环境的性能边界
 
