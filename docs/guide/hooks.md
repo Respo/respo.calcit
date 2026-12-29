@@ -17,6 +17,20 @@ entry_for:
   - "use-ref"
   - "use-scroll"
   - "use-window-scroll"
+  - "join-classes"
+  - "merge-styles"
+  - "merge-style-options"
+  - "compose-behaviors"
+  - "attach-behaviors"
+  - "as-behavior"
+  - "use-click-outside"
+  - "use-escape-key"
+  - "use-keydown"
+  - "key-shortcut"
+  - "use-media-query"
+  - "use-debounced-value"
+  - "use-debounced-text"
+  - "use-clipboard"
   - "bind-states-op"
   - "bind-states-value-op"
   - "on-toggle-click"
@@ -52,6 +66,10 @@ Respo 不使用隐式调用顺序栈。每个 Hook 都以显式 `states`（由 `
 | `ToggleOps` | `.on?` `.cursor` `.set!` `.toggle!` `.turn-on!` `.turn-off!` | 布尔开关句柄 `ToggleHook` |
 | `EphemeralRefOps` | `.get-ref` `.set-ref!` `.update-ref!` `.clear-ref!` | 不进入序列化 `States` 的瞬时可变引用 `EphemeralRef<V>` |
 | `DomPropsChainOps` | `.chain-ref` `.chain-on` `.attach-behavior` | 实现在 `respo.schema/DomProps` 上的非覆盖链式组合 |
+| `KeyShortcutOps` | `.with-meta` `.with-ctrl` `.with-shift` `.with-alt` `.with-ignore-inputs` | 声明式键盘快捷键 `KeyShortcut` 构造器 |
+| `MediaQueryOps` | `.matches?` `.query` | 响应式媒体查询句柄 `MediaQueryHook` |
+| `DebouncedValueOps` | `.debounced` `.pending?` `.flush!` `.cancel!` | 游标隔离防抖值句柄 `DebouncedValueHook<V>` |
+| `ClipboardOps` | `.copied?` `.copy!` `.reset!` | 剪贴板写入与自动复位句柄 `ClipboardHook` |
 
 组件与生态库面向 Trait 编程，例如任何实现 `OverlayOps` 的插件都可由同一个触发按钮驱动，任何实现 `Scrollable` 的滚动源都可直接接入吸顶栏或回顶按钮。
 
@@ -259,6 +277,133 @@ defcomp comp-feed (states items)
       comp-sticky-bar scroll $ div ({}) (<> |Header)
       div ({}) (<> |Feed content)
       comp-back-top scroll
+```
+
+---
+
+## 样式与行为组合辅助
+
+`respo.hooks` 提供强类型的样式与 `DomBehavior` 组合工具，避免手工拼接空白类名或互相覆盖样式与事件监听：
+
+- `join-classes (classes)`：去除空白并拼接非空 CSS 类名列表（`List String -> String`）。
+- `merge-styles (styles)` / `merge-style-options (styles)`：按从左到右顺序合并 `StyleMap` 列表或 `Option StyleMap` 列表，后者覆盖前者，`None` 自动跳过。
+- `as-behavior`、`compose-behaviors`、`attach-behaviors`：将多个异构 `DomBehavior`（如 `ElementScrollHook` 与 `ClickOutsideHook`）包装为 `(Dyn DomBehavior)` 并按顺序无损叠加到 `DomProps`。
+
+```cirru
+ns app.demo $ :require
+  respo.core :refer $ >>
+  respo.schema :refer $ DomProps StyleKey CssEntryValue
+  respo.hooks :refer $ make-hook-sandbox join-classes merge-styles merge-style-options as-behavior compose-behaviors use-scroll scroll-options use-click-outside
+
+let
+    sandbox $ make-hook-sandbox
+    st $ .states sandbox
+    cls $ join-classes $ [] |btn | "|  btn-primary  " |lg
+    base $ assert-type ({} (:color |red) (:padding 8)) (Map StyleKey CssEntryValue)
+    extra $ assert-type ({} (:color |blue) (:margin 4)) (Map StyleKey CssEntryValue)
+    merged $ merge-styles ([] base extra)
+    scroll $ use-scroll (>> st :scroll) (scroll-options)
+    outside $ use-click-outside (>> st :outside) true $ fn ()
+      fn-type $ Fn (-> Unit) (:features :io :state)
+      , &unit
+    props $ ->
+      DomProps :class-name (Some cls) :style (Some merged)
+      .attach-behavior $ compose-behaviors ([] (as-behavior scroll) (as-behavior outside))
+  assert= "|btn btn-primary lg" cls
+  assert= (Some |blue) (get merged :color)
+  assert= true $ .some? (:ref props)
+  assert= true $ .some? (:on-scroll props)
+```
+
+---
+
+## 交互与弹层 Hooks：`use-click-outside`、`use-escape-key`、`use-keydown`
+
+- `use-click-outside (states active? on-outside)`：返回 `ClickOutsideHook`，同时实现 `DomBehavior` 与 `RespoPlugin`。通过 `.attach-behavior` 绑定容器 `ref`，并在组件树渲染 `(.ui hook)` 挂接 `document` 的 `pointerdown` 监听（卸载时自动清理）；当 `active?` 为 `true` 且点击目标在容器外时触发 `on-outside`。
+- `use-escape-key (states active? on-escape)`：返回 `EscapeKeyHook`（实现 `RespoPlugin`），在 `active?` 为 `true` 时监听 `window` 的 `Escape` 按键并调用 `on-escape`。
+- `use-keydown (states active? shortcut on-trigger)`：返回 `KeydownHook`（实现 `RespoPlugin`），配合 `key-shortcut` 构造名义 `KeyShortcut`（支持 `.with-meta`、`.with-ctrl`、`.with-shift`、`.with-alt`、`.with-ignore-inputs`，默认 `:ignore-inputs? true` 自动跳过输入框、`textarea`、`select` 及 `contentEditable`）。
+
+```cirru
+ns app.demo $ :require
+  respo.core :refer $ >>
+  respo.hooks :refer $ make-hook-sandbox use-ref use-click-outside dispatch-click-outside! use-escape-key handle-escape-key! use-keydown key-shortcut handle-keydown-shortcut!
+
+let
+    sandbox $ make-hook-sandbox
+    st $ .states sandbox
+    hits $ use-ref (>> st :hits) 0
+    bump! $ fn ()
+      fn-type $ Fn (-> Unit) (:features :io :state)
+      .update-ref! hits inc
+      , &unit
+    outside $ use-click-outside (>> st :popover) true bump!
+    esc $ use-escape-key (>> st :esc) true bump!
+    cmd-k $ -> (key-shortcut |k) (.with-meta true)
+    shortcut $ use-keydown (>> st :cmd-k) true cmd-k bump!
+  assert= false $ dispatch-click-outside! outside true
+  assert= true $ dispatch-click-outside! outside false
+  assert= true $ handle-escape-key! esc |Escape
+  assert= false $ handle-keydown-shortcut! shortcut |k true false false false true
+  assert= true $ handle-keydown-shortcut! shortcut |k true false false false false
+  assert= 3 $ .get-ref hits
+  .clear-ref! hits
+```
+
+---
+
+## 响应式、防抖与剪贴板 Hooks
+
+- `use-media-query (states query)`：返回 `MediaQueryHook`（实现 `MediaQueryOps` 与 `RespoPlugin`），通过 `StateSlot Bool` 追踪 `window.matchMedia(query).matches`，在 Native / SSR 环境下安全回退为 `false`；渲染 `(.ui hook)` 订阅 `change` 事件并在卸载时自动解绑。
+- `use-debounced-value (states type-expr value delay-ms)` 与 `use-debounced-text (states value delay-ms)`：返回 `DebouncedValueHook<V>`（实现 `DebouncedValueOps` 与 `RespoPlugin`），结合游标隔离的 `EphemeralRef` 定时器与 `StateSlot<V>` 实现防抖，暴露 `.debounced`、`.pending?`、`.flush!`、`.cancel!`，并在 `(.ui hook)` 卸载时自动清理定时器。
+- `use-clipboard (states timeout-ms)`：返回 `ClipboardHook`（实现 `ClipboardOps` 与 `RespoPlugin`），`.copy!` 调用 `navigator.clipboard.writeText` 并将 `.copied?` 置为 `true`，在 `timeout-ms`（传 `None` 时默认 `1500` ms）后自动复位为 `false`。
+
+```cirru
+ns app.demo $ :require
+  respo.core :refer $ >>
+  respo.hooks :refer $ make-hook-sandbox use-media-query sync-media-query! use-debounced-text use-clipboard
+
+let
+    sandbox $ make-hook-sandbox
+    d! $ .dispatcher sandbox
+    mq $ use-media-query (>> (.states sandbox) :narrow) "|(max-width: 768px)"
+    debounced $ use-debounced-text (>> (.states sandbox) :query) |hello 300
+    cp $ use-clipboard (>> (.states sandbox) :copy) None
+  assert= false $ .matches? mq
+  sync-media-query! mq true d!
+  assert= true $ .matches? (use-media-query (>> (.states sandbox) :narrow) "|(max-width: 768px)")
+  assert= |hello $ .debounced debounced
+  .copy! cp |copied-text d!
+  assert= true $ .copied? (use-clipboard (>> (.states sandbox) :copy) None)
+  .reset! (use-clipboard (>> (.states sandbox) :copy) None) d!
+  assert= false $ .copied? (use-clipboard (>> (.states sandbox) :copy) None)
+```
+
+---
+
+## 声明式 WebMCP HTML 属性（`DomProps`）
+
+`respo.schema/DomProps` 原生支持 WebMCP 声明式属性与通用扩展属性表：
+
+- `:toolname`（`Option String`）、`:tooldescription`（`Option String`）、`:toolautosubmit`（`Option Bool`）：用于 `<form>` 声明可被浏览器 Agent 发现的工具。
+- `:toolparamdescription`（`Option String`）：用于 `<input>` / `<select>` / `<textarea>` 描述工具参数语义。
+- `:attrs`（`Option (Map Tag AttrValue)`）：扩展自定义 HTML 属性，自动展开到元素的属性列表，不会泄漏字面量 `attrs` 属性。
+
+在浏览器 DOM 创建与 Patch 阶段，WebMCP 属性通过 `setAttribute` / `removeAttribute` 直接写入 HTML 属性（`toolautosubmit` 为布尔属性，`false` 时自动移除）；SSR 同样遵循布尔属性规范。
+
+```cirru
+ns app.demo $ :require
+  respo.core :refer $ create-element input
+  respo.schema :refer $ DomProps
+  respo.render.html :refer $ element->string
+
+let
+    form-html $ element->string $ create-element :form
+      DomProps :toolname (Some |search) :tooldescription (Some "|Search items") :toolautosubmit (Some true)
+    input-html $ element->string $ input
+      DomProps :name (Some |q) :toolparamdescription (Some "|Search query")
+  assert= true $ includes? form-html "|toolname=\"search\""
+  assert= true $ includes? form-html "|toolautosubmit=\"true\""
+  assert= true $ includes? input-html "|toolparamdescription=\"Search query\""
 ```
 
 ---

@@ -3046,6 +3046,24 @@
           :schema $ quote $ Macro Syntax Syntax (& Syntax)
             -> $ Expr Value
             :generics Value
+        'merge-normalized-prop $ %{} 'CodeEntry
+          :code $ quote $ defn merge-normalized-prop (acc key raw-val)
+            match (resolve-prop-value raw-val)
+              (:some value)
+                if (= key :attrs)
+                  match
+                    try-decode-map-as value $ Map Tag schema/AttrValue
+                    (:ok extra-attrs)
+                      &map:fold-kv extra-attrs acc $ fn (inner-acc attr-k attr-v)
+                        &map:assoc inner-acc attr-k $ schema/state-value attr-v
+                    (:err _) (&map:assoc acc key value)
+                  &map:assoc acc key value
+              (:none) acc
+          :schema $ quote $ Fn (Map Tag schema/StateValue) Tag V
+            -> $ Map Tag schema/StateValue
+            :generics V
+            :features :erased-cache :js-ffi
+            :open :decode
         'mount-app! $ %{} 'CodeEntry
           :doc "|Mounts the Respo application to the DOM. Initializes the global element and event listeners. Browser-only (needs a DOM mount target), so usage is shown here rather than as an executable example: `mount-app! mount-target (comp-app) *dispatch-fn`"
           :code $ quote $ defn mount-app! (target element *dispatch-fn)
@@ -3077,10 +3095,7 @@
                     schema/Component comp $ raise $ str "|[Respo] expected props map or DomProps, got Component (" (:name comp) "|) — pass props directly (e.g. keyed-> ({} ...)) instead of wrapping in a component call"
                     _ _ $ &map:fold-kv m
                       assert-type ({}) (Map Tag schema/StateValue)
-                      fn (acc key raw-val)
-                        match (resolve-prop-value raw-val)
-                          (:some value) (&map:assoc acc key value)
-                          (:none) acc
+                      fn (acc key raw-val) (merge-normalized-prop acc key raw-val)
                 (:none)
                   match
                     try-decode-map-as props $ Map Dynamic Dynamic
@@ -3089,10 +3104,7 @@
                         assert-type ({}) (Map Tag schema/StateValue)
                         fn (acc raw-key raw-val)
                           match (try-decode-map-as raw-key Tag)
-                            (:ok key)
-                              match (resolve-prop-value raw-val)
-                                (:some value) (&map:assoc acc key value)
-                                (:none) acc
+                            (:ok key) (merge-normalized-prop acc key raw-val)
                             (:err _)
                               raise $ str "|Expected DOM prop keys to be tags, got: " raw-key
                     (:err _)
@@ -3144,6 +3156,22 @@
               :code $ quote $ normalize-dom-props
                 respo.schema/Component :name :comp-demo :effects ([]) :listeners ([]) :tree None
               :tags $ #{} :regression :unit
+            %{} 'TestEntry (:name |webmcp-and-attrs-flattening)
+              :code $ quote $ let
+                  form-el $ respo.core/create-element :form $ respo.schema/DomProps :toolname (Some |search-docs) :tooldescription (Some "|Search documentation") :toolautosubmit (Some true) :attrs
+                    Some $ {} $ :data-agent |webmcp
+                  html-true $ respo.render.html/element->string form-el
+                  form-no-auto $ respo.core/create-element :form $ respo.schema/DomProps :toolname (Some |search-docs) :toolautosubmit (Some false)
+                  html-false $ respo.render.html/element->string form-no-auto
+                  input-el $ respo.core/input $ respo.schema/DomProps :name (Some |q) :toolparamdescription (Some "|Search query")
+                  html-input $ respo.render.html/element->string input-el
+                assert |has-toolname $ includes? html-true "|toolname=\"search-docs\""
+                assert |has-tooldescription $ includes? html-true "|tooldescription=\"Search documentation\""
+                assert |has-toolautosubmit $ includes? html-true "|toolautosubmit=\"true\""
+                assert |has-flattened-attrs $ includes? html-true "|data-agent=\"webmcp\""
+                assert |no-literal-attrs-key $ not $ includes? html-true |attrs=
+                assert |omits-false-toolautosubmit $ not $ includes? html-false |toolautosubmit
+                assert |has-toolparamdescription $ includes? html-input "|toolparamdescription=\"Search query\""
         'normalize-ref $ %{} 'CodeEntry
           :doc "|在 props 的开放数据边界验证 ref，返回明确的 nullable DOM 回调；nil 保留，非法函数沿用调用方消息。"
           :code $ quote $ defn normalize-ref (value-option message)
@@ -5831,6 +5859,13 @@
           :ffi $ {} (:backend :js) (:kind :external-object)
             :names $ {} $ :get-context |getContext
           :schema $ quote Trait
+        'DomContainsNode $ %{} 'CodeEntry
+          :doc "|Minimal external-object capability for Node.prototype.contains(target) across element and text-node targets."
+          :code $ quote $ deftrait DomContainsNode
+            .contains? $ Fn T JsObject (-> Bool) (:generics T)
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} $ :contains? |contains
+          :schema $ quote Trait
         'DomDocument $ %{} 'CodeEntry
           :doc "|Document APIs used by Respo: querying elements, creating elements, and document roots."
           :code $ quote $ deftrait DomDocument (:head 'respo.dom/DomElement) (:body 'respo.dom/DomElement) (:document-element 'respo.dom/DomElement)
@@ -5840,6 +5875,14 @@
               :generics T
           :ffi $ {} (:backend :js) (:kind :external-object)
             :names $ {} (:create-element |createElement) (:document-element |documentElement) (:query-selector |querySelector)
+          :schema $ quote Trait
+        'DomEditableTarget $ %{} 'CodeEntry
+          :doc "|Minimal external-object capability for checking whether a DOM event target is an editable form control or contentEditable node."
+          :code $ quote $ deftrait DomEditableTarget
+            :tag-name $ JsNullish String
+            :is-content-editable $ JsNullish Bool
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:is-content-editable |isContentEditable) (:tag-name |tagName)
           :schema $ quote Trait
         'DomElement $ %{} 'CodeEntry
           :doc "|Stable DOM element capability set used by renderer, patches and effects. Effects receive their root element as this trait (see `respo.schema/EffectParams`), so it also covers the layout reads (`:offset-*`, `:client-*`, `:scroll-*`), sibling navigation, `.closest`, `.contains?`, `.clone-node`, attribute access and `.scroll-into-view!` that effects commonly need."
@@ -5946,6 +5989,20 @@
           :ffi $ {} (:backend :js) (:kind :external-object)
             :names $ {} (:alt-key |altKey) (:ctrl-key |ctrlKey) (:key-code |keyCode) (:meta-key |metaKey) (:prevent-default! |preventDefault) (:shift-key |shiftKey) (:stop-propagation! |stopPropagation)
           :schema $ quote Trait
+        'DomMediaQueryList $ %{} 'CodeEntry
+          :doc "|External-object capability for MediaQueryList exposing :matches? and addEventListener/removeEventListener."
+          :code $ quote $ deftrait DomMediaQueryList (:matches? 'Bool)
+            .add-event-listener! $ Fn T String
+              Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+              -> Unit
+              :generics T
+            .remove-event-listener! $ Fn T String
+              Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+              -> Unit
+              :generics T
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:add-event-listener! |addEventListener) (:matches? |matches) (:remove-event-listener! |removeEventListener)
+          :schema $ quote Trait
         'DomStorage $ %{} 'CodeEntry
           :doc "|Browser storage capability used by Respo persistence. Nullish reads model absent keys."
           :code $ quote $ deftrait DomStorage
@@ -6009,6 +6066,26 @@
                 root doc.:document-element
               , root.:scroll-height
           :schema $ quote $ Fn (-> Number) (:features :js-ffi)
+        'editable-dom-target? $ %{} 'CodeEntry
+          :doc "|Return true when a DOM event target is an INPUT, TEXTAREA, SELECT, or contentEditable element."
+          :code $ quote $ defn editable-dom-target? (maybe-target)
+            if (js-nullish? maybe-target) false $ let
+                node $ js-cast maybe-target DomEditableTarget
+                tag node.:tag-name
+                editable? node.:is-content-editable
+              if
+                and (js-present? editable?) (identical? true editable?)
+                , true $ if (js-present? tag)
+                  or (= tag |INPUT) (= tag |TEXTAREA) (= tag |SELECT) (= tag |input) (= tag |textarea) (= tag |select)
+                  , false
+          :schema $ quote $ Fn (JsNullish JsObject) (-> Bool) (:features :js-ffi)
+        'element-contains-object? $ %{} 'CodeEntry
+          :doc "|Return true when DOM container contains the given event target object via Node.prototype.contains."
+          :code $ quote $ defn element-contains-object? (container target)
+            let
+                node $ js-cast container DomContainsNode
+              .contains? node target
+          :schema $ quote $ Fn DomElement JsObject (-> Bool) (:features :js-ffi)
         'get-dataset-prop $ %{} 'CodeEntry
           :doc "|Read a DOM dataset property through the typed Reflect FFI boundary."
           :code $ quote $ defn get-dataset-prop (dataset prop-name)
@@ -6027,6 +6104,30 @@
             -> $ JsNullish Unit
             :features :js-ffi
           :tags $ #{} :internal
+        'match-media-list $ %{} 'CodeEntry
+          :doc "|Call window.matchMedia(query) safely, returning Some<DomMediaQueryList> in browsers and None on Native/SSR."
+          :code $ quote $ defn match-media-list (query)
+            if
+              = (&get-calcit-backend) :js
+              match
+                try-js $ let
+                    win $ browser/window-host
+                    mql $ .match-media win query
+                  js-cast mql DomMediaQueryList
+                (:ok mql) (Some mql)
+                (:err _) None
+              , None
+          :schema $ quote $ Fn String
+            -> $ Option DomMediaQueryList
+            :features :js-ffi
+        'media-query-matches? $ %{} 'CodeEntry
+          :doc "|Safely evaluate window.matchMedia(query).matches, returning false on Native or SSR environments."
+          :code $ quote $ defn media-query-matches? (query)
+            if
+              = (&get-calcit-backend) :js
+              browser/media-matches? query
+              , false
+          :schema $ quote $ Fn String (-> Bool) (:features :js-ffi)
         'option->js-nullish $ %{} 'CodeEntry
           :doc "|Centralized Option-to-JsNullish conversion at the JS FFI boundary."
           :code $ quote $ defn option->js-nullish (opt)
@@ -6143,6 +6244,24 @@
         quote $ ns respo.ffi.browser $ :require (js-ffi.browser :as browser)
     'respo.hooks $ %{} 'FileEntry
       :defs $ {}
+        '*click-outside-hooks $ %{} 'CodeEntry
+          :code $ quote $ defref *click-outside-hooks ({})
+          :schema $ quote $ Ref
+            Map (List schema/CoordKey) ClickOutsideHook
+        '*click-outside-listeners $ %{} 'CodeEntry
+          :code $ quote $ defref *click-outside-listeners ({})
+          :schema $ quote $ Ref
+            Map (List schema/CoordKey)
+              Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+        '*clipboard-timer-refs $ %{} 'CodeEntry
+          :code $ quote $ defref *clipboard-timer-refs ({})
+          :schema $ quote $ Ref
+            Map (List schema/CoordKey)
+              EphemeralRef $ Option Number
+        '*debounce-runners $ %{} 'CodeEntry
+          :code $ quote $ defref *debounce-runners ({})
+          :schema $ quote $ Ref
+            Map (List schema/CoordKey) DebounceRunner
         '*default-states-op $ %{} 'CodeEntry
           :doc "|Internal Ref holding the optional application-level state-op builder registered via register-states-op!."
           :code $ quote $ defref *default-states-op None
@@ -6152,6 +6271,32 @@
           :code $ quote $ defref *ephemeral-store ({})
           :schema $ quote $ Ref
             Map (List schema/CoordKey) schema/StateValue
+        '*escape-key-hooks $ %{} 'CodeEntry
+          :code $ quote $ defref *escape-key-hooks ({})
+          :schema $ quote $ Ref
+            Map (List schema/CoordKey) EscapeKeyHook
+        '*escape-key-listeners $ %{} 'CodeEntry
+          :code $ quote $ defref *escape-key-listeners ({})
+          :schema $ quote $ Ref
+            Map (List schema/CoordKey)
+              Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+        '*keydown-hooks $ %{} 'CodeEntry
+          :code $ quote $ defref *keydown-hooks ({})
+          :schema $ quote $ Ref
+            Map (List schema/CoordKey) KeydownHook
+        '*keydown-listeners $ %{} 'CodeEntry
+          :code $ quote $ defref *keydown-listeners ({})
+          :schema $ quote $ Ref
+            Map (List schema/CoordKey)
+              Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+        '*media-query-hooks $ %{} 'CodeEntry
+          :code $ quote $ defref *media-query-hooks ({})
+          :schema $ quote $ Ref
+            Map (List schema/CoordKey) MediaQueryHook
+        '*media-query-subs $ %{} 'CodeEntry
+          :code $ quote $ defref *media-query-subs ({})
+          :schema $ quote $ Ref
+            Map (List schema/CoordKey) MediaQuerySubscription
         '*next-sandbox-payload-id $ %{} 'CodeEntry
           :code $ quote $ defref *next-sandbox-payload-id 1
           :schema $ quote $ Ref Number
@@ -6176,6 +6321,137 @@
           :schema $ quote $ Ref
             Map (List schema/CoordKey)
               Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+        'ClickOutsideHook $ %{} 'CodeEntry
+          :doc "|Cursor-scoped click-outside hook implementing DomBehavior (.attach attaches container ref) and RespoPlugin (.ui mounts document pointerdown listener)."
+          :code $ quote $ defstruct ClickOutsideHook (:impls DomBehavior RespoPlugin)
+            :cursor $ List schema/CoordKey
+            :active? Bool
+            :el-ref $ EphemeralRef $ Option dom/DomElement
+            :on-outside $ Fn (-> Unit) (:features :io :state)
+          :schema $ quote StructDef
+        'ClickOutsideHook-DomBehavior $ %{} 'CodeEntry
+          :code $ quote $ defimpl ClickOutsideHook DomBehavior
+            .attach $ fn (self props)
+              .chain-ref props $ fn (maybe-el)
+                fn-type $ Fn (JsNullish dom/DomElement) (-> Unit) (:features :io :state)
+                attach-click-outside-ref! self maybe-el
+          :schema $ quote Impl
+        'ClickOutsideHook-RespoPlugin $ %{} 'CodeEntry
+          :code $ quote $ defimpl ClickOutsideHook RespoPlugin
+            .ui $ fn (self)
+              swap! *click-outside-hooks $ fn (m)
+                assoc m (:cursor self) self
+              schema/Component :name :click-outside-sentinel :effects
+                [] $ effect-click-outside $ :cursor self
+                , :listeners ([]) :tree $ Some $ schema/RenderNode :element
+                  span $ DomProps :data-name (Some |click-outside-sentinel) :aria-hidden (Some true) :style $ Some
+                    {} $ :display :none
+          :schema $ quote Impl
+        'ClipboardHook $ %{} 'CodeEntry
+          :doc "|Cursor-scoped clipboard hook providing .copy! (via navigator.clipboard.writeText) and auto-resetting .copied? state (default 1500ms)."
+          :code $ quote $ defstruct ClipboardHook (:impls ClipboardOps RespoPlugin)
+            :cursor $ List schema/CoordKey
+            :timeout-ms Number
+            :copied-slot $ StateSlot Bool
+            :timer-ref $ EphemeralRef $ Option Number
+          :schema $ quote StructDef
+        'ClipboardHook-ClipboardOps $ %{} 'CodeEntry
+          :code $ quote $ defimpl ClipboardHook ClipboardOps
+            .copied? $ fn (self)
+              .get $ :copied-slot self
+            .copy! $ fn (self text d!) (write-clipboard-safe! text)
+              cancel-timer-ref! $ :timer-ref self
+              .set! (:copied-slot self) true d!
+              when
+                and
+                  = (&get-calcit-backend) :js
+                  > (:timeout-ms self) 0
+                let
+                    timer-ref $ :timer-ref self
+                    copied-slot $ :copied-slot self
+                    timer-id $ browser/set-timeout!
+                      fn ()
+                        fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                        .set-ref! timer-ref None
+                        .set! copied-slot false d!
+                      :timeout-ms self
+                  .set-ref! timer-ref $ Some timer-id
+                  , &unit
+              , &unit
+            .reset! $ fn (self d!)
+              cancel-timer-ref! $ :timer-ref self
+              .set! (:copied-slot self) false d!
+          :schema $ quote Impl
+        'ClipboardHook-RespoPlugin $ %{} 'CodeEntry
+          :code $ quote $ defimpl ClipboardHook RespoPlugin
+            .ui $ fn (self)
+              swap! *clipboard-timer-refs $ fn (m)
+                assoc m (:cursor self) (:timer-ref self)
+              schema/Component :name :clipboard-sentinel :effects
+                [] $ effect-clipboard-cleanup $ :cursor self
+                , :listeners ([]) :tree $ Some $ schema/RenderNode :element
+                  span $ DomProps :data-name (Some |clipboard-sentinel) :aria-hidden (Some true) :style $ Some
+                    {} $ :display :none
+          :schema $ quote Impl
+        'ClipboardOps $ %{} 'CodeEntry
+          :doc "|Clipboard copy and copied-status operations implemented by ClipboardHook."
+          :code $ quote $ deftrait ClipboardOps
+            .copied? $ Fn Self $ -> Bool
+            .copy! $ Fn Self String
+              Fn *dispatch-op (-> Unit) (:features :io :state)
+              -> Unit
+              :features :io :js-ffi :state
+            .reset! $ Fn Self
+              Fn *dispatch-op (-> Unit) (:features :io :state)
+              -> Unit
+              :features :io :js-ffi :state
+          :schema $ quote Trait
+        'ComposedBehavior $ %{} 'CodeEntry
+          :doc "|Composite DomBehavior that applies a list of heterogeneous (Dyn DomBehavior) values in order."
+          :code $ quote $ defstruct ComposedBehavior (:impls DomBehavior)
+            :attach-fn $ Fn respo.schema/DomProps (-> respo.schema/DomProps) (:features :io :state)
+          :schema $ quote StructDef
+        'ComposedBehavior-DomBehavior $ %{} 'CodeEntry
+          :code $ quote $ defimpl ComposedBehavior DomBehavior
+            .attach $ fn (self props)
+              let
+                  f $ :attach-fn self
+                f props
+          :schema $ quote Impl
+        'DebounceRunner $ %{} 'CodeEntry
+          :code $ quote $ defstruct DebounceRunner (:pending? Bool)
+            :timer-ref $ EphemeralRef $ Option Number
+            :commit! $ Fn (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote StructDef
+        'DebouncedValueHook $ %{} 'CodeEntry
+          :doc "|Cursor-scoped debounced value handle backed by EphemeralRef timer and StateSlot<V>, implementing DebouncedValueOps and RespoPlugin."
+          :code $ quote $ defstruct DebouncedValueHook (:generics V) (:impls DebouncedValueOps RespoPlugin)
+            :cursor $ List schema/CoordKey
+            :value V
+            :delay-ms Number
+            :slot $ StateSlot V
+            :timer-ref $ EphemeralRef $ Option Number
+          :schema $ quote StructDef
+        'DebouncedValueHook-DebouncedValueOps $ %{} 'CodeEntry
+          :code $ quote $ defimpl DebouncedValueHook DebouncedValueOps (.debounced debounced-value-get) (.pending? debounced-value-pending?) (.flush! debounced-value-flush!) (.cancel! debounced-value-cancel!)
+          :schema $ quote Impl
+        'DebouncedValueHook-RespoPlugin $ %{} 'CodeEntry
+          :code $ quote $ defimpl DebouncedValueHook RespoPlugin (.ui debounced-value-ui)
+          :schema $ quote Impl
+        'DebouncedValueOps $ %{} 'CodeEntry
+          :doc "|Operations on a cursor-scoped DebouncedValueHook<V>: read debounced value, check pending?, flush immediately, or cancel timer."
+          :code $ quote $ deftrait DebouncedValueOps
+            .debounced $ Fn (respo.hooks/DebouncedValueHook V) (-> V) (:generics V)
+            .pending? $ Fn (respo.hooks/DebouncedValueHook V) (-> Bool) (:generics V)
+              :where $ V Eq
+            .flush! $ Fn (respo.hooks/DebouncedValueHook V)
+              Fn *dispatch-op (-> Unit) (:features :io :state)
+              -> Unit
+              :generics V
+              :where $ V Eq
+              :features :io :js-ffi :state
+            .cancel! $ Fn (respo.hooks/DebouncedValueHook V) (-> Unit) (:generics V) (:features :js-ffi :state)
+          :schema $ quote Trait
         'DefaultStatesOp $ %{} 'CodeEntry
           :doc "|Nominal :states fallback action shape used when neither a scoped :respo/state-op nor register-states-op! is configured."
           :code $ quote $ defenum DefaultStatesOp (:generics V)
@@ -6307,6 +6583,24 @@
               :features :state
             .clear-ref! $ Fn (respo.hooks/EphemeralRef V) (-> Unit) (:generics V) (:features :state)
           :schema $ quote Trait
+        'EscapeKeyHook $ %{} 'CodeEntry
+          :doc "|Cursor-scoped Escape key listener hook implementing RespoPlugin (.ui mounts a window keydown listener)."
+          :code $ quote $ defstruct EscapeKeyHook (:impls RespoPlugin)
+            :cursor $ List schema/CoordKey
+            :active? Bool
+            :on-escape $ Fn (-> Unit) (:features :io :state)
+          :schema $ quote StructDef
+        'EscapeKeyHook-RespoPlugin $ %{} 'CodeEntry
+          :code $ quote $ defimpl EscapeKeyHook RespoPlugin
+            .ui $ fn (self)
+              swap! *escape-key-hooks $ fn (m)
+                assoc m (:cursor self) self
+              schema/Component :name :escape-key-sentinel :effects
+                [] $ effect-escape-key $ :cursor self
+                , :listeners ([]) :tree $ Some $ schema/RenderNode :element
+                  span $ DomProps :data-name (Some |escape-key-sentinel) :aria-hidden (Some true) :style $ Some
+                    {} $ :display :none
+          :schema $ quote Impl
         'HookSandbox $ %{} 'CodeEntry
           :doc "|Headless Native/JS/WASM hook testing sandbox returned by make-hook-sandbox."
           :code $ quote $ defstruct HookSandbox (:impls HookSandboxOps)
@@ -6362,6 +6656,80 @@
           :code $ quote $ defstruct HookTestRecord (:title String) (:count Number)
           :schema $ quote StructDef
           :tags $ #{} :internal
+        'KeyShortcut $ %{} 'CodeEntry
+          :doc "|Declarative keyboard shortcut specification for use-keydown (:ignore-inputs? defaults to true via key-shortcut)."
+          :code $ quote $ defstruct KeyShortcut (:impls KeyShortcutOps) (:key String) (:meta? Bool) (:ctrl? Bool) (:shift? Bool) (:alt? Bool) (:ignore-inputs? Bool)
+          :schema $ quote StructDef
+        'KeyShortcut-KeyShortcutOps $ %{} 'CodeEntry
+          :code $ quote $ defimpl KeyShortcut KeyShortcutOps
+            .with-meta $ fn (self v) (assoc self :meta? v)
+            .with-ctrl $ fn (self v) (assoc self :ctrl? v)
+            .with-shift $ fn (self v) (assoc self :shift? v)
+            .with-alt $ fn (self v) (assoc self :alt? v)
+            .with-ignore-inputs $ fn (self v) (assoc self :ignore-inputs? v)
+          :schema $ quote Impl
+        'KeyShortcutOps $ %{} 'CodeEntry
+          :doc "|Fluent builder methods for configuring KeyShortcut modifiers and input-ignoring policy."
+          :code $ quote $ deftrait KeyShortcutOps
+            .with-meta $ Fn Self Bool $ -> respo.hooks/KeyShortcut
+            .with-ctrl $ Fn Self Bool $ -> respo.hooks/KeyShortcut
+            .with-shift $ Fn Self Bool $ -> respo.hooks/KeyShortcut
+            .with-alt $ Fn Self Bool $ -> respo.hooks/KeyShortcut
+            .with-ignore-inputs $ Fn Self Bool $ -> respo.hooks/KeyShortcut
+          :schema $ quote Trait
+        'KeydownHook $ %{} 'CodeEntry
+          :doc "|Cursor-scoped declarative keyboard shortcut hook implementing RespoPlugin (.ui mounts a window keydown listener)."
+          :code $ quote $ defstruct KeydownHook (:impls RespoPlugin)
+            :cursor $ List schema/CoordKey
+            :active? Bool
+            :shortcut KeyShortcut
+            :on-trigger $ Fn (-> Unit) (:features :io :state)
+          :schema $ quote StructDef
+        'KeydownHook-RespoPlugin $ %{} 'CodeEntry
+          :code $ quote $ defimpl KeydownHook RespoPlugin
+            .ui $ fn (self)
+              swap! *keydown-hooks $ fn (m)
+                assoc m (:cursor self) self
+              schema/Component :name :keydown-sentinel :effects
+                [] $ effect-keydown $ :cursor self
+                , :listeners ([]) :tree $ Some $ schema/RenderNode :element
+                  span $ DomProps :data-name (Some |keydown-sentinel) :aria-hidden (Some true) :style $ Some
+                    {} $ :display :none
+          :schema $ quote Impl
+        'MediaQueryHook $ %{} 'CodeEntry
+          :doc "|Responsive media-query hook implementing MediaQueryOps (.matches?, .query) and RespoPlugin (.ui subscribes to matchMedia change events)."
+          :code $ quote $ defstruct MediaQueryHook (:impls MediaQueryOps RespoPlugin)
+            :cursor $ List schema/CoordKey
+            :query String
+            :slot $ StateSlot Bool
+          :schema $ quote StructDef
+        'MediaQueryHook-MediaQueryOps $ %{} 'CodeEntry
+          :code $ quote $ defimpl MediaQueryHook MediaQueryOps
+            .matches? $ fn (self)
+              .get $ :slot self
+            .query $ fn (self) (:query self)
+          :schema $ quote Impl
+        'MediaQueryHook-RespoPlugin $ %{} 'CodeEntry
+          :code $ quote $ defimpl MediaQueryHook RespoPlugin
+            .ui $ fn (self)
+              swap! *media-query-hooks $ fn (m)
+                assoc m (:cursor self) self
+              schema/Component :name :media-query-sentinel :effects
+                [] $ effect-media-query (:cursor self) (:query self)
+                , :listeners ([]) :tree $ Some $ schema/RenderNode :element
+                  span $ DomProps :data-name (Some |media-query-sentinel) :aria-hidden (Some true) :style $ Some
+                    {} $ :display :none
+          :schema $ quote Impl
+        'MediaQueryOps $ %{} 'CodeEntry
+          :doc "|Read-only media query matching operations implemented by MediaQueryHook."
+          :code $ quote $ deftrait MediaQueryOps
+            .matches? $ Fn Self $ -> Bool
+            .query $ Fn Self $ -> String
+          :schema $ quote Trait
+        'MediaQuerySubscription $ %{} 'CodeEntry
+          :code $ quote $ defstruct MediaQuerySubscription (:mql dom/DomMediaQueryList)
+            :handler $ Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote StructDef
         'OverlayOps $ %{} 'CodeEntry
           :doc "|Polymorphic open/close/toggle contract for modal, drawer, popover, and disclosure hooks."
           :code $ quote $ deftrait OverlayOps
@@ -6564,6 +6932,49 @@
                 , &unit
               , &unit
           :schema $ quote Impl
+        'as-behavior $ %{} 'CodeEntry
+          :doc "|Upcast any concrete type implementing DomBehavior into a (Dyn DomBehavior) trait object for heterogeneous composition with compose-behaviors / attach-behaviors."
+          :code $ quote $ defn as-behavior (behavior)
+            ComposedBehavior :attach-fn $ fn (props)
+              fn-type $ Fn DomProps (-> DomProps) (:features :io :state)
+              .attach behavior props
+          :schema $ quote $ Fn B (-> ComposedBehavior) (:generics B)
+            :where $ B DomBehavior
+        'attach-behaviors $ %{} 'CodeEntry
+          :doc "|Apply a list of (Dyn DomBehavior) values in order onto DomProps without clobbering existing refs or event handlers."
+          :code $ quote $ defn attach-behaviors (props behaviors)
+            .attach (compose-behaviors behaviors) props
+          :schema $ quote $ Fn DomProps (List ComposedBehavior) (-> DomProps) (:features :io :state)
+        'attach-click-outside-ref! $ %{} 'CodeEntry
+          :code $ quote $ defn attach-click-outside-ref! (self maybe-el)
+            if (js-nullish? maybe-el)
+              .set-ref! (:el-ref self) None
+              .set-ref! (:el-ref self) (Some maybe-el)
+            , &unit
+          :schema $ quote $ Fn ClickOutsideHook (JsNullish dom/DomElement) (-> Unit) (:features :js-ffi :state)
+        'attach-media-query! $ %{} 'CodeEntry
+          :code $ quote $ defn attach-media-query! (cursor query) (detach-media-query! cursor)
+            match (dom/match-media-list query)
+              (:some mql)
+                do
+                  match (get @*media-query-hooks cursor)
+                    (:some current-hook)
+                      do (sync-media-query! current-hook mql.:matches? @*dispatch-fn) &unit
+                    (:none) &unit
+                  let
+                      handler $ fn (_event)
+                        fn-type $ Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                        match (get @*media-query-hooks cursor)
+                          (:some current-hook)
+                            do (sync-media-query! current-hook mql.:matches? @*dispatch-fn) &unit
+                          (:none) &unit
+                        , &unit
+                    .add-event-listener! mql |change handler
+                    swap! *media-query-subs $ fn (m)
+                      assoc m cursor $ MediaQuerySubscription :mql mql :handler handler
+                    , &unit
+              (:none) &unit
+          :schema $ quote $ Fn (List schema/CoordKey) String (-> Unit) (:features :io :js-ffi :state)
         'attach-scroll-element-ref! $ %{} 'CodeEntry
           :code $ quote $ defn attach-scroll-element-ref! (self maybe-el)
             if (js-nullish? maybe-el)
@@ -6672,6 +7083,21 @@
                     _ $ build-default-or-fallback-states-op cursor raw-next
                 (:none) (build-default-or-fallback-states-op cursor raw-next)
           :schema $ quote $ Fn StateInput (List schema/CoordKey) NextState (-> *dispatch-op) (:generics StateInput NextState) (:features :state)
+        'cancel-timer-ref! $ %{} 'CodeEntry
+          :code $ quote $ defn cancel-timer-ref! (timer-ref)
+            match (.get-ref timer-ref)
+              (:some timer-id)
+                do
+                  when
+                    = (&get-calcit-backend) :js
+                    browser/clear-timeout! timer-id
+                  .set-ref! timer-ref None
+                  , &unit
+              (:none) &unit
+          :schema $ quote $ Fn
+            EphemeralRef $ Option Number
+            -> Unit
+            :features :js-ffi :state
         'chain-dom-on $ %{} 'CodeEntry
           :doc "|Compose an EventHandler after any existing listener for event-tag on DomProps (handling both named :on-* fields and the :on map without overwriting)."
           :code $ quote $ defn chain-dom-on (props event-tag next-handler)
@@ -6822,6 +7248,28 @@
                 assert-type ({}) schema/States
                 unsafe-coerce states respo.schema/States
           :schema $ quote $ Fn StateInput (-> schema/States) (:generics StateInput) (:features :erased-cache :js-ffi) (:open :decode)
+        'compose-behaviors $ %{} 'CodeEntry
+          :doc "|Combine a list of (Dyn DomBehavior) values into a single ComposedBehavior that can be attached via (.attach-behavior props ...)."
+          :code $ quote $ defn compose-behaviors (behaviors)
+            ComposedBehavior :attach-fn $ fn (props)
+              fn-type $ Fn DomProps (-> DomProps) (:features :io :state)
+              foldl behaviors props $ fn (acc b) (.attach b acc)
+          :schema $ quote $ Fn (List ComposedBehavior) (-> ComposedBehavior)
+          :tests $ [] $ %{} 'TestEntry (:name |combines-heterogeneous-behaviors)
+            :code $ quote $ let
+                sandbox $ make-hook-sandbox
+                st $ .states sandbox
+                scroll $ use-scroll (>> st :scroll) (scroll-options)
+                outside $ use-click-outside (>> st :outside) true $ fn ()
+                  fn-type $ Fn (-> Unit) (:features :io :state)
+                  , &unit
+                combined $ compose-behaviors $ [] (as-behavior scroll) (as-behavior outside)
+                props $ ->
+                  DomProps :class-name $ Some |panel
+                  .attach-behavior combined
+              assert= (Some |panel) (:class-name props)
+              assert= true $ .some? $ :ref props
+              assert= true $ .some? $ :on-scroll props
         'compose-dom-refs $ %{} 'CodeEntry
           :code $ quote $ defn compose-dom-refs (first-ref second-ref)
             fn (el)
@@ -6852,6 +7300,79 @@
               recur (&list:rest prefix) (&list:rest full-cursor)
               , false
           :schema $ quote $ Fn (List schema/CoordKey) (List schema/CoordKey) (-> Bool)
+        'debounced-value-cancel! $ %{} 'CodeEntry
+          :code $ quote $ defn debounced-value-cancel! (self)
+            cancel-timer-ref! $ :timer-ref self
+          :schema $ quote $ Fn (DebouncedValueHook V) (-> Unit) (:generics V) (:features :js-ffi :state)
+        'debounced-value-flush! $ %{} 'CodeEntry
+          :code $ quote $ defn debounced-value-flush! (self d!)
+            cancel-timer-ref! $ :timer-ref self
+            when
+              not= (:value self)
+                .get $ :slot self
+              .set! (:slot self) (:value self) d!
+            , &unit
+          :schema $ quote $ Fn (DebouncedValueHook V)
+            Fn *dispatch-op (-> Unit) (:features :io :state)
+            -> Unit
+            :generics V
+            :where $ V Eq
+            :features :io :js-ffi :state
+        'debounced-value-get $ %{} 'CodeEntry
+          :code $ quote $ defn debounced-value-get (self)
+            .get $ :slot self
+          :schema $ quote $ Fn (DebouncedValueHook V) (-> V) (:generics V)
+        'debounced-value-pending? $ %{} 'CodeEntry
+          :code $ quote $ defn debounced-value-pending? (self)
+            not= (:value self)
+              .get $ :slot self
+          :schema $ quote $ Fn (DebouncedValueHook V) (-> Bool) (:generics V)
+            :where $ V Eq
+        'debounced-value-ui $ %{} 'CodeEntry
+          :code $ quote $ defn debounced-value-ui (self)
+            let
+                cursor $ :cursor self
+                slot $ :slot self
+                value $ :value self
+                timer-ref $ :timer-ref self
+                pending? $ not= value $ .get slot
+                runner $ DebounceRunner :pending? pending? :timer-ref timer-ref :commit! $ fn ()
+                  fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                  .set! slot value @*dispatch-fn
+              swap! *debounce-runners $ fn (m) (assoc m cursor runner)
+              schema/Component :name :debounce-sentinel :effects
+                [] $ effect-debounce cursor (schema/state-value value) (:delay-ms self)
+                , :listeners ([]) :tree $ Some $ schema/RenderNode :element
+                  span $ DomProps :data-name (Some |debounce-sentinel) :aria-hidden (Some true) :style $ Some
+                    {} $ :display :none
+          :schema $ quote $ Fn (DebouncedValueHook V) (-> schema/Component) (:generics V)
+            :where $ V Eq
+            :features :io :js-ffi :state
+        'default-clipboard-timeout-ms $ %{} 'CodeEntry
+          :code $ quote $ def default-clipboard-timeout-ms 1500
+          :schema $ quote Number
+        'detach-media-query! $ %{} 'CodeEntry
+          :code $ quote $ defn detach-media-query! (cursor)
+            match (get @*media-query-subs cursor)
+              (:some sub)
+                do
+                  when
+                    = (&get-calcit-backend) :js
+                    .remove-event-listener! (:mql sub) |change $ :handler sub
+                  swap! *media-query-subs $ fn (m) (dissoc m cursor)
+                  , &unit
+              (:none) &unit
+          :schema $ quote $ Fn (List schema/CoordKey) (-> Unit) (:features :js-ffi :state)
+        'dispatch-click-outside! $ %{} 'CodeEntry
+          :doc "|Invoke ClickOutsideHook callback when active and pointer target is outside the container; returns true if triggered."
+          :code $ quote $ defn dispatch-click-outside! (hook inside?)
+            if
+              and (:active? hook) (not inside?)
+              do
+                  :on-outside hook
+                , true
+              , false
+          :schema $ quote $ Fn ClickOutsideHook Bool (-> Bool) (:features :io :state)
         'dispatch-state! $ %{} 'CodeEntry
           :doc "|Resolve the polymorphic state-update Op via build-states-op and send it through d!."
           :code $ quote $ defn dispatch-state! (states cursor next-state d!)
@@ -6873,6 +7394,189 @@
                   , props
               (:none) props
           :schema $ quote $ Fn DomProps Tag (-> DomProps)
+        'effect-click-outside $ %{} 'CodeEntry
+          :code $ quote $ defeffect effect-click-outside (cursor) (action _el _at?)
+            cond
+                = action :mount
+                when
+                  and
+                    = (&get-calcit-backend) :js
+                    browser/document-available?
+                  match (get @*click-outside-listeners cursor)
+                    (:some prev-handler) (browser/document-remove-event-listener! |pointerdown prev-handler)
+                    (:none) &unit
+                  let
+                      handler $ fn (event)
+                        fn-type $ Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                        match (get @*click-outside-hooks cursor)
+                          (:some current-hook)
+                            when (:active? current-hook)
+                              match
+                                .get-ref $ :el-ref current-hook
+                                (:some container-el)
+                                  let
+                                      target event.:target
+                                      inside? $ if (js-nullish? target) false $ dom/element-contains-object? container-el target
+                                    dispatch-click-outside! current-hook inside?
+                                    , &unit
+                                (:none) &unit
+                          (:none) &unit
+                        , &unit
+                    swap! *click-outside-listeners $ fn (m) (assoc m cursor handler)
+                    browser/document-add-event-listener! |pointerdown handler
+                    , &unit
+              (= action :unmount)
+                do
+                  when
+                    and
+                      = (&get-calcit-backend) :js
+                      browser/document-available?
+                    match (get @*click-outside-listeners cursor)
+                      (:some handler) (browser/document-remove-event-listener! |pointerdown handler)
+                      (:none) &unit
+                  swap! *click-outside-listeners $ fn (m) (dissoc m cursor)
+                  match (get @*click-outside-hooks cursor)
+                    (:some current-hook)
+                      .clear-ref! $ :el-ref current-hook
+                    (:none) &unit
+                  swap! *click-outside-hooks $ fn (m) (dissoc m cursor)
+                  , &unit
+              true &unit
+          :schema $ quote $ Fn (List schema/CoordKey) (-> schema/Effect) (:features :js-ffi :state)
+        'effect-clipboard-cleanup $ %{} 'CodeEntry
+          :code $ quote $ defeffect effect-clipboard-cleanup (cursor) (action _el _at?)
+            if (= action :unmount)
+              do
+                match (get @*clipboard-timer-refs cursor)
+                  (:some timer-ref)
+                    do (cancel-timer-ref! timer-ref) (.clear-ref! timer-ref) &unit
+                  (:none) &unit
+                swap! *clipboard-timer-refs $ fn (m) (dissoc m cursor)
+                , &unit
+              , &unit
+          :schema $ quote $ Fn (List schema/CoordKey) (-> schema/Effect) (:features :js-ffi :state)
+        'effect-debounce $ %{} 'CodeEntry
+          :code $ quote $ defeffect effect-debounce (cursor encoded-val delay-ms) (action _el _at?)
+            cond
+                or (= action :mount) (= action :update)
+                match (get @*debounce-runners cursor)
+                  (:some runner)
+                    do
+                      cancel-timer-ref! $ :timer-ref runner
+                      when
+                        and (:pending? runner)
+                          = (&get-calcit-backend) :js
+                        let
+                            timer-id $ browser/set-timeout!
+                              fn ()
+                                fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                                .set-ref! (:timer-ref runner) None
+                                let
+                                    commit! $ :commit! runner
+                                  commit!
+                              , delay-ms
+                          .set-ref! (:timer-ref runner) (Some timer-id)
+                          , &unit
+                      , &unit
+                  (:none) &unit
+              (= action :unmount)
+                do
+                  match (get @*debounce-runners cursor)
+                    (:some runner)
+                      do
+                        cancel-timer-ref! $ :timer-ref runner
+                        .clear-ref! $ :timer-ref runner
+                        , &unit
+                    (:none) &unit
+                  swap! *debounce-runners $ fn (m) (dissoc m cursor)
+                  , &unit
+              true &unit
+          :schema $ quote $ Fn (List schema/CoordKey) schema/StateValue Number (-> schema/Effect) (:features :io :js-ffi :state)
+        'effect-escape-key $ %{} 'CodeEntry
+          :code $ quote $ defeffect effect-escape-key (cursor) (action _el _at?)
+            cond
+                = action :mount
+                when
+                  = (&get-calcit-backend) :js
+                  match (get @*escape-key-listeners cursor)
+                    (:some prev-handler) (browser/remove-event-listener! |keydown prev-handler)
+                    (:none) &unit
+                  let
+                      handler $ fn (event)
+                        fn-type $ Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                        match (get @*escape-key-hooks cursor)
+                          (:some current-hook)
+                            let
+                                kb $ browser/keyboard-event-host event
+                                key-str $ browser/keyboard-event-key kb
+                              handle-escape-key! current-hook key-str
+                              , &unit
+                          (:none) &unit
+                        , &unit
+                    swap! *escape-key-listeners $ fn (m) (assoc m cursor handler)
+                    browser/add-event-listener! |keydown handler
+                    , &unit
+              (= action :unmount)
+                do
+                  when
+                    = (&get-calcit-backend) :js
+                    match (get @*escape-key-listeners cursor)
+                      (:some handler) (browser/remove-event-listener! |keydown handler)
+                      (:none) &unit
+                  swap! *escape-key-listeners $ fn (m) (dissoc m cursor)
+                  swap! *escape-key-hooks $ fn (m) (dissoc m cursor)
+                  , &unit
+              true &unit
+          :schema $ quote $ Fn (List schema/CoordKey) (-> schema/Effect) (:features :js-ffi :state)
+        'effect-keydown $ %{} 'CodeEntry
+          :code $ quote $ defeffect effect-keydown (cursor) (action _el _at?)
+            cond
+                = action :mount
+                when
+                  = (&get-calcit-backend) :js
+                  match (get @*keydown-listeners cursor)
+                    (:some prev-handler) (browser/remove-event-listener! |keydown prev-handler)
+                    (:none) &unit
+                  let
+                      handler $ fn (event)
+                        fn-type $ Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                        match (get @*keydown-hooks cursor)
+                          (:some current-hook)
+                            let
+                                kb $ browser/keyboard-event-host event
+                                key-str $ browser/keyboard-event-key kb
+                                in-input? $ dom/editable-dom-target? event.:target
+                                matched? $ handle-keydown-shortcut! current-hook key-str kb.:meta-key? kb.:ctrl-key? kb.:shift-key? kb.:alt-key? in-input?
+                              when matched? $ .prevent-default! event
+                              , &unit
+                          (:none) &unit
+                        , &unit
+                    swap! *keydown-listeners $ fn (m) (assoc m cursor handler)
+                    browser/add-event-listener! |keydown handler
+                    , &unit
+              (= action :unmount)
+                do
+                  when
+                    = (&get-calcit-backend) :js
+                    match (get @*keydown-listeners cursor)
+                      (:some handler) (browser/remove-event-listener! |keydown handler)
+                      (:none) &unit
+                  swap! *keydown-listeners $ fn (m) (dissoc m cursor)
+                  swap! *keydown-hooks $ fn (m) (dissoc m cursor)
+                  , &unit
+              true &unit
+          :schema $ quote $ Fn (List schema/CoordKey) (-> schema/Effect) (:features :js-ffi :state)
+        'effect-media-query $ %{} 'CodeEntry
+          :code $ quote $ defeffect effect-media-query (cursor query) (action _el _at?)
+            cond
+                or (= action :mount) (= action :update)
+                attach-media-query! cursor query
+              (= action :unmount)
+                do (detach-media-query! cursor)
+                  swap! *media-query-hooks $ fn (m) (dissoc m cursor)
+                  , &unit
+              true &unit
+          :schema $ quote $ Fn (List schema/CoordKey) String (-> schema/Effect) (:features :io :js-ffi :state)
         'effect-window-scroll $ %{} 'CodeEntry
           :doc "|Lifecycle effect attaching a passive window scroll listener on :mount and removing it on :unmount."
           :code $ quote $ defeffect effect-window-scroll (cursor) (action _el _at?)
@@ -7005,6 +7709,69 @@
           :code $ quote $ defn fallback-states-op (cursor raw-next)
             unsafe-coerce (DefaultStatesOp :states cursor raw-next) *dispatch-op
           :schema $ quote $ Fn (List schema/CoordKey) schema/StateValue (-> *dispatch-op) (:features :erased-cache) (:open :decode)
+        'handle-escape-key! $ %{} 'CodeEntry
+          :doc "|Invoke EscapeKeyHook callback when active and key-str is \"Escape\"; returns true if triggered."
+          :code $ quote $ defn handle-escape-key! (hook key-str)
+            if
+              and (:active? hook) (= key-str |Escape)
+              do
+                  :on-escape hook
+                , true
+              , false
+          :schema $ quote $ Fn EscapeKeyHook String (-> Bool) (:features :io :state)
+        'handle-keydown-shortcut! $ %{} 'CodeEntry
+          :doc "|Invoke KeydownHook callback when active and the shortcut matches; returns true if triggered."
+          :code $ quote $ defn handle-keydown-shortcut! (hook key meta? ctrl? shift? alt? in-input?)
+            if
+              and (:active? hook)
+                shortcut-matches? (:shortcut hook) key meta? ctrl? shift? alt? in-input?
+              do
+                  :on-trigger hook
+                , true
+              , false
+          :schema $ quote $ Fn KeydownHook String Bool Bool Bool Bool Bool (-> Bool) (:features :io :state)
+        'join-classes $ %{} 'CodeEntry
+          :doc "|Join non-empty CSS class strings with spaces, trimming whitespace and skipping blank entries."
+          :code $ quote $ defn join-classes (classes)
+            let
+                cleaned $ foldl classes
+                  assert-type ([]) (List String)
+                  fn (acc item)
+                    let
+                        trimmed $ .trim item
+                      if (= trimmed |) acc $ append acc trimmed
+              join-string cleaned "| "
+          :schema $ quote $ Fn (List String) (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |basic-joining)
+            :code $ quote $ do
+              assert= | $ join-classes $ []
+              assert= "|btn btn-primary lg" $ join-classes $ [] |btn | "|  btn-primary  " "|   " |lg
+              assert= |solo $ join-classes $ [] | |solo |
+        'key-matches? $ %{} 'CodeEntry
+          :code $ quote $ defn key-matches? (expected actual)
+            if (= expected actual) true $ if
+              and
+                = 1 $ count expected
+                = 1 $ count actual
+              let
+                  c1 $ .get-char-code expected
+                  c2 $ .get-char-code actual
+                  n1 $ if
+                    and (>= c1 65) (<= c1 90)
+                    + c1 32
+                    , c1
+                  n2 $ if
+                    and (>= c2 65) (<= c2 90)
+                    + c2 32
+                    , c2
+                = n1 n2
+              , false
+          :schema $ quote $ Fn String String (-> Bool)
+        'key-shortcut $ %{} 'CodeEntry
+          :doc "|Construct a KeyShortcut for key with all modifiers false and :ignore-inputs? true."
+          :code $ quote $ defn key-shortcut (key)
+            KeyShortcut :key key :meta? false :ctrl? false :shift? false :alt? false :ignore-inputs? true
+          :schema $ quote $ Fn String (-> KeyShortcut)
         'lookup-on-map-handler $ %{} 'CodeEntry
           :code $ quote $ defn lookup-on-map-handler (props tag)
             match (:on props)
@@ -7017,6 +7784,16 @@
           :schema $ quote $ Fn DomProps Tag
             -> $ Option schema/EventHandler
             :features :js-ffi
+        'make-debounced-value-hook $ %{} 'CodeEntry
+          :code $ quote $ defn make-debounced-value-hook (states slot value delay-ms)
+            let
+                cursor $ state-cursor states
+                timer-ref $ use-ref (>> states :debounce-timer)
+                  assert-type None $ Option Number
+              DebouncedValueHook :cursor cursor :value value :delay-ms delay-ms :slot slot :timer-ref timer-ref
+          :schema $ quote $ Fn StateInput (StateSlot V) V Number
+            -> $ DebouncedValueHook V
+            :generics StateInput V
         'make-hook-sandbox $ %{} 'CodeEntry
           :doc "|Create a pure Native headless HookSandbox for testing hooks (`use-state`, `use-toggle`, `use-disclosure`, `use-scroll`, custom hooks) in <1ms without a browser DOM."
           :code $ quote $ defn make-hook-sandbox ()
@@ -7105,6 +7882,53 @@
                 (:some prev-h) (compose-event-handlers prev-h next-handler)
                 (:none) next-handler
           :schema $ quote $ Fn (Option schema/EventHandler) (Option schema/EventHandler) schema/EventHandler (-> schema/EventHandler)
+        'merge-style-options $ %{} 'CodeEntry
+          :doc "|Merge a list of optional Respo style maps left-to-right, skipping None entries."
+          :code $ quote $ defn merge-style-options (styles)
+            foldl styles
+              assert-type ({}) (Map schema/StyleKey schema/CssEntryValue)
+              fn (acc item)
+                match item
+                  (:some m) (merge acc m)
+                  (:none) acc
+          :schema $ quote $ Fn
+            List $ Option $ Map schema/StyleKey schema/CssEntryValue
+            -> $ Map schema/StyleKey schema/CssEntryValue
+          :tests $ [] $ %{} 'TestEntry (:name |skips-none)
+            :code $ quote $ let
+                base $ assert-type
+                  {} $ :color |red
+                  Map schema/StyleKey schema/CssEntryValue
+                extra $ assert-type
+                  {} $ :padding 12
+                  Map schema/StyleKey schema/CssEntryValue
+                items $ assert-type
+                  [] (Some base) None $ Some extra
+                  List $ Option $ Map schema/StyleKey schema/CssEntryValue
+                merged $ merge-style-options items
+              assert= (Some |red) (get merged :color)
+              assert= (Some 12) (get merged :padding)
+        'merge-styles $ %{} 'CodeEntry
+          :doc "|Merge a list of Respo style maps left-to-right so later entries override earlier ones."
+          :code $ quote $ defn merge-styles (styles)
+            foldl styles
+              assert-type ({}) (Map schema/StyleKey schema/CssEntryValue)
+              fn (acc item) (merge acc item)
+          :schema $ quote $ Fn
+            List $ Map schema/StyleKey schema/CssEntryValue
+            -> $ Map schema/StyleKey schema/CssEntryValue
+          :tests $ [] $ %{} 'TestEntry (:name |left-to-right-override)
+            :code $ quote $ let
+                base $ assert-type
+                  {} (:color |red) (:padding 8)
+                  Map schema/StyleKey schema/CssEntryValue
+                override $ assert-type
+                  {} (:color |blue) (:margin 4)
+                  Map schema/StyleKey schema/CssEntryValue
+                merged $ merge-styles $ [] base override
+              assert= (Some |blue) (get merged :color)
+              assert= (Some 8) (get merged :padding)
+              assert= (Some 4) (get merged :margin)
         'normalize-event-tag $ %{} 'CodeEntry
           :code $ quote $ defn normalize-event-tag (event-tag)
             let
@@ -7313,6 +8137,18 @@
           :doc "|Create default ScrollOptions (:sticky-threshold 4, :bottom-offset 24, :on-reach-bottom None)."
           :code $ quote $ defn scroll-options () (ScrollOptions :sticky-threshold 4 :bottom-offset 24 :on-reach-bottom None)
           :schema $ quote $ Fn (-> ScrollOptions)
+        'shortcut-matches? $ %{} 'CodeEntry
+          :doc "|Pure predicate testing whether a keydown event matches a KeyShortcut given modifier flags and whether focus is inside an editable input."
+          :code $ quote $ defn shortcut-matches? (shortcut key meta? ctrl? shift? alt? in-input?)
+            if
+              and (:ignore-inputs? shortcut) in-input?
+              , false $ and
+                key-matches? (:key shortcut) key
+                = meta? $ :meta? shortcut
+                = ctrl? $ :ctrl? shortcut
+                = shift? $ :shift? shortcut
+                = alt? $ :alt? shortcut
+          :schema $ quote $ Fn KeyShortcut String Bool Bool Bool Bool Bool (-> Bool)
         'state-slot-cursor $ %{} 'CodeEntry
           :code $ quote $ defn state-slot-cursor (self) (:cursor self)
           :schema $ quote $ Fn (StateSlot V)
@@ -7357,6 +8193,19 @@
                 &map:assoc m pid $ schema/state-value next-state
               , pid
           :schema $ quote $ Fn S (-> Number) (:generics S) (:features :state)
+        'sync-media-query! $ %{} 'CodeEntry
+          :doc "|Sync a boolean matchMedia result into MediaQueryHook StateSlot, dispatching only when the value changes."
+          :code $ quote $ defn sync-media-query! (hook matches? d!)
+            let
+                slot $ :slot hook
+              if
+                not= matches? $ .get slot
+                do (.set! slot matches? d!) true
+                , false
+          :schema $ quote $ Fn MediaQueryHook Bool
+            Fn *dispatch-op (-> Unit) (:features :io :state)
+            -> Bool
+            :features :io :state
         'sync-scroll-metrics! $ %{} 'CodeEntry
           :doc "|Record high-frequency scrollTop into the ephemeral ref and dispatch a ScrollFlags state update only when :scrolled? or :near-bottom? flips."
           :code $ quote $ defn sync-scroll-metrics! (hook top scroll-height client-height d!)
@@ -7429,6 +8278,136 @@
           :code $ quote $ defn test-top-level-states-op (cursor next-state) (respo.app.schema/Op :states cursor next-state)
           :schema $ quote $ Fn (List schema/CoordKey) schema/StateValue (-> *dispatch-op) (:features :state)
           :tags $ #{} :internal
+        'use-click-outside $ %{} 'CodeEntry
+          :doc "|Create a cursor-scoped ClickOutsideHook implementing DomBehavior and RespoPlugin. Attach via (.attach-behavior props hook) on the container and render (.ui hook) to register the document pointerdown listener."
+          :code $ quote $ defn use-click-outside (states active? on-outside)
+            let
+                cursor $ state-cursor states
+                el-ref $ use-ref (>> states :click-outside-el)
+                  assert-type None $ Option dom/DomElement
+              ClickOutsideHook :cursor cursor :active? active? :el-ref el-ref :on-outside on-outside
+          :schema $ quote $ Fn StateInput Bool
+            Fn (-> Unit) (:features :io :state)
+            -> ClickOutsideHook
+            :generics StateInput
+          :tests $ [] $ %{} 'TestEntry (:name |active-and-inside-gating)
+            :code $ quote $ let
+                sandbox $ make-hook-sandbox
+                hits $ use-ref
+                  >> (.states sandbox) :hits
+                  , 0
+                hook-active $ use-click-outside
+                  >> (.states sandbox) :menu
+                  , true $ fn ()
+                    fn-type $ Fn (-> Unit) (:features :io :state)
+                    .update-ref! hits inc
+                    , &unit
+                hook-inactive $ use-click-outside
+                  >> (.states sandbox) :menu
+                  , false $ fn ()
+                    fn-type $ Fn (-> Unit) (:features :io :state)
+                    .update-ref! hits inc
+                    , &unit
+                attached $ .attach-behavior (DomProps) hook-active
+                sentinel $ .ui hook-active
+              assert= true $ .some? $ :ref attached
+              assert= :click-outside-sentinel $ :name sentinel
+              assert= false $ dispatch-click-outside! hook-active true
+              assert= 0 $ .get-ref hits
+              assert= true $ dispatch-click-outside! hook-active false
+              assert= 1 $ .get-ref hits
+              assert= false $ dispatch-click-outside! hook-inactive false
+              assert= 1 $ .get-ref hits
+              .clear-ref! hits
+        'use-clipboard $ %{} 'CodeEntry
+          :doc "|Create a ClipboardHook with .copy! (navigator.clipboard.writeText) and .copied? auto-resetting after timeout-ms (default 1500ms when None). Optionally render (.ui hook) to cancel pending timers on unmount."
+          :code $ quote $ defn use-clipboard (states timeout-ms)
+            let
+                cursor $ state-cursor states
+                ms $ match timeout-ms
+                  (:some n) n
+                  (:none) default-clipboard-timeout-ms
+                copied-slot $ use-state (>> states :copied) Bool false
+                timer-ref $ use-ref (>> states :clipboard-timer)
+                  assert-type None $ Option Number
+              ClipboardHook :cursor cursor :timeout-ms ms :copied-slot copied-slot :timer-ref timer-ref
+          :schema $ quote $ Fn StateInput (Option Number) (-> ClipboardHook) (:generics StateInput)
+          :tests $ [] $ %{} 'TestEntry (:name |copy-and-reset-flow)
+            :code $ quote $ let
+                sandbox $ make-hook-sandbox
+                d! $ .dispatcher sandbox
+                cb-default $ use-clipboard
+                  >> (.states sandbox) :cp
+                  , None
+                cb-custom $ use-clipboard
+                  >> (.states sandbox) :cp2
+                  Some 2500
+                sentinel $ .ui cb-default
+              assert= 1500 $ :timeout-ms cb-default
+              assert= 2500 $ :timeout-ms cb-custom
+              assert= :clipboard-sentinel $ :name sentinel
+              assert= false $ .copied? cb-default
+              .copy! cb-default |secret-token d!
+              assert= true $ .copied? $ use-clipboard
+                >> (.states sandbox) :cp
+                , None
+              .reset!
+                use-clipboard
+                  >> (.states sandbox) :cp
+                  , None
+                , d!
+              assert= false $ .copied? $ use-clipboard
+                >> (.states sandbox) :cp
+                , None
+        'use-debounced-text $ %{} 'CodeEntry
+          :doc "|Convenience String specialization of use-debounced-value returning DebouncedValueHook<String>."
+          :code $ quote $ defn use-debounced-text (states value delay-ms)
+            make-debounced-value-hook states
+              use-text-state (>> states :debounced) value
+              , value delay-ms
+          :schema $ quote $ Fn StateInput String Number
+            -> $ DebouncedValueHook String
+            :generics StateInput
+          :tests $ [] $ %{} 'TestEntry (:name |pending-flush-and-cancel)
+            :code $ quote $ let
+                sandbox $ make-hook-sandbox
+                d! $ .dispatcher sandbox
+                h0 $ use-debounced-text
+                  >> (.states sandbox) :search
+                  , |hello 300
+                sentinel $ .ui h0
+              assert= :debounce-sentinel $ :name sentinel
+              assert= |hello $ .debounced h0
+              assert= false $ .pending? h0
+              .flush! h0 d!
+              assert= 0 $ .dispatch-count sandbox
+              .set! (:slot h0) |hello d!
+              let
+                  h1 $ use-debounced-text
+                    >> (.states sandbox) :search
+                    , |hello-world 300
+                assert= |hello $ .debounced h1
+                assert= true $ .pending? h1
+                .cancel! h1
+                .flush! h1 d!
+                assert= |hello-world $ .debounced $ use-debounced-text
+                  >> (.states sandbox) :search
+                  , |hello-world 300
+        'use-debounced-value $ %{} 'CodeEntry
+          :doc "|Debounce a typed value using a cursor-scoped EphemeralRef timer and StateSlot<TypeExpr>. Render (.ui hook) to schedule updates and clean up timers on unmount."
+          :code $ quote $ defmacro use-debounced-value (states type-expr value delay-ms)
+            let
+                states-var $ gensym |states
+                val-var $ gensym |val
+              quasiquote $ let
+                  ~states-var ~states
+                  ~val-var ~value
+                respo.hooks/make-debounced-value-hook ~states-var
+                  respo.hooks/use-state (respo.core/>> ~states-var :debounced) ~type-expr ~val-var
+                  , ~val-var ~delay-ms
+          :schema $ quote $ Macro Syntax Syntax Syntax Syntax
+            -> $ Expr $ DebouncedValueHook Value
+            :generics Value
         'use-disclosure $ %{} 'CodeEntry
           :doc "|Create a DisclosureHook at `states` implementing OverlayOps (.open?, .open!, .close!, .toggle!)."
           :code $ quote $ defn use-disclosure (states initial-open?)
@@ -7470,6 +8449,102 @@
                 >> (.states sandbox) :modal
                 , false
             :tags $ #{} :unit
+        'use-escape-key $ %{} 'CodeEntry
+          :doc "|Create an EscapeKeyHook implementing RespoPlugin that invokes on-escape on window Escape keydown while active."
+          :code $ quote $ defn use-escape-key (states active? on-escape)
+            EscapeKeyHook :cursor (state-cursor states) :active? active? :on-escape on-escape
+          :schema $ quote $ Fn StateInput Bool
+            Fn (-> Unit) (:features :io :state)
+            -> EscapeKeyHook
+            :generics StateInput
+          :tests $ [] $ %{} 'TestEntry (:name |escape-only-when-active)
+            :code $ quote $ let
+                sandbox $ make-hook-sandbox
+                hits $ use-ref
+                  >> (.states sandbox) :esc-hits
+                  , 0
+                hook-on $ use-escape-key
+                  >> (.states sandbox) :esc
+                  , true $ fn ()
+                    fn-type $ Fn (-> Unit) (:features :io :state)
+                    .update-ref! hits inc
+                    , &unit
+                hook-off $ use-escape-key
+                  >> (.states sandbox) :esc
+                  , false $ fn ()
+                    fn-type $ Fn (-> Unit) (:features :io :state)
+                    .update-ref! hits inc
+                    , &unit
+                sentinel $ .ui hook-on
+              assert= :escape-key-sentinel $ :name sentinel
+              assert= false $ handle-escape-key! hook-on |Enter
+              assert= 0 $ .get-ref hits
+              assert= true $ handle-escape-key! hook-on |Escape
+              assert= 1 $ .get-ref hits
+              assert= false $ handle-escape-key! hook-off |Escape
+              assert= 1 $ .get-ref hits
+              .clear-ref! hits
+        'use-keydown $ %{} 'CodeEntry
+          :doc "|Create a KeydownHook implementing RespoPlugin that binds a declarative KeyShortcut on window keydown while active."
+          :code $ quote $ defn use-keydown (states active? shortcut on-trigger)
+            KeydownHook :cursor (state-cursor states) :active? active? :shortcut shortcut :on-trigger on-trigger
+          :schema $ quote $ Fn StateInput Bool KeyShortcut
+            Fn (-> Unit) (:features :io :state)
+            -> KeydownHook
+            :generics StateInput
+          :tests $ [] $ %{} 'TestEntry (:name |shortcut-matching-and-input-guard)
+            :code $ quote $ let
+                sandbox $ make-hook-sandbox
+                hits $ use-ref
+                  >> (.states sandbox) :kd-hits
+                  , 0
+                cmd-k $ -> (key-shortcut |k) (.with-meta true)
+                allow-in-input $ -> (key-shortcut |Escape) (.with-ignore-inputs false)
+                hook $ use-keydown
+                  >> (.states sandbox) :cmdk
+                  , true cmd-k $ fn ()
+                    fn-type $ Fn (-> Unit) (:features :io :state)
+                    .update-ref! hits inc
+                    , &unit
+                sentinel $ .ui hook
+              assert= :keydown-sentinel $ :name sentinel
+              assert= true $ :ignore-inputs? cmd-k
+              assert= true $ shortcut-matches? cmd-k |k true false false false false
+              assert= true $ shortcut-matches? cmd-k |K true false false false false
+              assert= false $ shortcut-matches? cmd-k |k false false false false false
+              assert= false $ shortcut-matches? cmd-k |k true false false false true
+              assert= true $ shortcut-matches? allow-in-input |Escape false false false false true
+              assert= true $ handle-keydown-shortcut! hook |k true false false false false
+              assert= 1 $ .get-ref hits
+              assert= false $ handle-keydown-shortcut! hook |k true false false false true
+              assert= 1 $ .get-ref hits
+              .clear-ref! hits
+        'use-media-query $ %{} 'CodeEntry
+          :doc "|Track window.matchMedia(query).matches in a StateSlot Bool (safe false fallback on SSR/Native). Render (.ui hook) to subscribe to live media query changes."
+          :code $ quote $ defn use-media-query (states query)
+            let
+                initial? $ dom/media-query-matches? query
+                slot $ use-state (>> states :media-query) Bool initial?
+              MediaQueryHook :cursor (state-cursor states) :query query :slot slot
+          :schema $ quote $ Fn StateInput String (-> MediaQueryHook) (:generics StateInput) (:features :js-ffi)
+          :tests $ [] $ %{} 'TestEntry (:name |fallback-and-dedup-sync)
+            :code $ quote $ let
+                sandbox $ make-hook-sandbox
+                d! $ .dispatcher sandbox
+                mq $ use-media-query
+                  >> (.states sandbox) :mobile
+                  , "|(max-width: 768px)"
+                sentinel $ .ui mq
+              assert= :media-query-sentinel $ :name sentinel
+              assert= "|(max-width: 768px)" $ .query mq
+              assert= false $ .matches? mq
+              assert= false $ sync-media-query! mq false d!
+              assert= 0 $ .dispatch-count sandbox
+              assert= true $ sync-media-query! mq true d!
+              assert= 1 $ .dispatch-count sandbox
+              assert= true $ .matches? $ use-media-query
+                >> (.states sandbox) :mobile
+                , "|(max-width: 768px)"
         'use-num-state $ %{} 'CodeEntry (:doc "|Create a typed `StateSlot Number` at `states`.")
           :code $ quote $ defn use-num-state (states initial-num) (use-state states Number initial-num)
           :schema $ quote $ Fn StateInput Number
@@ -7779,6 +8854,16 @@
             :generics S
             :features :erased-cache
             :open :decode
+        'write-clipboard-safe! $ %{} 'CodeEntry
+          :code $ quote $ defn write-clipboard-safe! (text)
+            when
+              = (&get-calcit-backend) :js
+              match
+                try-js $ browser/clipboard-write-text! text
+                (:ok _) &unit
+                (:err _) &unit
+            , &unit
+          :schema $ quote $ Fn String (-> Unit) (:features :js-ffi)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.hooks $ :require
           respo.core :refer $ >> pick-state state-cursor defeffect span event-value &state-plain *dispatch-fn
@@ -10044,11 +11129,13 @@
                               browser/element-set-attribute! (host-element element) (svg-attr-name prop-str) (respo.util.format/scalar-attribute-text v)
                               , &unit
                             , &unit
-                          let
-                              k $ dashed->camel prop-str
-                            if present?
-                              do (dom/set-dom-prop! element k v) &unit
-                              , &unit
+                          if (respo.util.format/webmcp-attr? prop-str)
+                            if present? (set-webmcp-attr! element prop-str v) &unit
+                            let
+                                k $ dashed->camel prop-str
+                              if present?
+                                do (dom/set-dom-prop! element k v) &unit
+                                , &unit
                       , &unit
                   each style $ fn (entry)
                     let
@@ -10068,6 +11155,18 @@
             Fn Tag $ -> $ Fn dom/DomEvent (List respo.schema/CoordKey) (-> Unit)
             List respo.schema/CoordKey
             , Bool (-> dom/DomElement) (:features :js-ffi :state) (:open :decode)
+        'set-webmcp-attr! $ %{} 'CodeEntry
+          :code $ quote $ defn set-webmcp-attr! (target prop-str prop-value)
+            if (= prop-str |toolautosubmit)
+              if (identical? true prop-value)
+                do (target .set-attribute! |toolautosubmit |) &unit
+                do (target .remove-attribute! |toolautosubmit) &unit
+              if (js-present? prop-value)
+                do
+                  target .set-attribute! prop-str $ respo.util.format/scalar-attribute-text prop-value
+                  , &unit
+                do (target .remove-attribute! prop-str) &unit
+          :schema $ quote $ Fn dom/DomElement String V (-> Unit) (:generics V) (:features :js-ffi)
         'style->string $ %{} 'CodeEntry
           :doc "|this functions is used inside DOM operations, inserting styles into a `<style>` element. to render to HTML, use `style->html` instead"
           :code $ quote $ defn style->string (raw-styles)
@@ -10504,7 +11603,7 @@
         'boolean-attrs $ %{} 'CodeEntry
           :doc "|HTML boolean attributes: present means true, so SSR leaves them out when the value is false. Enumerated attributes such as draggable, spellcheck and contenteditable keep the text \"false\"."
           :code $ quote $ def boolean-attrs
-            #{} |allowfullscreen |async |autofocus |autoplay |checked |controls |default |defer |disabled |formnovalidate |hidden |inert |ismap |itemscope |loop |multiple |muted |nomodule |novalidate |open |playsinline |readonly |required |reversed |selected
+            #{} |allowfullscreen |async |autofocus |autoplay |checked |controls |default |defer |disabled |formnovalidate |hidden |inert |ismap |itemscope |loop |multiple |muted |nomodule |novalidate |open |playsinline |readonly |required |reversed |selected |toolautosubmit
           :schema $ quote $ Set String
         'coerce-pairs $ %{} 'CodeEntry
           :code $ quote $ defn coerce-pairs (value) value
@@ -10869,11 +11968,12 @@
                   set-svg-prop! target p $ if (js-present? prop-value)
                     Some $ respo.util.format/scalar-attribute-text prop-value
                     , None
-                  let
-                      prop-name $ dashed->camel prop-str
-                    match prop-name
-                      |style $ respo.dom/set-dom-prop! target prop-name $ style->string (respo.util.list/checked-pairs prop-value)
-                      _ $ respo.dom/set-dom-prop! target prop-name prop-value
+                  if (respo.util.format/webmcp-attr? prop-str) (respo.render.dom/set-webmcp-attr! target prop-str prop-value)
+                    let
+                        prop-name $ dashed->camel prop-str
+                      match prop-name
+                        |style $ respo.dom/set-dom-prop! target prop-name $ style->string (respo.util.list/checked-pairs prop-value)
+                        _ $ respo.dom/set-dom-prop! target prop-name prop-value
           :schema $ quote $ Fn DomElement Tag V (-> Unit) (:generics V) (:features :js-ffi) (:open :decode)
         'add-style $ %{} 'CodeEntry
           :code $ quote $ defn add-style (target p v)
@@ -11122,14 +12222,15 @@
                   set-svg-prop! target p $ if (js-present? prop-value)
                     Some $ respo.util.format/scalar-attribute-text prop-value
                     , None
-                  let
-                      prop-name $ dashed->camel prop-str
-                    if (identical? prop-name |value)
-                      if
-                        not $ &= prop-value target.:value
+                  if (respo.util.format/webmcp-attr? prop-str) (respo.render.dom/set-webmcp-attr! target prop-str prop-value)
+                    let
+                        prop-name $ dashed->camel prop-str
+                      if (identical? prop-name |value)
+                        if
+                          not $ &= prop-value target.:value
+                          respo.dom/set-dom-prop! target prop-name prop-value
+                          , &unit
                         respo.dom/set-dom-prop! target prop-name prop-value
-                        , &unit
-                      respo.dom/set-dom-prop! target prop-name prop-value
           :schema $ quote $ Fn DomElement Tag V (-> Unit) (:generics V) (:features :js-ffi) (:open :decode)
         'replace-style $ %{} 'CodeEntry
           :doc "|Updates a single style property on a DOM element."
@@ -11975,6 +13076,11 @@
             :multiple $ Option Bool
             :accept $ Option String
             :ref $ Option $ Fn (JsNullish respo.dom/DomElement) (-> Unit) (:features :io :state)
+            :toolname $ Option String
+            :tooldescription $ Option String
+            :toolparamdescription $ Option String
+            :toolautosubmit $ Option Bool
+            :attrs $ Option $ Map Tag respo.schema/AttrValue
           :schema $ quote StructDef
         'DomProps-Emptyable $ %{} 'CodeEntry
           :doc "|Emptyable implementation for DomProps so typed DOM props satisfy the compile-time PropsInput constraint."
@@ -13638,6 +14744,19 @@
               get-char-code $ &str:slice matched 1
               , 32
           :schema $ quote $ Fn String Number String (-> String)
+        'webmcp-attr? $ %{} 'CodeEntry
+          :doc "|Return true when prop-str is a declarative WebMCP HTML attribute (toolname, tooldescription, toolparamdescription, toolautosubmit) applied via DOM setAttribute/removeAttribute."
+          :code $ quote $ defn webmcp-attr? (prop-str)
+            or (= prop-str |toolname) (= prop-str |tooldescription) (= prop-str |toolparamdescription) (= prop-str |toolautosubmit)
+          :schema $ quote $ Fn String (-> Bool)
+          :tests $ [] $ %{} 'TestEntry (:name |webmcp-attribute-detection)
+            :code $ quote $ do
+              assert= true $ webmcp-attr? |toolname
+              assert= true $ webmcp-attr? |tooldescription
+              assert= true $ webmcp-attr? |toolparamdescription
+              assert= true $ webmcp-attr? |toolautosubmit
+              assert= false $ webmcp-attr? |class-name
+              assert= false $ webmcp-attr? |id
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.util.format $ :require
           respo.util.detect :refer $ component? element? component-tree element-event element-children element-ref
