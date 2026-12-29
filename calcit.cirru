@@ -5983,21 +5983,12 @@
           :ffi $ {} (:backend :js) (:kind :external-object)
             :names $ {} (:add-event-listener! |addEventListener) (:devtools-formatters |devtoolsFormatters) (:inner-height |innerHeight) (:local-storage |localStorage) (:on-before-unload |onbeforeunload) (:remove-event-listener! |removeEventListener) (:scroll-to! |scrollTo) (:scroll-y |scrollY) (:set-timeout |setTimeout)
           :schema $ quote Trait
-        'JsReflect $ %{} 'CodeEntry
-          :doc "|External Reflect capability used for typed dynamic DOM property, style, dataset, and event property writes."
-          :code $ quote $ deftrait JsReflect
-            .get $ Fn T O String (-> JsValue) (:generics T O)
-            .set! $ Fn T O String V (-> Bool) (:generics T O V)
-          :ffi $ {} (:backend :js) (:kind :external-object)
-            :names $ {} $ :set! |set
-          :schema $ quote Trait
-          :tags $ #{} :internal
         'clear-dom-prop! $ %{} 'CodeEntry
           :doc "|Clear a dynamic DOM element property (including on* event properties) to JS null."
           :code $ quote $ defn clear-dom-prop! (target prop-name)
             let
-                reflect $ js-cast js/Reflect JsReflect
-              .set! reflect target prop-name $ js-null-unit
+                reflect $ reflect-host
+              .set reflect target prop-name $ js-null-unit
             , &unit
           :schema $ quote $ Fn DomElement String (-> Unit) (:features :js-ffi)
           :tags $ #{} :internal
@@ -6005,8 +5996,8 @@
           :doc "|Clear a camelCase inline CSS style property on target.style to JS null."
           :code $ quote $ defn clear-style-prop! (target style-name)
             let
-                reflect $ js-cast js/Reflect JsReflect
-              .set! reflect target.:style style-name $ js-null-unit
+                reflect $ reflect-host
+              .set reflect target.:style style-name $ js-null-unit
             , &unit
           :schema $ quote $ Fn DomElement String (-> Unit) (:features :js-ffi)
           :tags $ #{} :internal
@@ -6022,9 +6013,11 @@
           :doc "|Read a DOM dataset property through the typed Reflect FFI boundary."
           :code $ quote $ defn get-dataset-prop (dataset prop-name)
             let
-                reflect $ js-cast js/Reflect JsReflect
+                reflect $ reflect-host
               .get reflect dataset prop-name
-          :schema $ quote $ Fn JsObject String (-> JsValue) (:features :js-ffi)
+          :schema $ quote $ Fn JsObject String
+            -> $ JsNullish JsObject
+            :features :js-ffi
           :tags $ #{} :internal
         'js-null-unit $ %{} 'CodeEntry
           :doc "|Centralized JS null value for clearing DOM properties, styles, and event handlers."
@@ -6050,8 +6043,8 @@
           :doc "|Write a DOM dataset property through the typed Reflect FFI boundary."
           :code $ quote $ defn set-dataset-prop! (dataset prop-name value)
             let
-                reflect $ js-cast js/Reflect JsReflect
-              .set! reflect dataset prop-name value
+                reflect $ reflect-host
+              .set reflect dataset prop-name value
             , &unit
           :schema $ quote $ Fn JsObject String V (-> Unit) (:generics V) (:features :js-ffi)
           :tags $ #{} :internal
@@ -6059,8 +6052,8 @@
           :doc "|Set a dynamic DOM element property through the typed Reflect FFI boundary."
           :code $ quote $ defn set-dom-prop! (target prop-name value)
             let
-                reflect $ js-cast js/Reflect JsReflect
-              .set! reflect target prop-name value
+                reflect $ reflect-host
+              .set reflect target prop-name value
             , &unit
           :schema $ quote $ Fn DomElement String V (-> Unit) (:generics V) (:features :js-ffi)
           :tags $ #{} :internal
@@ -6068,8 +6061,8 @@
           :doc "|Assign a DOM on* event handler property through the typed Reflect FFI boundary."
           :code $ quote $ defn set-event-prop! (target prop-name handler)
             let
-                reflect $ js-cast js/Reflect JsReflect
-              .set! reflect target prop-name handler
+                reflect $ reflect-host
+              .set reflect target prop-name handler
             , &unit
           :schema $ quote $ Fn DomElement String
             Fn DomEvent $ -> Unit
@@ -6087,8 +6080,8 @@
           :doc "|Set a camelCase inline CSS style property on target.style through the typed Reflect FFI boundary."
           :code $ quote $ defn set-style-prop! (target style-name style-value)
             let
-                reflect $ js-cast js/Reflect JsReflect
-              .set! reflect target.:style style-name style-value
+                reflect $ reflect-host
+              .set reflect target.:style style-name style-value
             , &unit
           :schema $ quote $ Fn DomElement String String (-> Unit) (:features :js-ffi)
           :tags $ #{} :internal
@@ -6116,6 +6109,7 @@
           :schema $ quote $ Fn (-> Number) (:features :js-ffi)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.dom $ :require (js-ffi.browser :as browser)
+          js-ffi.shared :refer $ reflect-host
     'respo.ffi.browser $ %{} 'FileEntry
       :defs $ {}
         'effect-element $ %{} 'CodeEntry
