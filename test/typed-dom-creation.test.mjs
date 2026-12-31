@@ -90,21 +90,25 @@ test('dataset updates preserve object identity, read order and unchanged-value w
   assert.equal(target.dataset, dataset);
 });
 
-test('style updates retain the style object, camel names, units and clearing', () => {
+test('style updates retain the style object, CSSOM custom properties, time units, priority and clearing', () => {
   const target = new Host('div');
   const style = target.style;
-  const props = c.init_tags(['padding', 'opacity', 'background-color']);
+  const props = c.init_tags(['padding', 'opacity', 'background-color', '--brand-gap', 'transition-duration']);
   add_style(target, props.padding, 4);
   replace_style(target, props.padding, 8);
   add_style(target, props.opacity, 0.5);
-  replace_style(target, props['background-color'], 'red');
+  replace_style(target, props['background-color'], 'red !important');
+  add_style(target, props['--brand-gap'], 16);
+  add_style(target, props['transition-duration'], 240);
   assert.equal(target.style, style);
-  assert.equal(style.padding, '8px');
-  assert.equal(style.opacity, '0.5');
-  assert.equal(style.backgroundColor, 'red');
-  // Clearing goes through rm-style; browsers treat a null declaration as removed.
+  assert.equal(style.getPropertyValue('padding'), '8px');
+  assert.equal(style.getPropertyValue('opacity'), '0.5');
+  assert.equal(style.getPropertyValue('background-color'), 'red');
+  assert.equal(style.getPropertyPriority('background-color'), 'important');
+  assert.equal(style.getPropertyValue('--brand-gap'), '16');
+  assert.equal(style.getPropertyValue('transition-duration'), '240ms');
   rm_style(target, props.padding);
-  assert.equal(style.padding, null);
+  assert.equal(style.getPropertyValue('padding'), '');
 });
 
 test('DOM creation keeps child order, component event coordinates, properties and styles', () => {
@@ -132,8 +136,8 @@ test('DOM creation keeps child order, component event coordinates, properties an
   assert.equal(dom.nodes[0].title, 'leaf');
   assert.equal(dom.nodes[0].innerText, 'ready');
   assert.deepEqual(creation, ['create:div', 'create:span', 'title:leaf', 'title:parent']);
-  dom.onclick({ stopPropagation() {} });
-  dom.nodes[0].onclick({ stopPropagation() {} });
+  dom.dispatchEvent(new Event('click'));
+  dom.nodes[0].dispatchEvent(new Event('click'));
   assert.equal(dom.nodes[0].oninput, undefined);
   assert.deepEqual(deliveries, [['click', ['root']], ['click', ['root', 'row', 'child']]]);
 });

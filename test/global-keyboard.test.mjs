@@ -15,6 +15,14 @@ function withKeyboardHost(body) {
   const listeners = new Map();
   const changes = [];
   globalThis.window = {
+    innerWidth: 1280,
+    innerHeight: 720,
+    devicePixelRatio: 2,
+    document: {},
+    onbeforeunload: null,
+    matchMedia() { return { media: '', matches: false, addEventListener() {}, removeEventListener() {} }; },
+    postMessage() {},
+    open() { return null; },
     addEventListener(name, handler) { changes.push(['add', name, handler]); listeners.set(name, handler); },
     removeEventListener(name, handler) { changes.push(['remove', name, handler]); if (listeners.get(name) === handler) listeners.delete(name); },
   };
@@ -37,7 +45,23 @@ test('global keyboard preserves disabled commands, event forwarding and listener
       const firstHandler = listeners.get(name);
       const send = (key, ctrlKey = false, metaKey = false) => {
         let prevented = 0;
-        const event = { type: name, key, ctrlKey, metaKey, preventDefault() { prevented++; } };
+        const event = {
+          type: name,
+          target: null,
+          currentTarget: null,
+          defaultPrevented: false,
+          eventPhase: 2,
+          key,
+          code: key,
+          keyCode: 0,
+          repeat: false,
+          altKey: false,
+          shiftKey: false,
+          ctrlKey,
+          metaKey,
+          preventDefault() { prevented++; },
+          stopPropagation() {},
+        };
         assert.equal(listeners.get(name)(event), undefined);
         assert.notEqual(forwarded.at(-1), event);
         assert.deepEqual([forwarded.at(-1).type, forwarded.at(-1).key, forwarded.at(-1).ctrlKey, forwarded.at(-1).metaKey], [name, key, ctrlKey, metaKey]);
@@ -62,6 +86,11 @@ test('global keyboard preserves disabled commands, event forwarding and listener
       run(empty, 'update', target);
       assert.equal(send('p', true), 0);
       assert.equal(send('x', false, true), 0);
+      // CJK IME composition events must not trigger global shortcuts or dispatch
+      const countBeforeIme = forwarded.length;
+      assert.equal(listeners.get(name)({ type: name, key: 'Enter', isComposing: true, ctrlKey: false, metaKey: false, preventDefault() {} }), undefined);
+      assert.equal(listeners.get(name)({ type: name, key: 'Process', keyCode: 229, ctrlKey: false, metaKey: false, preventDefault() {} }), undefined);
+      assert.equal(forwarded.length, countBeforeIme);
       const lastHandler = listeners.get(name);
       run(empty, 'unmount', target);
       assert.deepEqual(changes.at(-1), ['remove', name, lastHandler]);

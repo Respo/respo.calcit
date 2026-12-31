@@ -128,7 +128,13 @@ test('unchanged and absent refs do not schedule callbacks; failures propagate on
     assert.equal(changes[0].tag, beforeUpdate ? 'effect-before-update' : 'effect-update');
     const mount = new ElementHost('main');
     mount.appendChild(target);
-    assert.throws(() => apply_dom_changes(list(changes), mount, () => () => {}), error => error === failure);
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      assert.throws(() => apply_dom_changes(list(changes), mount, () => () => {}), error => error.message.includes('ref update fixture'));
+    } finally {
+      console.error = origError;
+    }
     assert.equal(calls, 1);
   }
 });

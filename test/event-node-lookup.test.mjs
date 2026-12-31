@@ -17,7 +17,8 @@ const unwrap = c.option_$o_unwrap;
 const component = (name, tree) => c._$n__PCT__$M_(Component,
   t.name, name, t.effects, list([]), t.listeners, list([]), t.tree, tree);
 const withChildren = (element, pairs) => with_fixture_children(element, list(pairs));
-const withClick = element => with_fixture_events(element, c.parse_cirru_edn('{} (:click nil)'));
+const withClick = element => with_fixture_events(element, c._$n__$M_(t.click, () => {}));
+const withNullClick = element => with_fixture_events(element, c.parse_cirru_edn('{} (:click nil)'));
 
 test('lookup keeps component coordinate segments and separates String and Number keys', () => {
   const leaf = withClick(span(props));
@@ -32,13 +33,20 @@ test('lookup keeps component coordinate segments and separates String and Number
   assert.equal(unwrap(find_event_target(root, list([t.root, '7', t.wrapped]), t.click)), leaf);
 });
 
-test('event lookup bubbles to the parent and keeps missing/empty child errors', () => {
+test('event lookup bubbles past nullish handlers and returns None for missing/empty child keys', () => {
   const leaf = span(props);
-  const parent = withClick(withChildren(div(props), [make_child_pair('leaf', leaf), make_child_pair('empty', null)]));
+  const nullClickChild = withNullClick(span(props));
+  const parent = withClick(withChildren(div(props), [
+    make_child_pair('leaf', leaf),
+    make_child_pair('null-click', nullClickChild),
+    make_child_pair('empty', null),
+  ]));
   assert.equal(unwrap(find_event_target(parent, list(['leaf']), t.click)), parent);
+  assert.equal(unwrap(find_event_target(parent, list(['null-click']), t.click)), parent);
+  assert.equal(unwrap(find_event_target(parent, list(['missing']), t.click)), parent);
   assert.equal(find_event_target(leaf, list([]), t.click).tag, 'none');
-  assert.throws(() => get_markup_at(parent, list(['missing'])), /child-not-found/);
-  assert.throws(() => get_markup_at(parent, list(['empty'])), /child-not-found/);
+  assert.equal(get_markup_at(parent, list(['missing'])).tag, 'none');
+  assert.equal(get_markup_at(parent, list(['empty'])).tag, 'none');
   assert.equal(find_child_by_key(list([make_child_pair('empty', null)]), 'empty').tag, 'none');
   const emptyComponent = component(t.root, optionNone());
   assert.equal(get_markup_at(emptyComponent, list([t.root])).tag, 'none');

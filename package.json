@@ -20,6 +20,7 @@
     "test-error-diagnostics": "calcit js && node --test test/error-diagnostics.test.mjs",
     "bench-render": "calcit js && node test/render-performance-bench.mjs",
     "test-memo": "calcit js && node --test test/memo.test.mjs",
+    "test-v0-22": "calcit --init-fn respo.test.dom/fixture-entry! --reload-fn respo.test.dom/fixture-entry! js && node --test test/v0-22-features.test.mjs test/global-keyboard.test.mjs",
     "bench-memo": "calcit js && node test/memo-bench.mjs"
   },
   "devDependencies": {

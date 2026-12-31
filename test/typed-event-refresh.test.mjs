@@ -52,7 +52,9 @@ for (const entering of [true, false]) {
     });
     targets.forEach(target => {
       assert.equal(target.onfocus, undefined);
-      target.onclick({ target, stopPropagation() {} });
+      const ev = new Event('click');
+      Object.defineProperty(ev, 'target', { value: target });
+      target.dispatchEvent(ev);
     });
     assert.deepEqual(calls, coordinates.map((coord, idx) => [coord, targets[idx].id]));
   });

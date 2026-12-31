@@ -80,10 +80,10 @@ test('set duplicate detection preserves first original occurrence and deep key e
   assert.equal(detect_keys_dup(list(['a', 'b'])), false);
   assert.equal(first_duplicate_key(list(['a', 'b', 'b', 'a'])).fields[0], 'a');
   const messages = [];
-  const originalError = console.error;
-  console.error = message => { messages.push(message); };
+  const originalWarn = console.warn;
+  console.warn = message => { messages.push(message); };
   try { assert.equal(detect_keys_dup(list(['a', 'b', 'b', 'a'])), true); }
-  finally { console.error = originalError; }
+  finally { console.warn = originalWarn; }
   assert.deepEqual(messages, ['duplicated key a']);
   const keys = [list([1, 2]), list([3]), list([1, 2])];
   assert.equal(first_duplicate_key(list(keys)).fields[0], keys[0]);

@@ -9,13 +9,22 @@ import { text__GT_html } from '../js-out/respo.util.format.mjs';
 import { create_style_$x_, render_css_block, warn_style_literals, _$s_style_list_in_nodejs, _$s_style_indices_in_nodejs, nodejs_$q_, present_element } from '../js-out/respo.css.mjs';
 import { optionStruct } from './dom-props.mjs';
 
-test('CSS module loads when the browser has no process global', () => {
+test('CSS module detects browser DOM via document presence rather than process global', () => {
   const moduleUrl = new URL('../js-out/respo.css.mjs', import.meta.url).href;
+  // Bundler / Electron environment: both process AND document exist -> browser mode (nodejs? === false)
   execFileSync(process.execPath, ['--input-type=module', '-e', `
-    delete globalThis.process;
+    globalThis.document = { createElement: () => ({ id: '', innerHTML: '' }), head: { appendChild() {} } };
     globalThis.location = { search: '' };
     const css = await import(${JSON.stringify(moduleUrl)});
-    if (css.nodejs_$q_ !== false) throw new Error('Expected browser mode');
+    if (css.nodejs_$q_ !== false) throw new Error('Expected browser mode when document is present');
+  `]);
+  // Web Worker / Edge SSR environment: neither process NOR document exists -> safe SSR mode (nodejs? === true)
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    delete globalThis.process;
+    delete globalThis.document;
+    globalThis.location = { search: '' };
+    const css = await import(${JSON.stringify(moduleUrl)});
+    if (css.nodejs_$q_ !== true) throw new Error('Expected SSR cache mode when document is absent');
   `]);
 });
 
@@ -44,13 +53,13 @@ test('Style source validation reports extra tokens inside nested List forms', ()
     ])]),
   ]);
   const messages = [];
-  const originalLog = console.log;
+  const originalWarn = console.warn;
   try {
-    console.log = (...args) => messages.push(args.join(' '));
+    console.warn = (...args) => messages.push(args.join(' '));
     warn_style_literals(source);
     assert.deepEqual(messages, ['defstyle-extra-tokens']);
   } finally {
-    console.log = originalLog;
+    console.warn = originalWarn;
   }
 });
 

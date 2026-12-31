@@ -21,8 +21,43 @@ function cleanup() {
   configure_events_$x_(default_config);
 }
 
-test('property defaults retain stopPropagation and nil removal', () => {
+test('modern defaults use addEventListener without stopping propagation and mark scroll events passive', () => {
   cleanup();
+  const recordedOpts = [];
+  const base = new EventTarget();
+  const origAdd = base.addEventListener.bind(base);
+  base.addEventListener = (type, fn, opts) => {
+    recordedOpts.push([type, opts]);
+    return origAdd(type, fn, opts);
+  };
+  let called = 0;
+  let stopped = 0;
+  add_event(base, tags.click, builder(() => { called++; }), coord);
+  const clickEv = new Event('click');
+  clickEv.stopPropagation = () => { stopped++; };
+  base.dispatchEvent(clickEv);
+  assert.equal(called, 1);
+  assert.equal(stopped, 0);
+  assert.equal(base.onclick, undefined);
+  assert.equal(recordedOpts[0][0], 'click');
+  assert.equal(recordedOpts[0][1].passive, false);
+
+  const wheelTag = c.turn_tag('wheel');
+  const touchMoveTag = c.turn_tag('touchmove');
+  add_event(base, wheelTag, builder(() => {}), coord);
+  add_event(base, touchMoveTag, builder(() => {}), coord);
+  assert.equal(recordedOpts[1][1].passive, true);
+  assert.equal(recordedOpts[2][1].passive, true);
+
+  rm_event(base, tags.click);
+  rm_event(base, wheelTag);
+  rm_event(base, touchMoveTag);
+  assert.equal(base.__respo_calcit_event_listeners, undefined);
+});
+
+test('explicit property mode retains stopPropagation and nil removal', () => {
+  cleanup();
+  configure_events_$x_(config(true, 'property'));
   const node = {};
   let called = 0;
   let stopped = 0;
@@ -33,6 +68,7 @@ test('property defaults retain stopPropagation and nil removal', () => {
   rm_event(node, tags.click);
   assert.equal(node.onclick, null);
   assert.equal(node.__respo_calcit_event_listeners, undefined);
+  cleanup();
 });
 
 test('addEventListener updates and removals affect only Respo callbacks', () => {

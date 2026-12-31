@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import assert from "node:assert/strict"
+import { MockStyleDeclaration } from "./test/dom-host.mjs"
 
 const childrenHost = (children) => ({
   length: children.length,
@@ -9,11 +10,19 @@ const childrenHost = (children) => ({
 class FakeElement {
   constructor(localName, innerHTML = "", children = []) {
     this.localName = localName
+    this.tagName = localName.toUpperCase()
+    this.nodeType = 1
     this.innerHTML = innerHTML
     this.childElementCount = children.length
     this.children = childrenHost(children)
     this.firstElementChild = children[0] ?? null
     this.dataset = {}
+    this.style = new MockStyleDeclaration()
+    this._listeners = new Map()
+  }
+
+  setAttribute(name, value) {
+    this[name] = String(value)
   }
 
   getAttribute(name) {
@@ -22,6 +31,29 @@ class FakeElement {
 
   removeAttribute(name) {
     delete this[name === "class" ? "className" : name]
+  }
+
+  addEventListener(type, fn) {
+    if (!this._listeners.has(type)) this._listeners.set(type, [])
+    const list = this._listeners.get(type)
+    if (!list.includes(fn)) list.push(fn)
+  }
+
+  removeEventListener(type, fn) {
+    const list = this._listeners.get(type)
+    if (!list) return
+    const idx = list.indexOf(fn)
+    if (idx >= 0) list.splice(idx, 1)
+  }
+
+  dispatchEvent(event) {
+    if (event && !("target" in event)) event.target = this
+    if (event && !("defaultPrevented" in event)) event.defaultPrevented = false
+    if (event && typeof event.preventDefault !== "function") event.preventDefault = () => {}
+    if (event && typeof event.stopPropagation !== "function") event.stopPropagation = () => {}
+    const list = [...(this._listeners.get(event.type) ?? [])]
+    for (const fn of list) fn(event)
+    return !event.defaultPrevented
   }
 }
 
@@ -33,7 +65,7 @@ class FakeSvgElement extends FakeElement {
     this.attributes = new Map()
     this.childNodes = []
     this.dataset = {}
-    this.style = {}
+    this.style = new MockStyleDeclaration()
   }
 
   setAttribute(name, value) {
@@ -145,7 +177,7 @@ const eventTarget = elementHost("button", "", [])
 const eventTags = init_tags(["click"])
 const eventCoord = arrayToList([eventTags.click])
 const eventOrder = []
-const event = { stopPropagation: () => { eventOrder.push("stop") } }
+const event = { type: "click", preventDefault: () => {}, stopPropagation: () => { eventOrder.push("stop") } }
 const eventBuilder = (name) => {
   if (name !== eventTags.click) throw new Error("add-event changed the event name")
   eventOrder.push("build")
@@ -159,12 +191,12 @@ const eventBuilder = (name) => {
 if (add_event(eventTarget, eventTags.click, eventBuilder, eventCoord) !== undefined) {
   throw new Error("add-event must return Calcit Unit, not the assigned listener")
 }
-if (eventOrder.length !== 0 || typeof eventTarget.onclick !== "function") {
+if (eventOrder.length !== 0 || !(eventTarget._listeners.get("click")?.length > 0)) {
   throw new Error("add-event must install the listener without invoking its builder")
 }
-eventTarget.onclick(event)
-if (JSON.stringify(eventOrder) !== JSON.stringify(["build", "deliver", "stop"])) {
-  throw new Error("add-event changed listener delivery or propagation order")
+eventTarget.dispatchEvent(event)
+if (JSON.stringify(eventOrder) !== JSON.stringify(["build", "deliver"])) {
+  throw new Error("add-event changed listener delivery or default non-stopping propagation order")
 }
 console.log("event-install-unit-contract-ok")
 
@@ -179,19 +211,19 @@ const ssrRoot = elementHost("div", "", [ssrChild])
 const ssrMount = elementHost("main", "", [ssrRoot])
 let ssrClicks = 0
 const clickSsrElement = (target) => {
-  if (typeof target.onclick !== "function") {
-    throw new Error(`SSR adoption left ${target.localName} without an onclick handler`)
+  if (!(target._listeners.get("click")?.length > 0)) {
+    throw new Error(`SSR adoption left ${target.localName} without a click listener`)
   }
   let stopped = false
-  target.onclick({ type: "click", target, stopPropagation: () => { stopped = true } })
-  if (!stopped) throw new Error("SSR event did not stop propagation")
+  target.dispatchEvent({ type: "click", target, preventDefault: () => {}, stopPropagation: () => { stopped = true } })
+  if (stopped) throw new Error("SSR event should not stop propagation under modern default-config")
   ssrClicks += 1
 }
 verify_dom_regressions_$x_(ssrMount, ssrRoot, ssrChild, clickSsrElement)
 if (ssrClicks !== 12 || ssrMount.firstElementChild !== ssrRoot || ssrRoot.children.item(0) !== ssrChild) {
   throw new Error("SSR adoption did not preserve the existing DOM through subsequent renders")
 }
-if (ssrRoot.onfocus != null) throw new Error("component switch kept a removed focus handler")
+if ((ssrRoot._listeners.get("focus")?.length ?? 0) !== 0) throw new Error("component switch kept a removed focus handler")
 console.log("typed-SSR-ref-and-events-contract-ok")
 console.log("component-event-coords-contract-ok")
 
@@ -214,11 +246,12 @@ verifyPasteEvents(pasteMount, () => {
   return pasteRoot
 }, (target, value) => {
   let stopped = false
-  target.onpaste({ type: "paste", target,
+  target.dispatchEvent({ type: "paste", target,
     clipboardData: { getData: () => value },
+    preventDefault: () => {},
     stopPropagation: () => { stopped = true },
   })
-  if (!stopped) throw new Error("Paste event did not stop propagation")
+  if (stopped) throw new Error("Paste event should not stop propagation under modern default-config")
 })
 console.log("paste-event-contract-ok")
 
