@@ -1113,7 +1113,10 @@
                         &= (&get-calcit-backend) :js
                         match
                           try-js $ target-listener simple-event $ deref *dispatch-fn
-                          (:ok _) &unit
+                          (:ok _)
+                            do
+                              when (includes? urgent-sync-events event-name) (respo.schema/flush-urgent-render!)
+                              , &unit
                           (:err msg)
                             let
                                 empty-n-coord $ assert-type ([]) (List Number)
@@ -1122,6 +1125,7 @@
                               raise msg
                         &let
                           _handled $ target-listener simple-event $ deref *dispatch-fn
+                          when (includes? urgent-sync-events event-name) (respo.schema/flush-urgent-render!)
                           , &unit
           :schema $ quote $ Fn
             Ref $ Option respo.schema/Component
@@ -1254,6 +1258,9 @@
                   parent $ respo.core/div $ {}
                 assert= None $ get-render-node-at (respo.util.detect/as-render-node parent) ([] :unmounted-child)
               :tags $ #{} :unit
+        'urgent-sync-events $ %{} 'CodeEntry
+          :code $ quote $ def urgent-sync-events (#{} :input :change :keydown :compositionstart :compositionupdate :compositionend)
+          :schema $ quote $ Set Tag
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.controller.resolve $ :require
           respo.util.detect :refer $ component? element? listener? component-tree element-children element-event
@@ -1333,6 +1340,9 @@
               (:some m) (respo.schema/state-value m)
               (:none) (respo.schema/state-value value)
           :schema $ quote $ Fn Dynamic (-> schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
+        '*a11y-live-audit? $ %{} 'CodeEntry
+          :code $ quote $ defref *a11y-live-audit? false
+          :schema $ quote $ Ref Bool
         '*changes-logger $ %{} 'CodeEntry
           :doc "|Atom to hold a logging function for observing changes during rerenders. Function signature: (old-tree new-tree changes)."
           :code $ quote $ defref *changes-logger None
@@ -1379,6 +1389,15 @@
           :code $ quote $ defref *render-stats (RenderStats :render-count 0 :last-patch-count 0 :last-duration-ms 0)
           :schema $ quote $ Ref RenderStats
           :tags $ #{} :internal
+        '*scheduled-raf-id $ %{} 'CodeEntry
+          :code $ quote $ defref *scheduled-raf-id
+            assert-type None $ Option Number
+          :schema $ quote $ Ref (Option Number)
+        '*scheduled-render-task $ %{} 'CodeEntry
+          :code $ quote $ defref *scheduled-render-task
+            assert-type None $ Option $ Fn (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Ref
+            Option $ Fn (-> Unit) (:features :io :js-ffi :state)
         '*scheduler-test-tasks $ %{} 'CodeEntry
           :code $ quote $ defref *scheduler-test-tasks ([])
           :schema $ quote $ Ref
@@ -1493,6 +1512,12 @@
                   Some $ [] :root :input
                   get branch :cursor
               :tags $ #{} :regression :unit
+        'A11yIssue $ %{} 'CodeEntry
+          :code $ quote $ defstruct A11yIssue (:rule String) (:tag String) (:coord String) (:message String)
+          :schema $ quote StructDef
+        'ComponentProfile $ %{} 'CodeEntry
+          :code $ quote $ defstruct ComponentProfile (:name String) (:instances Number) (:vdom-nodes Number)
+          :schema $ quote StructDef
         'ErrorBoundaryInfo $ %{} 'CodeEntry $ :code
           quote $ deftype ErrorBoundaryInfo schema/ErrorBoundaryInfo
         'KeyboardInfo $ %{} 'CodeEntry $ :code
@@ -1601,6 +1626,36 @@
           :code $ quote $ defn attr-pair (k v) ([] k v)
           :schema $ quote $ Fn Tag schema/AttrValue
             -> $ Tuple Tag schema/AttrValue
+        'audit-vdom-a11y $ %{} 'CodeEntry
+          :doc "|Audit a mounted Respo component tree for common accessibility issues (unlabeled buttons, images missing alt, clickable div/span without role or tabindex)."
+          :code $ quote $ defn audit-vdom-a11y (root)
+            let
+                init-coord $ assert-type ([]) (List schema/CoordKey)
+                init-issues $ assert-type ([]) (List A11yIssue)
+              collect-a11y-issues (schema/RenderNode :component root)
+                to-string $ :name root
+                , init-coord init-issues
+          :schema $ quote $ Fn schema/Component
+            -> $ List A11yIssue
+          :tests $ [] $ %{} 'TestEntry (:name |detects-unlabeled-button-img-and-clickable-div)
+            :code $ quote $ let
+                noop $ fn (_e _d!) (fn-type schema/EventHandler) &unit
+                bad-el $ div ({})
+                  button $ {}
+                  img $ {} $ :src |/a.png
+                  div $ {} $ :on-click noop
+                  button $ {} $ :aria-label |Close
+                  img $ {} (:src |/b.png) (:alt |Logo)
+                bad-tree $ schema/Component :name :bad-panel :tree
+                  Some $ schema/RenderNode :element bad-el
+                  , :effects ([]) :listeners $ []
+                issues $ audit-vdom-a11y bad-tree
+                rules $ map issues $ fn (i) (:rule i)
+              assert= 3 $ count issues
+              assert |flags-button $ includes? rules |button-missing-label
+              assert |flags-img $ includes? rules |img-missing-alt
+              assert |flags-clickable-div $ includes? rules |clickable-non-interactive
+            :tags $ #{} :unit
         'blockquote $ %{} 'CodeEntry
           :code $ quote $ defmacro blockquote (props & children)
             quasiquote $ respo.core/create-element :blockquote ~props ~@children
@@ -1700,6 +1755,85 @@
             quasiquote $ respo.core/create-element :code ~props ~@children
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'collect-a11y-issues $ %{} 'CodeEntry
+          :code $ quote $ defn collect-a11y-issues (node comp-name coord acc)
+            match node
+              (:component comp)
+                match (:tree comp)
+                  (:some tree)
+                    collect-a11y-issues tree
+                      to-string $ :name comp
+                      , coord acc
+                  (:none) acc
+              (:element el)
+                let
+                    tag-str $ to-string $ :name el
+                    coord-str $ schema/format-coord coord
+                    acc1 $ if
+                      and (&= tag-str |button)
+                        not $ element-has-text-child? el
+                        not $ element-has-attr? el :aria-label
+                        not $ element-has-attr? el :aria-labelledby
+                        not $ element-has-attr? el :title
+                      let
+                          msg1 $ str "|<button> in " comp-name "| at " coord-str "| has no text content or :aria-label."
+                        append acc $ A11yIssue :rule |button-missing-label :tag |button :coord coord-str :message msg1
+                      , acc
+                    acc2 $ if
+                      and (&= tag-str |img)
+                        not $ element-has-attr? el :alt
+                        not $ element-has-attr? el :aria-label
+                        not $ element-has-attr? el :role
+                      let
+                          msg2 $ str "|<img> in " comp-name "| at " coord-str "| is missing :alt attribute."
+                        append acc1 $ A11yIssue :rule |img-missing-alt :tag |img :coord coord-str :message msg2
+                      , acc1
+                    acc3 $ if
+                      and
+                        or (&= tag-str |div) (&= tag-str |span)
+                        .some? $ get (:event el) :click
+                        not $ element-has-attr? el :role
+                        not $ element-has-attr? el :tabindex
+                        not $ element-has-attr? el :tab-index
+                      let
+                          msg3 $ str "|Clickable <" tag-str "|> in " comp-name "| at " coord-str "| lacks :role or :tabindex (prefer <button>)."
+                        append acc2 $ A11yIssue :rule |clickable-non-interactive :tag tag-str :coord coord-str :message msg3
+                      , acc2
+                  foldl (:children el) acc3 $ fn (m pair)
+                    match (:node pair)
+                      (:some child)
+                        collect-a11y-issues child comp-name
+                          append coord $ :key pair
+                          , m
+                      (:none) m
+          :schema $ quote $ Fn schema/RenderNode String (List schema/CoordKey) (List A11yIssue)
+            -> $ List A11yIssue
+        'collect-component-profiles $ %{} 'CodeEntry
+          :code $ quote $ defn collect-component-profiles (node acc)
+            match node
+              (:component comp)
+                let
+                    cname $ to-string $ :name comp
+                    subtree-nodes $ match (:tree comp)
+                      (:some tree) (count-render-node-elements tree)
+                      (:none) 0
+                    prev $ match (get acc cname)
+                      (:some entry) entry
+                      (:none) (ComponentProfile :name cname :instances 0 :vdom-nodes 0)
+                    next-entry $ ComponentProfile :name cname :instances
+                      + (:instances prev) 1
+                      , :vdom-nodes $ + (:vdom-nodes prev) subtree-nodes
+                    next-acc $ .assoc acc cname next-entry
+                  match (:tree comp)
+                    (:some tree) (collect-component-profiles tree next-acc)
+                    (:none) next-acc
+              (:element el)
+                foldl (:children el) acc $ fn (m pair)
+                  match (:node pair)
+                    (:some child) (collect-component-profiles child m)
+                    (:none) m
+          :schema $ quote $ Fn schema/RenderNode (Map String ComponentProfile)
+            -> $ Map String ComponentProfile
         'collect-patches $ %{} 'CodeEntry
           :doc "|Runs f with a collect! callback and returns the DomPatch list it collected, in order."
           :code $ quote $ defn collect-patches (f)
@@ -1833,6 +1967,20 @@
             -> $ Option schema/ChildPair
             :generics Pair
             :open :decode
+        'count-render-node-elements $ %{} 'CodeEntry
+          :code $ quote $ defn count-render-node-elements (node)
+            match node
+              (:component comp)
+                match (:tree comp)
+                  (:some tree) (count-render-node-elements tree)
+                  (:none) 0
+              (:element el)
+                foldl (:children el) 1 $ fn (acc pair)
+                  match (:node pair)
+                    (:some child)
+                      + acc $ count-render-node-elements child
+                    (:none) acc
+          :schema $ quote $ Fn schema/RenderNode (-> Number)
         'create-context $ %{} 'CodeEntry
           :doc "|Create a typed RespoContext<T> with a human-readable debug name and fallback default-value."
           :code $ quote $ defn create-context (name default-value)
@@ -2914,6 +3062,28 @@
                 run-effect-ops! @ops $ stub-dom-target :target
                 assert |replacement-runs-two-actions $ &= 2 $ count @log
               :tags $ #{} :unit
+        'element-has-attr? $ %{} 'CodeEntry
+          :code $ quote $ defn element-has-attr? (el attr-key)
+            foldl (:attrs el) false $ fn (acc pair)
+              or acc $ &= (&list:nth pair 0) attr-key
+          :schema $ quote $ Fn schema/Element Tag (-> Bool)
+        'element-has-text-child? $ %{} 'CodeEntry
+          :code $ quote $ defn element-has-text-child? (el)
+            or (element-has-attr? el :inner-text) (element-has-attr? el :innerHTML)
+              foldl (:children el) false $ fn (acc pair)
+                or acc $ match (:node pair)
+                  (:some child)
+                    match child
+                      (:element child-el) (element-has-text-child? child-el)
+                      (:component child-comp)
+                        match (:tree child-comp)
+                          (:some tree)
+                            match tree
+                              (:element inner-el) (element-has-text-child? inner-el)
+                              (:component _) true
+                          (:none) false
+                  (:none) false
+          :schema $ quote $ Fn schema/Element (-> Bool)
         'element-type $ %{} 'CodeEntry
           :code $ quote $ def element-type (resolve-element-constructor)
           :schema $ quote $ JsNullish JsObject
@@ -3094,6 +3264,37 @@
                     schema/Component :effects ([]) :name component-name :listeners ([]) :tree $ Some $ schema/RenderNode :component comp
                   _ $ raise |invalid-component-tree
           :schema $ quote $ Fn Tag Dynamic (-> schema/Component) (:features :io :js-ffi) (:open :decode)
+        'flush-scheduled-render! $ %{} 'CodeEntry
+          :doc "|Synchronously execute any pending frame-coalesced render scheduled via schedule-render!."
+          :code $ quote $ defn flush-scheduled-render! ()
+            match @*scheduled-render-task
+              (:none) false
+              (:some task)
+                do
+                  reset! *scheduled-render-task $ assert-type None $ Option
+                    Fn (-> Unit) (:features :io :js-ffi :state)
+                  match @*scheduled-raf-id
+                    (:none) &unit
+                    (:some id)
+                      do
+                        reset! *scheduled-raf-id $ assert-type None $ Option Number
+                        when
+                          and (>= id 0)
+                            &= (&get-calcit-backend) :js
+                          let
+                              reflect $ shared/reflect-host
+                              cancel-fn $ .get reflect js/globalThis |cancelAnimationFrame
+                            when
+                              and (js-present? cancel-fn)
+                                &= |function $ js/typeof cancel-fn
+                              match
+                                try-js $ .apply reflect (contract/expect-function |cancelAnimationFrame cancel-fn) js/globalThis $ contract/expect-object |Array.of (js/Array.of id)
+                                (:ok _) &unit
+                                (:err _) &unit
+                        , &unit
+                  task
+                  , true
+          :schema $ quote $ Fn (-> Bool) (:features :io :js-ffi :state)
         'for-keyed $ %{} 'CodeEntry
           :doc "|Maps an ordered immutable list to keyed [key child] pairs for list->. key-fn receives the item; render-item receives item and index. Nil keys raise an indexed error."
           :code $ quote $ defn for-keyed (items key-fn render-item)
@@ -3276,6 +3477,17 @@
             quasiquote $ respo.core/create-element :html ~props ~@children
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'hydrate-app! $ %{} 'CodeEntry
+          :doc "|Drop-in SSR-aware replacement for render!: hydrates existing server-rendered DOM on first call (self-healing on mismatch or empty container) and diffs/patches normally on subsequent calls."
+          :code $ quote $ defn hydrate-app! (target markup dispatch!)
+            match (try-hydrate-app! target markup dispatch!)
+              (:ok _) &unit
+              (:err err)
+                raise $ schema/format-respo-error err
+          :schema $ quote $ Fn (JsNullish dom/DomElement) schema/Component
+            Fn *dispatch-op (-> Unit) (:features :io :state)
+            -> Unit
+            :features :io :js-ffi :state
         'img $ %{} 'CodeEntry
           :code $ quote $ defmacro img (props & children)
             quasiquote $ respo.core/create-element :img ~props ~@children
@@ -3326,11 +3538,52 @@
                           :lastPatchCount $ :last-patch-count s
                           :lastDurationMs $ :last-duration-ms s
                           :traceEnabled @*debug-trace?
+                          :memoCacheSize $ memo/component-cache-size
                     :trace $ fn (flag)
                       fn-type $ Fn Bool (-> Bool) (:features :io :js-ffi :state)
                       set-debug-trace! flag
                       js/console.info $ str "|[Respo Trace] " $ if flag |enabled |disabled
                       , flag
+                    :profile $ fn ()
+                      fn-type $ Fn (-> JsObject) (:features :io :js-ffi :state)
+                      match @*global-element
+                        (:none)
+                          js-object
+                            :components $ js/Array.of
+                            :memoCacheSize $ memo/component-cache-size
+                        (:some root)
+                          let
+                              profiles $ profile-vdom-tree root
+                              js-rows $ contract/expect-object |Array.of $ js/Array.of
+                              push-fn $ contract/expect-function |Array.prototype.push js/Array.prototype.push
+                            each profiles $ fn (p)
+                              let
+                                  row $ js-object
+                                    :name $ :name p
+                                    :instances $ :instances p
+                                    :vdomNodes $ :vdom-nodes p
+                                .apply reflect push-fn js-rows $ contract/expect-object |Array.of $ js/Array.of row
+                            js-object (:components js-rows)
+                              :memoCacheSize $ memo/component-cache-size
+                    :auditA11y $ fn ()
+                      fn-type $ Fn (-> JsObject) (:features :io :js-ffi :state)
+                      match @*global-element
+                        (:none)
+                          js-object $ :issues $ js/Array.of
+                        (:some root)
+                          let
+                              issues $ audit-vdom-a11y root
+                              js-rows $ contract/expect-object |Array.of $ js/Array.of
+                              push-fn $ contract/expect-function |Array.prototype.push js/Array.prototype.push
+                            each issues $ fn (issue)
+                              let
+                                  row $ js-object
+                                    :rule $ :rule issue
+                                    :tag $ :tag issue
+                                    :coord $ :coord issue
+                                    :message $ :message issue
+                                .apply reflect push-fn js-rows $ contract/expect-object |Array.of $ js/Array.of row
+                            js-object $ :issues js-rows
                   frozen-obj $ js/Object.freeze debug-obj
                 reflect .set js/globalThis |__RESPO_DEBUG__ frozen-obj
               , &unit
@@ -3921,25 +4174,33 @@
           :code $ quote $ defmacro pick-state (states type-expr default-state)
             let
                 raw-var $ gensym |raw
+                default-var $ gensym |default
+                cached-var $ gensym |cached
                 value-var $ gensym |value
                 direct-err-var $ gensym |direct-err
                 message-var $ gensym |message
                 retry-message-var $ gensym |retry-message
-              quasiquote $ match (respo.core/&state-raw ~states)
-                (:none) ~default-state
-                (:some ~raw-var)
-                  match (try-decode-map-as ~raw-var ~type-expr)
-                    (:ok ~value-var) ~value-var
-                    (:err ~direct-err-var)
-                      match
-                        try-decode-map-as (respo.core/&state-shallow ~raw-var) ~type-expr
-                        (:ok ~value-var) ~value-var
-                        (:err ~message-var)
-                          match
-                            try-decode-map-as (respo.core/&state-plain ~raw-var) ~type-expr
-                            (:ok ~value-var) ~value-var
-                            (:err ~retry-message-var)
-                              raise $ str "|[Respo] component state does not match its type: " ~message-var
+                type-key-str $ to-lispy-string type-expr
+              quasiquote $ let
+                  ~default-var ~default-state
+                match (respo.core/&state-raw ~states)
+                  (:none) ~default-var
+                  (:some ~raw-var)
+                    match (respo.cursor/cached-state-lookup ~raw-var ~type-key-str ~default-var)
+                      (:some ~cached-var) ~cached-var
+                      (:none)
+                        match (try-decode-map-as ~raw-var ~type-expr)
+                          (:ok ~value-var) (respo.cursor/cached-state-store! ~raw-var ~type-key-str ~value-var)
+                          (:err ~direct-err-var)
+                            match
+                              try-decode-map-as (respo.core/&state-shallow ~raw-var) ~type-expr
+                              (:ok ~value-var) (respo.cursor/cached-state-store! ~raw-var ~type-key-str ~value-var)
+                              (:err ~message-var)
+                                match
+                                  try-decode-map-as (respo.core/&state-plain ~raw-var) ~type-expr
+                                  (:ok ~value-var) (respo.cursor/cached-state-store! ~raw-var ~type-key-str ~value-var)
+                                  (:err ~retry-message-var)
+                                    raise $ str "|[Respo] component state does not match its type: " ~message-var
           :examples $ [] $ quote
             pick-state
               &{} :cursor ([] :draft) :data |hello
@@ -4013,6 +4274,44 @@
               <> "|Code block"
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'profile-vdom-tree $ %{} 'CodeEntry
+          :doc "|Aggregate per-component instance counts and VDOM element weights across a component tree, sorted heaviest first."
+          :code $ quote $ defn profile-vdom-tree (root)
+            let
+                init-map $ assert-type ({}) (Map String ComponentProfile)
+                counts-map $ collect-component-profiles (schema/RenderNode :component root) init-map
+                profiles $ map (&map:to-list counts-map)
+                  fn (pair) (&list:nth pair 1)
+              &list:sort-by profiles $ fn (entry)
+                - 0 $ :vdom-nodes entry
+          :schema $ quote $ Fn schema/Component
+            -> $ List ComponentProfile
+          :tests $ [] $ %{} 'TestEntry (:name |counts-components-and-vdom-nodes)
+            :code $ quote $ let
+                child $ schema/Component :name :child-item :tree
+                  Some $ schema/RenderNode :element $ div ({})
+                    span $ {} $ :inner-text |hi
+                  , :effects ([]) :listeners $ []
+                root $ schema/Component :name :root-app :tree
+                  Some $ schema/RenderNode :element $ div ({}) child child
+                  , :effects ([]) :listeners $ []
+                profiles $ profile-vdom-tree root
+              assert= 2 $ count profiles
+              match (nth profiles 0)
+                (:some top)
+                  do
+                    assert= |root-app $ :name top
+                    assert= 1 $ :instances top
+                    assert= 5 $ :vdom-nodes top
+                (:none) (raise "|expected root-app profile")
+              match (nth profiles 1)
+                (:some second)
+                  do
+                    assert= |child-item $ :name second
+                    assert= 2 $ :instances second
+                    assert= 4 $ :vdom-nodes second
+                (:none) (raise "|expected child-item profile")
+            :tags $ #{} :unit
         'props-style-map $ %{} 'CodeEntry
           :doc "|在 props 开放数据边界检查 :style，nil 视为空 map；样式值可以是 Option，none 和 nil 的项被去掉。"
           :code $ quote $ defn props-style-map (value-option)
@@ -4126,11 +4425,14 @@
           :code $ quote $ defn realize-ssr! (target element dispatch!)
             assert (calcit.js/instance? element-type target) "|1st argument should be an element"
             assert (component? element) "|2nd argument should be a component"
+            css/flush-adopted-stylesheet!
+            when schema/dev? $ install-devtools-hook!
             let
                 app-element $ match (js-nullish->option target.:first-element-child)
                   (:none) (raise "|Detected no element from SSR!")
                   (:some child) child
                 deliver-event $ build-deliver-event *global-element *dispatch-fn
+              events/register-mount-root! target
               compare-to-dom!
                 respo.util.format/purify-render-node $ respo.schema/RenderNode :component element
                 host-element app-element
@@ -4355,6 +4657,54 @@
             %{} 'TestEntry (:expect-trap "|[Respo/test] expected queued task callback") (:name |rejects-non-callable-task)
               :code $ quote $ run-first-task! ([] 42)
               :tags $ #{} :unit
+        'schedule-render! $ %{} 'CodeEntry
+          :doc "|Coalesce multiple render requests in the same animation frame into a single build-element + render! pass, while auto-flushing synchronously on urgent input/IME events."
+          :code $ quote $ defn schedule-render! (target build-element dispatch!)
+            schema/register-urgent-render-flush! $ fn ()
+              fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+              flush-scheduled-render!
+              , &unit
+            reset! *scheduled-render-task $ Some $ fn ()
+              fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+              render! target (build-element) dispatch!
+            match @*scheduled-raf-id
+              (:some _) &unit
+              (:none)
+                if
+                  &= (&get-calcit-backend) :js
+                  let
+                      reflect $ shared/reflect-host
+                      raf-fn $ .get reflect js/globalThis |requestAnimationFrame
+                    if
+                      and (js-present? raf-fn)
+                        &= |function $ js/typeof raf-fn
+                      let
+                          cb $ fn (_ts)
+                            fn-type $ Fn Number (-> Unit) (:features :io :js-ffi :state)
+                            reset! *scheduled-raf-id $ assert-type None $ Option Number
+                            flush-scheduled-render!
+                            , &unit
+                        match
+                          try-js $ browser/request-animation-frame! cb
+                          (:ok id)
+                            do
+                              reset! *scheduled-raf-id $ Some id
+                              , &unit
+                          (:err _)
+                            do (flush-scheduled-render!) &unit
+                      do
+                        reset! *scheduled-raf-id $ Some -1
+                        shared/queue-microtask! $ fn ()
+                          fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                          reset! *scheduled-raf-id $ assert-type None $ Option Number
+                          flush-scheduled-render!
+                          , &unit
+                  do (flush-scheduled-render!) &unit
+          :schema $ quote $ Fn (JsNullish dom/DomElement)
+            Fn (-> schema/Component) (:features :io :state)
+            Fn *dispatch-op (-> Unit) (:features :io :state)
+            -> Unit
+            :features :io :js-ffi :state
         'script $ %{} 'CodeEntry
           :code $ quote $ defmacro script (props & children)
             quasiquote $ respo.core/create-element :script ~props ~@children
@@ -4365,6 +4715,10 @@
             quasiquote $ respo.core/create-element :select ~props ~@children
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'set-a11y-audit! $ %{} 'CodeEntry
+          :doc "|Enable or disable opt-in live dev-mode accessibility warnings on render."
+          :code $ quote $ defn set-a11y-audit! (enabled?) (reset! *a11y-live-audit? enabled?) &unit
+          :schema $ quote $ Fn Bool (-> Unit) (:features :state)
         'set-debug-trace! $ %{} 'CodeEntry
           :doc "|Enable or disable live console tracing for Respo renders, patches, and DOM events."
           :code $ quote $ defn set-debug-trace! (enabled?) (reset! *debug-trace? enabled?) &unit
@@ -4574,6 +4928,66 @@
             -> $ Option schema/DomProps
             :generics V
             :open :decode
+        'try-hydrate-app! $ %{} 'CodeEntry
+          :doc "|Adopt server-rendered DOM without recreating existing nodes, attaching events/refs/effects; self-heals via clean client mount on mismatch or empty container, and delegates subsequent calls to try-render!."
+          :code $ quote $ defn try-hydrate-app! (target markup dispatch!) (reset! *dispatch-fn dispatch!)
+            if (js-nullish? target)
+              let
+                  empty-coord $ assert-type ([]) (List schema/CoordKey)
+                  empty-n-coord $ assert-type ([]) (List Number)
+                Result :err $ schema/RespoError :kind :missing-mount-target :op :hydrate :coord empty-coord :n-coord empty-n-coord :detail "|mount target DOM element is null or undefined" :hint "|Ensure the DOM container exists before calling hydrate-app! or try-hydrate-app!."
+              match @*global-element
+                (:some _) (try-render! target markup dispatch!)
+                (:none)
+                  let
+                      run-hydrate! $ fn () (css/flush-adopted-stylesheet!)
+                        when schema/dev? $ install-devtools-hook!
+                        match (js-nullish->option target.:first-element-child)
+                          (:none) (try-mount-app! target markup *dispatch-fn)
+                          (:some app-el)
+                            let
+                                purified $ respo.util.format/purify-render-node $ respo.schema/RenderNode :component markup
+                                empty-coord $ assert-type ([]) (List schema/CoordKey)
+                              match
+                                respo.util.dom/verify-hydration-dom purified (host-element app-el) empty-coord
+                                (:some mismatch-msg)
+                                  do
+                                    schema/warn-log! $ str mismatch-msg "| - self-healing via clean client mount."
+                                    try-mount-app! target markup *dispatch-fn
+                                (:none)
+                                  let
+                                      trace-js? $ and @*debug-trace? $ &= (&get-calcit-backend) :js
+                                      start-ms $ if trace-js? (shared/now-ms) 0
+                                      deliver-event $ build-deliver-event *global-element *dispatch-fn
+                                    events/register-mount-root! target
+                                    let
+                                        changes $ collect-patches $ fn (collect!)
+                                          find-element-diffs collect! ([]) ([]) (mute-element markup) markup
+                                          collect-mounting collect! ([]) ([]) markup true
+                                      reset! *global-element $ Some markup
+                                      match (try-patch-instance! changes target deliver-event)
+                                        (:ok _)
+                                          do
+                                            let
+                                                duration-ms $ if trace-js?
+                                                  - (shared/now-ms) start-ms
+                                                  , 0
+                                              record-render-stats! (count changes) duration-ms
+                                            Result :ok &unit
+                                        (:err err)
+                                          do
+                                            reset! *global-element $ assert-type None $ Option schema/Component
+                                            Result :err err
+                      res $ if (or @memo/*memo-frame-active? @memo/*auto-memo-pending?) (run-hydrate!) (memo/with-memo-frame run-hydrate!)
+                    match res
+                      (:ok _)
+                        do (memo/commit-auto-memo-frame!) (Result :ok &unit)
+                      (:err err)
+                        do (memo/abort-auto-memo-frame!) (Result :err err)
+          :schema $ quote $ Fn (JsNullish dom/DomElement) schema/Component
+            Fn *dispatch-op (-> Unit) (:features :io :state)
+            -> $ Result Unit schema/RespoError
+            :features :io :js-ffi :state
         'try-mount-app! $ %{} 'CodeEntry
           :doc "|Result-returning variant of mount-app! that rolls back *global-element if initial effect patching fails."
           :code $ quote $ defn try-mount-app! (target element *dispatch-fn) (css/flush-adopted-stylesheet!)
@@ -4943,6 +5357,7 @@
             respo.dom :as dom
             js-ffi.browser :as browser
             respo.css :as css
+            js-ffi.contract :as contract
     'respo.css $ %{} 'FileEntry
       :defs $ {}
         '*adopted-stylesheet $ %{} 'CodeEntry
@@ -6035,6 +6450,72 @@
                               respo.schema/state-value $ js/Object.freeze $ js/Object.create (js/Object.getPrototypeOf state) descs
                           respo.schema/state-value $ &struct:assoc state field-tag v
           :schema $ quote $ Fn Dynamic Dynamic Dynamic (-> respo.schema/StateValue) (:features :erased-cache :js-ffi) (:open :decode)
+        'cached-state-lookup $ %{} 'CodeEntry
+          :doc "|O(1) WeakMap identity lookup for previously decoded component states on JS."
+          :code $ quote $ defn cached-state-lookup (raw type-key _sample)
+            if
+              and
+                &= (&get-calcit-backend) :js
+                not $ js-nullish? raw
+                &= |object $ js/typeof raw
+              match (ensure-state-decode-cache!)
+                (:none)
+                  assert-type None $ Option Val
+                (:some wm)
+                  match
+                    try-js $ let
+                        reflect $ shared/reflect-host
+                        wm-get $ contract/expect-function |WeakMap.get $ .get reflect wm |get
+                        inner $ .apply reflect wm-get wm $ contract/expect-object |Array.of (js/Array.of raw)
+                      if (js-present? inner)
+                        let
+                            map-has $ contract/expect-function |Map.has $ .get reflect inner |has
+                            has? $ contract/expect-bool |Map.has $ .apply reflect map-has inner
+                              contract/expect-object |Array.of $ js/Array.of type-key
+                          if has?
+                            let
+                                map-get $ contract/expect-function |Map.get $ .get reflect inner |get
+                                hit $ .apply reflect map-get inner $ contract/expect-object |Array.of (js/Array.of type-key)
+                              Some $ unsafe-coerce hit Val
+                            assert-type None $ Option Val
+                        assert-type None $ Option Val
+                    (:ok opt) opt
+                    (:err _)
+                      assert-type None $ Option Val
+              assert-type None $ Option Val
+          :schema $ quote $ Fn Raw String Val
+            -> $ Option Val
+            :generics Raw Val
+            :features :erased-cache :js-ffi
+        'cached-state-store! $ %{} 'CodeEntry
+          :doc "|Store a validated decoded component state in the O(1) WeakMap identity cache and return it."
+          :code $ quote $ defn cached-state-store! (raw type-key decoded)
+            when
+              and
+                &= (&get-calcit-backend) :js
+                not $ js-nullish? raw
+                &= |object $ js/typeof raw
+              match (ensure-state-decode-cache!)
+                (:none) &unit
+                (:some wm)
+                  match
+                    try-js $ let
+                        reflect $ shared/reflect-host
+                        wm-get $ contract/expect-function |WeakMap.get $ .get reflect wm |get
+                        existing-inner $ .apply reflect wm-get wm $ contract/expect-object |Array.of (js/Array.of raw)
+                        inner $ if (js-present? existing-inner) existing-inner $ let
+                            map-ctor $ .get reflect js/globalThis |Map
+                            created $ calcit.js/new map-ctor
+                            wm-set $ contract/expect-function |WeakMap.set $ .get reflect wm |set
+                          .apply reflect wm-set wm $ contract/expect-object |Array.of $ js/Array.of raw created
+                          , created
+                        map-set $ contract/expect-function |Map.set $ .get reflect inner |set
+                      .apply reflect map-set inner $ contract/expect-object |Array.of $ js/Array.of type-key decoded
+                      , &unit
+                    (:ok _) &unit
+                    (:err _) &unit
+            , decoded
+          :schema $ quote $ Fn Raw String Val (-> Val) (:generics Raw Val) (:features :erased-cache :js-ffi)
         'coerce-cursor-test-state $ %{} 'CodeEntry
           :code $ quote $ defn coerce-cursor-test-state (value)
             match (try-struct->map value)
@@ -6089,6 +6570,34 @@
             :code $ quote $ let
                 st $ empty-states
               assert= ({}) st
+        'ensure-state-decode-cache! $ %{} 'CodeEntry
+          :doc "|Lazily initialize the process-wide WeakMap identity cache for pick-state on JS."
+          :code $ quote $ defn ensure-state-decode-cache! ()
+            if
+              &= (&get-calcit-backend) :js
+              let
+                  reflect $ shared/reflect-host
+                  existing $ .get reflect js/globalThis |__RESPO_STATE_CACHE__
+                if (js-present? existing)
+                  match
+                    try-js $ contract/expect-object |WeakMap existing
+                    (:ok obj) (Some obj)
+                    (:err _) None
+                  let
+                      wm-ctor $ .get reflect js/globalThis |WeakMap
+                    if
+                      and (js-present? wm-ctor)
+                        &= |function $ js/typeof wm-ctor
+                      match
+                        try-js $ contract/expect-object |WeakMap $ calcit.js/new wm-ctor
+                        (:ok wm)
+                          do (.set reflect js/globalThis |__RESPO_STATE_CACHE__ wm) (Some wm)
+                        (:err _) None
+                      , None
+              , None
+          :schema $ quote $ Fn
+            -> $ Option JsObject
+            :features :erased-cache :js-ffi
         'extract-owner-ns $ %{} 'CodeEntry
           :code $ quote $ defn extract-owner-ns (has-owner? full-name)
             if has-owner?
@@ -7425,7 +7934,7 @@
                 Some $ respo.schema/state-value 99
                 get-state-at st2 $ [] :panel 2 :data
       :ns $ %{} 'NsEntry $ :code
-        quote $ ns respo.cursor
+        quote $ ns respo.cursor $ :require (js-ffi.shared :as shared) (js-ffi.contract :as contract)
     'respo.dom $ %{} 'FileEntry
       :defs $ {}
         'DomCanvasContext $ %{} 'CodeEntry
@@ -8253,6 +8762,39 @@
                 (:none) &unit
               , &unit
           :schema $ quote Impl
+        'ElementSize $ %{} 'CodeEntry
+          :doc "|Measured element dimensions in CSS pixels returned by use-element-size."
+          :code $ quote $ defstruct ElementSize (:width Number) (:height Number)
+          :schema $ quote StructDef
+        'ElementSizeHook $ %{} 'CodeEntry
+          :doc "|Cursor-scoped ResizeObserver hook implementing ElementSizeOps and DomBehavior."
+          :code $ quote $ defstruct ElementSizeHook
+            :cursor $ List schema/CoordKey
+            :slot $ StateSlot ElementSize
+            :observer-key $ List schema/CoordKey
+          :schema $ quote StructDef
+        'ElementSizeHook-DomBehavior $ %{} 'CodeEntry
+          :code $ quote $ defimpl ElementSizeHook DomBehavior
+            .attach $ fn (self props)
+              .chain-ref props $ fn (maybe-el)
+                fn-type $ Fn (JsNullish dom/DomElement) (-> Unit) (:features :io :state)
+                attach-element-size-ref! self maybe-el
+          :schema $ quote Impl
+        'ElementSizeHook-ElementSizeOps $ %{} 'CodeEntry
+          :code $ quote $ defimpl ElementSizeHook ElementSizeOps
+            .size $ fn (self)
+              .get $ :slot self
+            .width $ fn (self)
+              :width $ .get $ :slot self
+            .height $ fn (self)
+              :height $ .get $ :slot self
+          :schema $ quote Impl
+        'ElementSizeOps $ %{} 'CodeEntry
+          :code $ quote $ deftrait ElementSizeOps
+            .size $ Fn Self $ -> ElementSize
+            .width $ Fn Self $ -> Number
+            .height $ Fn Self $ -> Number
+          :schema $ quote Trait
         'EphemeralRef $ %{} 'CodeEntry
           :doc "|Typed cursor-scoped ephemeral reference returned by use-ref."
           :code $ quote $ defstruct EphemeralRef (:generics T) (:impls EphemeralRefOps)
@@ -8690,6 +9232,54 @@
               .set-ref! (:el-ref self) (Some maybe-el)
             , &unit
           :schema $ quote $ Fn ClickOutsideHook (JsNullish dom/DomElement) (-> Unit) (:features :js-ffi :state)
+        'attach-element-size-ref! $ %{} 'CodeEntry
+          :code $ quote $ defn attach-element-size-ref! (hook maybe-el)
+            let
+                obs-key $ :observer-key hook
+              disconnect-resize-observer! obs-key
+              when
+                &= (&get-calcit-backend) :js
+                match (js-nullish->option maybe-el)
+                  (:none) &unit
+                  (:some el)
+                    do
+                      let
+                          init-w $ el.:offset-width
+                          init-h $ el.:offset-height
+                        when
+                          or (> init-w 0) (> init-h 0)
+                          sync-element-size! hook init-w init-h
+                      let
+                          reflect $ shared/reflect-host
+                          ro-ctor $ .get reflect js/globalThis |ResizeObserver
+                        when
+                          and (js-present? ro-ctor)
+                            &= |function $ js/typeof ro-ctor
+                          match
+                            try-js $ let
+                                cb $ fn (entries)
+                                  fn-type $ Fn JsValue (-> Unit) (:features :io :js-ffi :state)
+                                  let
+                                      first-entry $ .get reflect entries 0
+                                    when (js-present? first-entry)
+                                      let
+                                          rect $ .get reflect first-entry |contentRect
+                                        if (js-present? rect)
+                                          let
+                                              w $ contract/expect-number |contentRect.width $ .get reflect rect |width
+                                              h $ contract/expect-number |contentRect.height $ .get reflect rect |height
+                                            sync-element-size! hook w h
+                                          sync-element-size! hook el.:offset-width el.:offset-height
+                                obs $ calcit.js/new ro-ctor cb
+                                obs-fn $ contract/expect-function |ResizeObserver.observe $ .get reflect obs |observe
+                              .apply reflect obs-fn obs $ contract/expect-object |Array.of $ js/Array.of el
+                              swap! *ephemeral-store $ fn (store)
+                                assoc store obs-key $ schema/state-value obs
+                              , &unit
+                            (:ok _) &unit
+                            (:err _) &unit
+              , &unit
+          :schema $ quote $ Fn ElementSizeHook (JsNullish dom/DomElement) (-> Unit) (:features :io :js-ffi :state)
         'attach-media-query! $ %{} 'CodeEntry
           :code $ quote $ defn attach-media-query! (cursor query) (detach-media-query! cursor)
             match (dom/match-media-list query)
@@ -9138,6 +9728,29 @@
                   , &unit
               (:none) &unit
           :schema $ quote $ Fn (List schema/CoordKey) (-> Unit) (:features :js-ffi :state)
+        'disconnect-resize-observer! $ %{} 'CodeEntry
+          :code $ quote $ defn disconnect-resize-observer! (observer-key)
+            match (get @*ephemeral-store observer-key)
+              (:none) &unit
+              (:some raw-obs)
+                do
+                  swap! *ephemeral-store $ fn (store) (dissoc store observer-key)
+                  when
+                    &= (&get-calcit-backend) :js
+                    match
+                      try-js $ let
+                          reflect $ shared/reflect-host
+                          obs-obj $ contract/expect-object |ResizeObserver raw-obs
+                          disc-fn $ .get reflect obs-obj |disconnect
+                        when
+                          and (js-present? disc-fn)
+                            &= |function $ js/typeof disc-fn
+                          .apply reflect (contract/expect-function |ResizeObserver.disconnect disc-fn) obs-obj $ contract/expect-object |Array.of $ js/Array.of
+                        , &unit
+                      (:ok _) &unit
+                      (:err _) &unit
+                  , &unit
+          :schema $ quote $ Fn (List schema/CoordKey) (-> Unit) (:features :io :js-ffi :state)
         'dispatch-click-outside! $ %{} 'CodeEntry
           :doc "|Invoke ClickOutsideHook callback when active and pointer target is outside the container; returns true if triggered."
           :code $ quote $ defn dispatch-click-outside! (hook inside?)
@@ -10043,6 +10656,19 @@
                 &map:assoc m pid $ schema/state-value next-state
               , pid
           :schema $ quote $ Fn S (-> Number) (:generics S) (:features :state)
+        'sync-element-size! $ %{} 'CodeEntry
+          :code $ quote $ defn sync-element-size! (hook next-w next-h)
+            let
+                rw $ round next-w
+                rh $ round next-h
+                cur $ .get $ :slot hook
+              when
+                or
+                  not= rw $ :width cur
+                  not= rh $ :height cur
+                .set! (:slot hook) (ElementSize :width rw :height rh) @*dispatch-fn
+              , &unit
+          :schema $ quote $ Fn ElementSizeHook Number Number (-> Unit) (:features :io :state)
         'sync-media-query! $ %{} 'CodeEntry
           :doc "|Sync a boolean matchMedia result into MediaQueryHook StateSlot, dispatching only when the value changes."
           :code $ quote $ defn sync-media-query! (hook matches? d!)
@@ -10258,6 +10884,59 @@
           :schema $ quote $ Macro Syntax Syntax Syntax Syntax
             -> $ Expr $ DebouncedValueHook Value
             :generics Value
+        'use-deferred-value $ %{} 'CodeEntry
+          :doc "|Return a deferred version of current-value that yields the previous value during urgent updates and schedules a low-priority background catch-up render."
+          :code $ quote $ defn use-deferred-value (states current-value)
+            let
+                sub-states $ >> states :respo/deferred
+                tick-slot $ use-state sub-states Number 0
+                cur $ state-cursor sub-states
+                val-key $ append cur :val
+                timer-key $ append cur :timer
+              match (get @*ephemeral-store val-key)
+                (:none)
+                  do
+                    swap! *ephemeral-store $ fn (store)
+                      assoc store val-key $ schema/state-value current-value
+                    , current-value
+                (:some stored-raw)
+                  let
+                      stored $ unsafe-coerce stored-raw V
+                    if (identical? stored current-value) current-value $ do
+                      when
+                        and
+                          &= (&get-calcit-backend) :js
+                          .none? $ get @*ephemeral-store timer-key
+                        let
+                            reflect $ shared/reflect-host
+                            set-to $ .get reflect js/globalThis |setTimeout
+                          if
+                            and (js-present? set-to)
+                              &= |function $ js/typeof set-to
+                            match
+                              try-js $ let
+                                  cb $ fn ()
+                                    fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                                    swap! *ephemeral-store $ fn (store)
+                                      -> store
+                                        assoc val-key $ schema/state-value current-value
+                                        dissoc timer-key
+                                    .set! tick-slot
+                                      + (.get tick-slot) 1
+                                      , @*dispatch-fn
+                                    , &unit
+                                  tid $ .apply reflect (contract/expect-function |setTimeout set-to) js/globalThis $ contract/expect-object |Array.of (js/Array.of cb 0)
+                                swap! *ephemeral-store $ fn (store)
+                                  assoc store timer-key $ schema/state-value tid
+                                , &unit
+                              (:ok _) &unit
+                              (:err _) &unit
+                            do
+                              swap! *ephemeral-store $ fn (store)
+                                assoc store val-key $ schema/state-value current-value
+                              , &unit
+                      , stored
+          :schema $ quote $ Fn StateInput V (-> V) (:generics StateInput V) (:features :erased-cache :io :js-ffi :state)
         'use-disclosure $ %{} 'CodeEntry
           :doc "|Create a DisclosureHook at `states` implementing OverlayOps (.open?, .open!, .close!, .toggle!)."
           :code $ quote $ defn use-disclosure (states initial-open?)
@@ -10299,6 +10978,16 @@
                 >> (.states sandbox) :modal
                 , false
             :tags $ #{} :unit
+        'use-element-size $ %{} 'CodeEntry
+          :doc "|Observe an element's width and height via ResizeObserver (implementing DomBehavior and ElementSizeOps). Attach via (.attach-behavior props size-hook)."
+          :code $ quote $ defn use-element-size (states)
+            let
+                sub-states $ >> states :respo/element-size
+                slot $ use-state sub-states ElementSize $ ElementSize :width 0 :height 0
+                cur $ state-cursor sub-states
+                obs-key $ append cur :observer
+              ElementSizeHook :cursor cur :slot slot :observer-key obs-key
+          :schema $ quote $ Fn StateInput (-> ElementSizeHook) (:generics StateInput) (:features :io :js-ffi :state)
         'use-escape-key $ %{} 'CodeEntry
           :doc "|Create an EscapeKeyHook implementing RespoPlugin that invokes on-escape on window Escape keydown while active."
           :code $ quote $ defn use-escape-key (states active? on-escape)
@@ -10775,6 +11464,8 @@
           respo.cursor :as cursor
           respo.ffi.browser :as dom-ffi
           respo.memo :as memo
+          js-ffi.shared :as shared
+          js-ffi.contract :as contract
     'respo.main $ %{} 'FileEntry
       :defs $ {}
         'main! $ %{} 'CodeEntry
@@ -15395,6 +16086,12 @@
           :code $ quote $ defref *test-patches ([])
           :schema $ quote $ Ref (List DomPatch)
           :tags $ #{} :internal
+        '*urgent-render-flush-fn $ %{} 'CodeEntry
+          :doc "|Optional synchronous flush callback registered by respo.core/schedule-render! for urgent input/IME events."
+          :code $ quote $ defref *urgent-render-flush-fn
+            assert-type None $ Option $ Fn (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Ref
+            Option $ Fn (-> Unit) (:features :io :js-ffi :state)
         'AttrValue $ %{} 'CodeEntry
           :code $ quote $ defunion AttrValue Bool Number String Tag
             List $ Tuple respo.schema/StyleKey respo.schema/CssValue
@@ -15708,6 +16405,12 @@
               do (js/console.error message) &unit
               do (eprintln message) &unit
           :schema $ quote $ Fn String (-> Unit) (:features :io :js-ffi)
+        'flush-urgent-render! $ %{} 'CodeEntry
+          :code $ quote $ defn flush-urgent-render! ()
+            match @*urgent-render-flush-fn
+              (:some flush-fn) (flush-fn)
+              (:none) &unit
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'format-coord $ %{} 'CodeEntry
           :doc "|Format a logical Respo coordinate (component names and keyed child segments) into a readable breadcrumb path."
           :code $ quote $ defn format-coord (coord)
@@ -15753,6 +16456,14 @@
               assert "|contains n-coord" $ includes? msg "|([] 1 2 0)"
               assert "|contains detail" $ includes? msg "|<div.list> (children=1)"
               assert "|contains hint" $ includes? msg "|duplicate keys"
+        'register-urgent-render-flush! $ %{} 'CodeEntry
+          :code $ quote $ defn register-urgent-render-flush! (flush-fn)
+            reset! *urgent-render-flush-fn $ Some flush-fn
+            , &unit
+          :schema $ quote $ Fn
+            Fn (-> Unit) (:features :io :js-ffi :state)
+            -> Unit
+            :features :state
         'state-value $ %{} 'CodeEntry
           :code $ quote $ defn state-value (x) (unsafe-coerce x respo.schema/StateValue)
           :schema $ quote $ Fn Input (-> StateValue) (:generics Input) (:features :erased-cache :js-ffi)
@@ -16685,55 +17396,56 @@
             let
                 virtual-name $ to-string $ :name vdom
                 real-name $ element :local-name
+                present-children $ filter (respo.util.detect/element-children vdom)
+                  fn (pair)
+                    .some? $ :node pair
               when (not= virtual-name real-name)
                 js/console.warn "|SSR checking: tag names do not match:" (to-lispy-string vdom) element
-            if
-              not=
-                count $ respo.util.detect/element-children vdom
-                element :child-element-count
-              let
-                  maybe-html $ foldl (:attrs vdom)
-                    assert-type None $ Option respo.schema/AttrValue
-                    fn (acc pair)
-                      if
-                        &= (&list:nth pair 0) :innerHTML
-                        Some $ &list:nth pair 1
-                        , acc
-                match maybe-html
-                  (:some html)
-                    do
-                      when
-                        not= (respo.util.format/scalar-attribute-text html) (element :inner-html)
-                        js/console.warn "|SSR checking: noticed dom containing innerHTML:" element
-                      , &unit
-                  (:none)
-                    do (js/console.error "|SSR checking: children sizes do not match!")
-                      js/console.log |virtual: $ -> (respo.util.detect/element-children vdom)
-                        map $ fn (pair)
-                          match (:node pair)
-                            (:some node)
-                              match node
-                                (:element child) (:name child)
-                                (:component child) (:name child)
-                            (:none) :none
-                        , to-lispy-string
-                      js/console.log |real: $ element :children
-                      , &unit
-              let
-                  real-children $ element :children
-                loop
-                    acc 0
-                    other-children $ respo.util.detect/element-children vdom
-                  match (destruct-list other-children)
-                    (:none) &unit
-                    (:some head tail)
+              if
+                not= (count present-children) (element :child-element-count)
+                let
+                    maybe-html $ foldl (:attrs vdom)
+                      assert-type None $ Option respo.schema/AttrValue
+                      fn (acc pair)
+                        if
+                          &= (&list:nth pair 0) :innerHTML
+                          Some $ &list:nth pair 1
+                          , acc
+                  match maybe-html
+                    (:some html)
                       do
-                        when-let
-                          real-child $ browser/child-element-at real-children acc
-                          compare-to-dom!
-                            as-element $ respo.util.detect/child-pair-value head
-                            , real-child
-                        recur (inc acc) tail
+                        when
+                          not= (respo.util.format/scalar-attribute-text html) (element :inner-html)
+                          js/console.warn "|SSR checking: noticed dom containing innerHTML:" element
+                        , &unit
+                    (:none)
+                      do (js/console.error "|SSR checking: children sizes do not match!")
+                        js/console.log |virtual: $ -> present-children
+                          map $ fn (pair)
+                            match (:node pair)
+                              (:some node)
+                                match node
+                                  (:element child) (:name child)
+                                  (:component child) (:name child)
+                              (:none) :none
+                          , to-lispy-string
+                        js/console.log |real: $ element :children
+                        , &unit
+                let
+                    real-children $ element :children
+                  loop
+                      acc 0
+                      other-children present-children
+                    match (destruct-list other-children)
+                      (:none) &unit
+                      (:some head tail)
+                        do
+                          when-let
+                            real-child $ browser/child-element-at real-children acc
+                            compare-to-dom!
+                              as-element $ respo.util.detect/child-pair-value head
+                              , real-child
+                          recur (inc acc) tail
             , &unit
           :schema $ quote $ Fn respo.schema/Element browser/DomElementHost (-> Unit) (:features :js-ffi) (:open :decode)
         'create-shared-canvas-context $ %{} 'CodeEntry
@@ -16762,6 +17474,48 @@
                       metrics $ context .measure-text content
                     metrics.:width
           :schema $ quote $ Fn String Number String (-> Number) (:features :js-ffi)
+        'verify-hydration-dom $ %{} 'CodeEntry
+          :doc "|Verify that a server-rendered DOM subtree structurally matches the purified virtual Element tree, returning Some diagnostic on mismatch or None on match."
+          :code $ quote $ defn verify-hydration-dom (vdom element coord)
+            let
+                virtual-name $ to-string $ :name vdom
+                real-name $ element :local-name
+              if (not= virtual-name real-name)
+                Some $ str "|[Respo Hydration] Tag mismatch at " (respo.schema/format-coord coord) "|: expected <" virtual-name "|>, found <" real-name |>
+                let
+                    present-children $ filter (respo.util.detect/element-children vdom)
+                      fn (pair)
+                        .some? $ :node pair
+                    has-inner-html? $ foldl (:attrs vdom) false $ fn (acc pair)
+                      or acc $ &= (&list:nth pair 0) :innerHTML
+                  if
+                    and (not has-inner-html?)
+                      not= (count present-children) (element :child-element-count)
+                    Some $ str "|[Respo Hydration] Child count mismatch at " (respo.schema/format-coord coord) "| (<" virtual-name "|>): expected " (count present-children) "|, found " $ element :child-element-count
+                    if has-inner-html? None $ let
+                        real-children $ element :children
+                      loop
+                          idx 0
+                          xs present-children
+                        match (destruct-list xs)
+                          (:none) None
+                          (:some head tail)
+                            match (browser/child-element-at real-children idx)
+                              (:none)
+                                Some $ str "|[Respo Hydration] Missing DOM child at " $ respo.schema/format-coord
+                                  append coord $ :key head
+                              (:some real-child)
+                                match
+                                  verify-hydration-dom
+                                    as-element $ respo.util.detect/child-pair-value head
+                                    , real-child $ append coord $ :key head
+                                  (:some err) (Some err)
+                                  (:none)
+                                    recur (inc idx) tail
+          :schema $ quote $ Fn respo.schema/Element browser/DomElementHost (List respo.schema/CoordKey)
+            -> $ Option String
+            :features :js-ffi
+            :open :decode
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.util.dom $ :require
           respo.util.list :refer $ val-of-first

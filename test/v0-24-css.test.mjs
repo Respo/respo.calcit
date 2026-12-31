@@ -211,7 +211,9 @@ console.log(style_done, style_task, style_input);
 
     const jsContent = fs.readFileSync(path.join(assetsDir, jsFile), "utf8");
     assert.ok(!jsContent.includes("vertical-align:middle;outline:none;"), "Static CSS body should be stripped from JS bundle");
+    assert.ok(!jsContent.includes("create_layered_style$bang"), "Harvested dynamic style call should be stripped from JS bundle by default");
     assert.ok(jsContent.includes("style-done__respo_app_comp_task"));
+    assert.ok(jsContent.includes("style-input__respo_app_style_widget"));
 
     const htmlContent = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
     assert.ok(
@@ -219,9 +221,23 @@ console.log(style_done, style_task, style_input);
       `Expected stylesheet link in index.html, got:\n${htmlContent}`
     );
     assert.ok(
-      htmlContent.includes("__RESPO_EXTRACTED_STYLES__"),
-      `Expected __RESPO_EXTRACTED_STYLES__ script in index.html, got:\n${htmlContent}`
+      !htmlContent.includes("__RESPO_EXTRACTED_STYLES__"),
+      `When all dynamic styles are stripped, index.html should not need __RESPO_EXTRACTED_STYLES__`
     );
+
+    // Also verify stripDynamic: false keeps __RESPO_EXTRACTED_STYLES__ fallback
+    await viteBuild({
+      root: tmpDir,
+      logLevel: "silent",
+      plugins: [respoCssPlugin({ stripDynamic: false })],
+      build: {
+        outDir: path.join(tmpDir, "dist-keep"),
+        emptyOutDir: true,
+        minify: false,
+      },
+    });
+    const keepHtml = fs.readFileSync(path.join(tmpDir, "dist-keep/index.html"), "utf8");
+    assert.ok(keepHtml.includes("__RESPO_EXTRACTED_STYLES__"), "stripDynamic: false should inject __RESPO_EXTRACTED_STYLES__");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

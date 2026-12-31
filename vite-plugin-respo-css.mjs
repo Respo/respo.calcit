@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 
 const LAYER_ORDER_CSS = "@layer respo.reset, respo.tokens, respo.ui, respo.widgets, respo.app;";
 
@@ -9,6 +8,9 @@ const STATIC_STYLE_CALL_RE =
 
 const DYNAMIC_STYLE_CALL_RE =
   /(?:\b[\w$]*__)?create_(?:layered_)?style(?:\$bang|_\$x_)\(/;
+
+const DYNAMIC_STYLE_CALL_START_RE =
+  /(?:\b[\w$]+\.)?(?:\b[\w$]*__)?create_(?:layered_)?style(?:\$bang|_\$x_)\(\s*("(?:[^"\\]|\\.)*")\s*,/g;
 
 /**
  * Pure transform helper: extracts `create_static_style$bang(name, css)` calls
@@ -34,6 +36,159 @@ export function extractStaticStylesFromCode(code) {
     return full;
   });
   return { code: transformed, entries };
+}
+
+/**
+ * Scan forward from an opening `(` at `openParenIdx` using a JS-lexer-aware
+ * balanced parenthesis counter (respecting string literals, template literals
+ * including `${...}` expressions, line comments, and block comments).
+ * Returns the index of the matching `)` or `-1` if unbalanced.
+ */
+function findMatchingParen(code, openParenIdx) {
+  let depth = 0;
+  const len = code.length;
+  let i = openParenIdx;
+
+  while (i < len) {
+    const ch = code[i];
+
+    // Single-quoted or double-quoted string
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      i += 1;
+      while (i < len) {
+        if (code[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (code[i] === quote) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    // Template literal (may contain nested `${ ... }`)
+    if (ch === "`") {
+      i += 1;
+      while (i < len) {
+        if (code[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (code[i] === "`") {
+          i += 1;
+          break;
+        }
+        if (code[i] === "$" && code[i + 1] === "{") {
+          i += 2;
+          let braceDepth = 1;
+          while (i < len && braceDepth > 0) {
+            const inner = code[i];
+            if (inner === '"' || inner === "'") {
+              const q = inner;
+              i += 1;
+              while (i < len) {
+                if (code[i] === "\\") {
+                  i += 2;
+                  continue;
+                }
+                if (code[i] === q) {
+                  i += 1;
+                  break;
+                }
+                i += 1;
+              }
+              continue;
+            }
+            if (inner === "{") braceDepth += 1;
+            else if (inner === "}") braceDepth -= 1;
+            i += 1;
+          }
+          continue;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    // Line comment
+    if (ch === "/" && code[i + 1] === "/") {
+      i += 2;
+      while (i < len && code[i] !== "\n") i += 1;
+      continue;
+    }
+
+    // Block comment
+    if (ch === "/" && code[i + 1] === "*") {
+      i += 2;
+      while (i < len && !(code[i] === "*" && code[i + 1] === "/")) i += 1;
+      i += 2;
+      continue;
+    }
+
+    if (ch === "(") {
+      depth += 1;
+    } else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+    i += 1;
+  }
+
+  return -1;
+}
+
+/**
+ * Pure helper: replaces harvested `create_layered_style$bang("name", ...)` /
+ * `create_style$bang("name", ...)` calls with plain `"name"` string literals
+ * so dynamic style rule maps are completely eliminated from JS bundles.
+ */
+export function stripHarvestedDynamicStylesFromCode(code, harvestedNames) {
+  const strippedNames = new Set();
+  if (!harvestedNames || harvestedNames.size === 0 || !code.includes("create_")) {
+    return { code, strippedNames };
+  }
+
+  DYNAMIC_STYLE_CALL_START_RE.lastIndex = 0;
+  let out = "";
+  let cursor = 0;
+  let match;
+
+  while ((match = DYNAMIC_STYLE_CALL_START_RE.exec(code)) !== null) {
+    const startIdx = match.index;
+    if (startIdx < cursor) continue;
+
+    let styleName;
+    try {
+      styleName = JSON.parse(match[1]);
+    } catch {
+      continue;
+    }
+    if (typeof styleName !== "string" || !harvestedNames.has(styleName)) {
+      continue;
+    }
+
+    const openParenIdx = code.indexOf("(", startIdx);
+    if (openParenIdx === -1) continue;
+
+    const closeParenIdx = findMatchingParen(code, openParenIdx);
+    if (closeParenIdx === -1) continue;
+
+    out += code.slice(cursor, startIdx) + JSON.stringify(styleName);
+    cursor = closeParenIdx + 1;
+    strippedNames.add(styleName);
+    DYNAMIC_STYLE_CALL_START_RE.lastIndex = cursor;
+  }
+
+  if (strippedNames.size === 0) {
+    return { code, strippedNames };
+  }
+
+  out += code.slice(cursor);
+  return { code: out, strippedNames };
 }
 
 /**
@@ -100,14 +255,17 @@ export function harvestDynamicStylesInNode(respoCssModulePath, modulePaths) {
  * during `vite build`. In dev (`vite serve`), it is a no-op so HMR works normally.
  *
  * Options:
- * - `harvestDynamic` (default `true`): also evaluate dynamic `create-layered-style!`
+ * - `harvestDynamic` (default `true`): evaluate dynamic `create-layered-style!`
  *   modules (e.g. token-driven styles) in Node during build and include them in the
- *   extracted CSS asset, injecting `globalThis.__RESPO_EXTRACTED_STYLES__` so the
- *   browser skips duplicate runtime injection.
+ *   extracted CSS asset.
+ * - `stripDynamic` (default `true`): also replace harvested `create_layered_style$bang`
+ *   calls in output JS chunks with plain class name strings so rule-map builders are
+ *   eliminated from production JS bundles.
  * - `fileNamePrefix` (default `"assets/respo"`): output asset path prefix.
  */
 export function respoCssPlugin(options = {}) {
   const harvestDynamic = options.harvestDynamic !== false;
+  const stripDynamic = options.stripDynamic !== false;
   const fileNamePrefix = options.fileNamePrefix || "assets/respo";
 
   let isBuild = false;
@@ -115,8 +273,26 @@ export function respoCssPlugin(options = {}) {
   let respoCssModulePath = null;
   let emittedFileName = null;
   let preloadedDynamicMap = null;
+  let harvestedOnce = false;
   const staticExtracted = new Map();
+  const harvestedDynamic = new Map();
+  const strippedDynamicNames = new Set();
   const dynamicModules = new Set();
+
+  function ensureDynamicHarvested() {
+    if (harvestedOnce) return;
+    harvestedOnce = true;
+    if (!harvestDynamic || !respoCssModulePath || dynamicModules.size === 0) return;
+    const harvested = harvestDynamicStylesInNode(
+      respoCssModulePath,
+      Array.from(dynamicModules)
+    );
+    for (const [name, css] of harvested) {
+      if (!staticExtracted.has(name)) {
+        harvestedDynamic.set(name, css);
+      }
+    }
+  }
 
   return {
     name: "vite-plugin-respo-css",
@@ -132,10 +308,13 @@ export function respoCssPlugin(options = {}) {
 
     buildStart() {
       staticExtracted.clear();
+      harvestedDynamic.clear();
+      strippedDynamicNames.clear();
       dynamicModules.clear();
       respoCssModulePath = null;
       emittedFileName = null;
       preloadedDynamicMap = null;
+      harvestedOnce = false;
     },
 
     transform(code, id) {
@@ -165,22 +344,37 @@ export function respoCssPlugin(options = {}) {
       };
     },
 
+    renderChunk(code) {
+      if (!isBuild || !stripDynamic) return null;
+      ensureDynamicHarvested();
+      if (harvestedDynamic.size === 0) return null;
+
+      const { code: stripped, strippedNames } = stripHarvestedDynamicStylesFromCode(
+        code,
+        harvestedDynamic
+      );
+      if (strippedNames.size === 0) return null;
+
+      for (const name of strippedNames) {
+        strippedDynamicNames.add(name);
+      }
+      return {
+        code: stripped,
+        map: null,
+      };
+    },
+
     generateBundle() {
       if (!isBuild) return;
+      ensureDynamicHarvested();
 
       const allStyles = new Map();
-      const dynamicNames = {};
+      const unstrippedDynamic = {};
 
-      if (harvestDynamic && respoCssModulePath && dynamicModules.size > 0) {
-        const harvested = harvestDynamicStylesInNode(
-          respoCssModulePath,
-          Array.from(dynamicModules)
-        );
-        for (const [name, css] of harvested) {
-          if (!staticExtracted.has(name)) {
-            allStyles.set(name, css);
-            dynamicNames[name] = 1;
-          }
+      for (const [name, css] of harvestedDynamic.entries()) {
+        allStyles.set(name, css);
+        if (!strippedDynamicNames.has(name)) {
+          unstrippedDynamic[name] = 1;
         }
       }
 
@@ -194,7 +388,7 @@ export function respoCssPlugin(options = {}) {
       const combinedCss = blocks.join("\n\n") + "\n";
       const hash = createHash("sha256").update(combinedCss).digest("hex").slice(0, 8);
       emittedFileName = `${fileNamePrefix}-${hash}.css`;
-      preloadedDynamicMap = Object.keys(dynamicNames).length > 0 ? dynamicNames : null;
+      preloadedDynamicMap = Object.keys(unstrippedDynamic).length > 0 ? unstrippedDynamic : null;
 
       this.emitFile({
         type: "asset",
