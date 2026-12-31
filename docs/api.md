@@ -21,7 +21,8 @@ entry_for:
 
 - [← Back to README](../README.md)
 - [Beginner Guide](beginner-guide.md)
-- [🤖 Respo-Agent Guide](Respo-Agent.md) - For LLM development
+- [🤖 Respo-Agent Guide (On-Demand Topic Index)](Respo-Agent.md#quick-lookup-index) - For LLM development
+- [Browser Debugging & DevTools](guide/debugging.md)
 - [Guide Topics](guide/)
 - [CLI Tools Reference](../Agents.md)
 
@@ -38,6 +39,7 @@ calcit query def respo.render.html/make-string
 
 The type contract of each public API (which positions are precise and which stay open on purpose) is collected in [公共 API 的类型契约](guide/api-types.md).
 Error handling (`Result`-based `try-render!`, structured `RespoError`, compile-time checks, and DOM patch diagnostics) is documented in [错误诊断与调试指南](guide/error-diagnostics.md).
+Browser live inspection (`window.__RESPO_DEBUG__`, render telemetry, live tracing, Vite source maps) is documented in [Browser Debugging & DevTools](guide/debugging.md).
 
 ### User APIs
 
@@ -73,15 +75,19 @@ Error handling (`Result`-based `try-render!`, structured `RespoError`, compile-t
 |                      | `effect-on-update` |
 |                      | `effect-on-unmount` |
 |                      | `effect-watch`    |
-|                      | `error-boundary`  |
+|                      | `error-boundary` `comp-error-boundary` |
+|                      | `create-context` `with-context` `use-context` |
+|                      | `create-portal` `comp-portal` |
+|                      | `format-vdom-tree` `get-render-stats` `RenderStats` |
+|                      | `set-debug-trace!` `*debug-trace?` `install-devtools-hook!` |
 |                      | `make-render-scheduler` |
 |                      | `>>`              |
 |                      | `pick-state` `state-cursor` |
 |                      | `event-value` `event-checked?` `keyboard-info` |
 | `respo.cursor`       | `empty-states` `update-states-tree` `update-state-map` `update-state-tree` `get-state-at` |
-| `respo.dom`          | `window-scroll-y` `document-scroll-height` `window-inner-height` `window-scroll-to-top!` |
-| `respo.resource`     | `resource-idle` `resource-reducer` `load-resource!` |
-| `respo.schema`       | `RespoError` `format-coord` `format-respo-error` |
+| `respo.dom`          | `window-scroll-y` `document-scroll-height` `window-inner-height` `window-scroll-to-top!` `start-view-transition!` |
+| `respo.resource`     | `resource-idle` `resource-reducer` `load-resource!` `comp-resource-boundary` |
+| `respo.schema`       | `RespoError` `ErrorBoundaryInfo` `dev?` `format-coord` `format-respo-error` |
 | `respo.comp.space`   | `comp-space` `=<` `space-x` `space-y` |
 | `respo.comp.inspect` | `comp-inspect`    |
 | `respo.render.html`  | `make-string`     |

@@ -82,6 +82,10 @@ const {
   create_context,
   with_context,
   use_context,
+  format_vdom_tree,
+  get_render_stats,
+  set_debug_trace_$x_,
+  install_devtools_hook_$x_,
 } = await import('../js-out/respo.core.mjs');
 const { start_view_transition_$x_ } = await import('../js-out/respo.dom.mjs');
 const { replace_prop, rm_prop, apply_dom_changes } = await import('../js-out/respo.render.patch.mjs');
@@ -569,6 +573,87 @@ test('use-clipboard .copy! sets .copied? only on async Promise resolution and wa
     console.warn = origWarn;
     if (savedNav === undefined) delete globalThis.navigator;
     else Object.defineProperty(globalThis, 'navigator', { configurable: true, value: savedNav });
+  }
+});
+
+test('render telemetry, live trace logging, format-vdom-tree, and window.__RESPO_DEBUG__ work end-to-end', () => {
+  resetMount();
+  install_devtools_hook_$x_();
+  assert.ok(globalThis.__RESPO_DEBUG__, 'Expected globalThis.__RESPO_DEBUG__ to be installed');
+  assert.equal(Object.isFrozen(globalThis.__RESPO_DEBUG__), true);
+
+  const debugLogs = [];
+  const infoLogs = [];
+  const logLogs = [];
+  const origDebug = console.debug;
+  const origInfo = console.info;
+  const origLog = console.log;
+  console.debug = (...args) => debugLogs.push(args.join(' '));
+  console.info = (...args) => infoLogs.push(args.join(' '));
+  console.log = (...args) => logLogs.push(args.join(' '));
+
+  try {
+    const beforeStats = get_render_stats();
+    const mount = new ElementHost('main');
+    let clicked = 0;
+
+    // Enable live trace via DevTools hook
+    assert.equal(globalThis.__RESPO_DEBUG__.trace(true), true);
+    assert.match(infoLogs[0], /\[Respo Trace\] enabled/);
+
+    const buildTree = label =>
+      wrapComp(
+        'debug-app',
+        el(
+          'div',
+          { id: 'box' },
+          el('button', {
+            'inner-text': label,
+            'on-click': () => {
+              clicked++;
+            },
+          }),
+        ),
+      );
+
+    render_$x_(mount, buildTree('First'), () => {});
+    const afterMount = get_render_stats();
+    assert.equal(afterMount['render-count'], beforeStats['render-count'] + 1);
+    assert.ok(afterMount['last-duration-ms'] >= 0);
+    assert.ok(debugLogs.some(line => line.includes('[Respo Trace] render #')));
+
+    // Trigger DOM event and check [Respo Event] trace log
+    const btn = mount.firstElementChild.firstElementChild;
+    btn.dispatchEvent(new Event('click'));
+    assert.equal(clicked, 1);
+    assert.ok(debugLogs.some(line => line.includes('[Respo Event] :click @')));
+
+    // Rerender with updated label
+    render_$x_(mount, buildTree('Second'), () => {});
+    const afterRerender = get_render_stats();
+    assert.equal(afterRerender['render-count'], afterMount['render-count'] + 1);
+    assert.ok(afterRerender['last-patch-count'] >= 1);
+
+    // Inspect DevTools .stats() and .tree()
+    const dtStats = globalThis.__RESPO_DEBUG__.stats();
+    assert.equal(dtStats.renderCount, afterRerender['render-count']);
+    assert.equal(dtStats.lastPatchCount, afterRerender['last-patch-count']);
+    assert.equal(dtStats.traceEnabled, true);
+
+    const treeText = globalThis.__RESPO_DEBUG__.tree();
+    assert.match(treeText, /<Component :debug-app>/);
+    assert.match(treeText, /<div>/);
+    assert.match(treeText, /\[0\] <button>/);
+
+    // Disable trace cleanly
+    assert.equal(globalThis.__RESPO_DEBUG__.trace(false), false);
+    assert.equal(globalThis.__RESPO_DEBUG__.stats().traceEnabled, false);
+  } finally {
+    set_debug_trace_$x_(false);
+    console.debug = origDebug;
+    console.info = origInfo;
+    console.log = origLog;
+    resetMount();
   }
 });
 

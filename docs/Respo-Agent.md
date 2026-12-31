@@ -14,494 +14,138 @@ entry_for:
 
 # Respo Development Guide for LLM Agents
 
-**🤖 This guide is specifically designed for LLM agents to develop, debug, and maintain Respo applications.**
+**Scannable on-demand reference for LLM agents building and debugging Respo `0.22.x` apps.**
 
-📚 **Related Documentation**:
+## Quick Lookup Index
 
-- [← Back to README](../README.md)
-- [Beginner Guide](./beginner-guide.md)
-- [Polymorphic Hooks Guide](./guide/hooks.md)
-- [CLI Tools Reference](../Agents.md)
-- [API Reference](./api.md)
+Read only the section or guide matching your current task:
 
----
-
-## Project Structure
-
-The Respo project is a virtual DOM library written in Calcit-js, containing:
-
-- **Source Snapshot**: `calcit.cirru`, edited through `calcit edit` / `calcit tree`
-- **Generated JavaScript**: `js-out/`, produced by `calcit js`; do not commit it
-- **Namespaces**: inspect the current project with `calcit query ns`
-- **Version**: read the module metadata with `caps version get`
-- **Testing**: `calcit test` definition-attached tests and a JS-target smoke suite; no external test module
-
-### Core Namespace Organization
-
-**User-facing APIs** (what you typically use):
-
-- `respo.core` - Core APIs: defcomp, div, render-with!, memo-comp-by, clear-cache!, etc.
-- `respo.hooks` - Polymorphic Hooks & DOM Behaviors: `use-state`, `use-toggle`, `use-disclosure`, `use-ref`, `use-scroll`, `use-window-scroll`, `bind-states-op`, `bind-states-value-op`, `on-toggle-click`, `on-input-slot`, `make-hook-sandbox`, and traits (`RespoPlugin`, `DomBehavior`, `Scrollable`, `OverlayOps`)
-- `respo.resource` - Immutable async resource actions and reducer
-- `respo.comp.space` - Utility component comp-space (=<)
-- `respo.comp.inspect` - Debugging component comp-inspect
-- `respo.render.html` - HTML generation: make-string, make-html
-
-**Application layer** (in example app):
-
-- `respo.app.core` - Main application logic (\*store, dispatch!, render-app!)
-- `respo.app.schema` - Data structures and schemas
-- `respo.app.updater` - State management and updates
-- `respo.app.comp.*` - Application components (container, task, todolist, wrap, zero)
-- `respo.app.style.widget` - Application styles
-
-**Rendering and internal** (low-level):
-
-- `respo.render.diff` - Find differences between virtual DOM trees
-- `respo.render.dom` - DOM element creation and manipulation
-- `respo.render.effect` - Component lifecycle effects
-- `respo.render.patch` - Apply DOM patches
-- `respo.controller.client` - Client-side state management (activate-instance!, patch-instance!, send-to-component!)
-- `respo.controller.resolve` - Event handling and resolution (build-deliver-event)
-
-**Utilities**:
-
-- `respo.util.dom` - DOM utilities
-- `respo.util.format` - Element formatting (purify-element, mute-element)
-- `respo.util.list` - List utilities (map-with-idx)
-- `respo.util.detect` - Type detection (component?, element?, effect?)
-- `respo.css` - CSS utilities
-- `respo.cursor` - Cursor management for nested states
+| Task | Jump To / File |
+| --- | --- |
+| Writing a component, `defcomp`, `memo-comp-by`, `:features` | [§1 Components & Memoization](#1-components--memoization) · [guide/render-list.md](./guide/render-list.md) |
+| Styling, `defstyle` nesting, CSSOM `--*` vars, `!important` | [§2 Styling & CSS Variables](#2-styling--css-variables) · [guide/styles.md](./guide/styles.md) |
+| DOM props, `aria-*` / `data-*`, `<select :value>`, cursor | [§3 DOM Props, ARIA & Forms](#3-dom-props-aria--forms) · [guide/dom-properties.md](./guide/dom-properties.md) |
+| Events, `addEventListener`, IME `:is-composing?`, listeners | [§4 Events & IME](#4-events--ime) · [guide/dom-events.md](./guide/dom-events.md) |
+| State, `>>`, `pick-state`, Hooks, Typed Dispatch | [§5 State, Hooks & Typed Dispatch](#5-state-hooks--typed-dispatch) · [guide/hooks.md](./guide/hooks.md) · [guide/type-slots.md](./guide/type-slots.md) |
+| Context, Portal, ErrorBoundary, ResourceBoundary, ViewTransition | [§6 Context, Portals, Boundaries & Transitions](#6-context-portals-boundaries--transitions) · [guide/common-primitives.md](./guide/common-primitives.md) |
+| Debugging, `__RESPO_DEBUG__`, tracing, DevTools, pitfalls | [§7 Debugging & DevTools](#7-debugging--devtools) · [guide/debugging.md](./guide/debugging.md) · [guide/error-diagnostics.md](./guide/error-diagnostics.md) |
+| Calcit CLI editing, querying, verification | [§8 CLI Workflow & Hard Rules](#8-cli-workflow--hard-rules) · [../Agents.md](../Agents.md) · [api.md](./api.md) |
 
 ---
 
-## Essential Calcit CLI Commands for Development
+## 1. Components & Memoization
 
-CLI 套件完整参考见 `calcit docs agents --full`。以下只列出 Respo 开发中高频使用的命令。
-
-### 探索与定位
-
-```bash
-calcit query ns                            # 列出命名空间
-calcit query ns respo.core                 # 阅读命名空间详情
-calcit query defs respo.core               # 列出定义
-calcit query peek 'respo.core/render!'     # 轻量签名预览
-calcit query def 'respo.core/render!'      # 完整定义
-calcit query find render!                  # 全局搜索
-calcit query usages 'respo.core/render!'   # 查找引用
-```
-
-### 结构化编辑
-
-```bash
-# 看结构
-calcit tree show 'respo.app.updater/updater' --path  --depth 1
-calcit tree show 'respo.app.updater/updater' --path @2 --depth 1
-
-# 改内容（--code 自动识别 JSON vs Cirru）
-calcit tree replace 'respo.app.updater/updater' --path @2.1.0 --code '["fn", ["x"], "x"]'
-
-# 定义操作
-calcit edit def 'respo.demo/greet' --code '["defn", "greet", ["name"], ["println", "|Hello", "name"]]'
-calcit edit imports respo.demo --code '[["respo.core", ":refer", ["div", "span"]]]'
-calcit edit rm-def 'respo.demo/old-fn'
-```
-
-### 项目配置
-
-```bash
-calcit config show
-calcit config version "0.16.22"
-calcit config init-fn "respo.main/main!"
-```
-
-### 架构探索
-
-```bash
-# 调用图分析
-calcit analyze call-graph --root 'respo.app.core/render-app!' --ns-prefix respo.app. --max-depth 3
-
-# 模式搜索
-calcit query search-expr '>> states'
-calcit query search-expr ':: :states'
-calcit query search-expr 'fn (e d!)'
-```
-
----
-
-## Development Workflow for LLM Agents
-
-CLI 命令的详细用法见 `calcit docs agents --full`。以下是 Respo 开发常用的工作流模板：
-
-```bash
-# 1. 探索
-calcit query ns 'respo.app.updater'
-calcit query usages 'respo.core/render!'
-
-# 2. 定位 → 修改 → 验证
-calcit tree show 'respo.app.updater/updater' --path  --depth 1
-calcit tree replace 'namespace/function-name' --path @2.1.0 --code '["new", "code"]'
-calcit tree show 'namespace/function-name' --path @2.1
-
-# 3. 编译与运行
-calcit --check-only
-calcit js --check-only
-calcit
-calcit --watch
-
-# 4. 排错
-calcit query error
-calcit query find problem-symbol
-calcit query def 'namespace/definition'
-```
-
----
-
-## Common Patterns and Best Practices
-
-### 1. Component Definition Pattern
-
-**Cirru (Read):**
+- Define components with `defcomp`; mount/update with `render!` or `render-with!`.
+- Standard `render!` automatically commits `memo-comp-by` / `memo-value-by` frames and prunes unused keys each render; failed `try-render!` aborts staged memo entries without corrupting the cache.
+- **Effect feature propagation (`:features :io :state`)**: When a `defcomp` uses stateful/IO APIs (e.g. `create-portal`, `comp-error-boundary`, `use-context`, `with-context`), declare `:features :io :state` (and `:js-ffi` if needed) on its schema. `memo-comp-by` uses `:features :pass`, so caller features propagate transparently without wrapper boilerplate.
+- Call `clear-cache!` inside `reload!` during hot reload.
 
 ```cirru.no-run
-; ns app.demo
-  :require
-    respo.core :refer $ defcomp div <>
+; ns app.demo $ :require
+  respo.core :refer $ defcomp div <> list-> memo-comp-by >>
 
 let
-    comp-name $ fn (param1 param2)
-      respo.core/div
-        {} $ :class-name "|component-name"
-        respo.core/<> "|Content"
+    comp-row $ fn (label)
+      respo.core/div ({} (:class-name |row)) (respo.core/<> label)
+  respo.core/div ({}) (comp-row |hello)
 ```
 
-**JSON AST (Write - for `calcit edit`):**
-
-```json
-[
-  "defcomp",
-  "comp-name",
-  ["param1", "param2", "&", "options"],
-  [
-    "div",
-    ["{}", [":class-name", "|component-name"], [":style", "comp-style"]],
-    ["<>", "|Content"]
-  ]
-]
-```
-
-### 2. State Management Pattern
+Keyed list with `memo-comp-by`:
 
 ```cirru.no-check
-; Define store atom at app.core level
-defref *store $ {}
-  :states $ {}
-  :data $ {}
-
-; Create dispatcher
-defn dispatch! (op)
-  reset! *store (updater @*store op)
-
-; Updater function pattern
-defn updater (store op)
-  match op
-    (:action-name value) $
-      assoc store :data (process-action (:data store) value)
-    (:nested-action id op2) $
-      update-in store [:data :nested id] (process-nested op2)
-    _ store
-```
-
-### 3. Rendering Pattern
-
-```cirru.no-check
-; Initial render
-defn render-app! ()
-  render-with! mount-point
-    fn () $ comp-container @*store
-    , dispatch!
-
-; Watch for store changes
-add-watch! *store :changes $ fn (next previous)
-  render-app!
-
-; Hot reload with cache clearing
-defn reload! ()
-  remove-watch! *store :changes
-  add-watch! *store :changes $ fn (next previous)
-    render-app!
-  clear-cache!
-  render-app!
-```
-
-### 4. DOM Element Creation
-
-```cirru.no-check
-; Using predefined elements (defn wrappers for create-element)
-div $ {} (<> "text")
-button $ {} (<> "Click me")
-input $ {:value "|default"}
-span $ {:class-name "|style-name"} (<> "content")
-
-; Dynamic elements with create-element
-create-element :custom-tag $ {:prop-name "|value"}
-  <> "|child"
-
-; List rendering with list->
-list-> $ {}
-  :style $ {} (:display "|flex")
-  , $ {}
-    :a $ comp-item item-1
-    :b $ comp-item item-2
-    :c $ comp-item item-3
-```
-
-For keyed lists, call `memo-comp-by` while the tree builder passed to
-`render-with!` is running. It reuses the exact `Component` value when the component
-function, key, and all arguments are unchanged; this lets diffing stop immediately
-at that subtree. Keys not visited in the latest frame are pruned automatically.
-
-```cirru.no-check
-list->
-  {} (:class-name |task-list)
-  -> tasks .to-list .reverse $ map
+list-> ({} (:class-name |task-list))
+  -> tasks .to-list $ map
     fn (task)
-      let
-          task-id $ :id task
+      let ((task-id (:id task)))
         [] task-id $ memo-comp-by task-id comp-task (>> states task-id) task
 ```
 
-Use stable domain IDs as keys. A `nil` key deliberately bypasses memoization. Call
-`clear-cache!` during hot reload to clear Respo's managed component caches.
+---
 
-Applications do not need `memof` for component memoization. For the complete
-`render-with!` setup, cache semantics, and migration rules for `memof1-call-by`,
-`memof1-call`, and `memof1-as`, see
-[Render list: memoization and memof migration](guide/render-list.md#memoizing-components).
+## 2. Styling & CSS Variables
 
-For conditional rendering, keyed pair construction, derived-value memoization,
-lifecycle helpers, DOM refs, immutable resources, error boundaries, and render
-batching, follow [Common primitives](guide/common-primitives.md). These APIs keep
-application state in immutable store data and reserve effects for explicit external
-boundaries.
-
-### 5. Styling Pattern
-
-**A. Dynamic Inline Styles (Style Maps)**
+- **Constructable `CSSStyleSheet`**: On modern browsers, `respo.css` adopts a single shared `CSSStyleSheet` via `document.adoptedStyleSheets` instead of creating per-style `<style>` tags (falls back to `<style>` automatically; SSR reads `@*style-list-in-nodejs`).
+- **CSSOM `--*` custom properties & `!important`**: Both inline `:style` maps and `defstyle` support CSS custom properties (`:--accent "|#3b82f6"`) and `!important` declarations (`:color "|red !important"`), routed via `style.setProperty(name, val, priority)`.
+- **Multi-level `defstyle` nesting**: Selectors must be string leaves (`|&`, `|&:hover`, `"|& .child"`, `"|& > span:focus-visible"`); `'contained` wraps `@media` / `@container` rules.
 
 ```cirru.no-run
-; ns app.demo
+; ns app.styles $ :require
+  respo.css :refer $ defstyle
 
 let
-    style-container $ {}
-      :display "|flex"
-      :padding "|10px"
-      :background-color "|#f0f0f0"
-    style-for-state $ fn (state)
-      fn-type $ Fn Tag (-> (Map Tag String))
-      if (= state :active)
-        assoc style-container :background-color "|#3388ff"
-        , style-container
-  style-for-state :active
+    style-card $ respo.css/defstyle style-card $ {}
+      |& $ {}
+        :--card-bg "|#ffffff"
+        :background-color "|var(--card-bg)"
+        :padding "|12px 16px"
+      |&:hover $ {}
+        :--card-bg "|#f8fafc"
+      "|& .title" $ {}
+        :font-weight 600
+      |& $ {} ('contained "|@media (max-width: 600px)")
+        :padding "|8px 10px"
+  respo.core/div ({} (:class-name style-card)) (respo.core/<> |Card)
 ```
 
-```cirru.no-check
-; Merge styles
-let
-  base $ {} (:color "|black")
-  extended $ merge base $ {} (:font-size 14)
-  extended
-```
+---
 
-**B. Static CSS Styles with `defstyle` (Recommended for Performance)**
+## 3. DOM Props, ARIA & Forms
 
-`defstyle` is a macro that generates CSS classes and injects them into `<style>` tags. Use it for static styles that don't need runtime computation.
+- **`aria-*` / `data-*` & HTML attributes**: `aria-*` and `data-*` (including camelCase keys converted to kebab-case) plus `role`, `html-for` (`for`), `list`, `form`, `popover-target`, `tab-index` route through `setAttribute` / `removeAttribute`.
+- **Boolean property removal**: Removing `:disabled`, `:read-only`, `:required`, `:hidden`, `:checked` resets the DOM property to `false` (not `null`).
+- **`<select :value>`**: Respo mounts `<option>` children before applying `:value`, so the initial selected option matches reliably.
+- **Controlled `<input>` / `<textarea>` cursor preservation**: Updating `:value` on the focused input preserves `selectionStart` and `selectionEnd`.
 
 ```cirru.no-run
-; ns my.namespace
-  :require
-    respo.css :refer $ defstyle
-
-let
-    style-button $ respo.css/defstyle style-button $ {}
-      |& $ {} (:padding "|8px 16px") (:border-radius "|4px")
-        :background-color $ respo.util.format/hsl 200 80 50
-        :color "|white"
-    style-link $ respo.css/defstyle style-link $ {}
-      |& $ {} (:color "|blue") (:text-decoration :none)
-      |&:hover $ {} (:text-decoration :underline)
-    style-text $ respo.css/defstyle style-text $ {}
-      |& $ {} (:font-size "|14px") (:line-height "|1.6")
-      |&::before $ {} (:content "|\"→ \"")
-    style-responsive $ respo.css/defstyle style-responsive $ {}
-      |& $ {} (:font-family "|Avenir,Verdana")
-      |& $ {} ('contained "|@media only screen and (max-width: 600px)")
-        :background-color $ respo.util.format/hsl 0 0 90
-  respo.core/div
-    {} $ :class-name style-button
-    respo.core/<> "|Click Me"
-```
-
-**Key Points:**
-
-- `|&` refers to the current element (required)
-- Use string prefix `|` for CSS selectors like `|&:hover`, `|&::before`
-- `'contained` for media queries and container queries
-- `defstyle` generates unique class names automatically
-- Styles are injected into `<head>` before render
-- For SSR: read from `@*style-list-in-nodejs` to extract CSS
-
-**Testing Style to String Conversion:**
-
-```bash
-# Basic example (thread-first pipeline avoids bash escaping issues)
-calcit eval 'thread-first ({} (:display "|flex") (:color "|red") (:padding "|10px")) .to-list respo.render.dom/style->string println' --dep respo.calcit/
-# Output: padding:10px;color:red;display:flex;
-```
-
-**Notes:**
-
-- `--dep respo.calcit/` loads the module from `~/.config/calcit/modules/`
-- `thread-first` (or `->`) chains operations: create map → convert to list → style->string → print
-- Direct `ns/def` format to reference functions from loaded modules
-
-**Inline Style Object Format:**
-
-```cirru.no-check
-# Map format (key-value pairs)
-my-styles $ {}
-  :display "|flex"
-  :color "|red"
-  :padding "|10px"
-  :font-size "|14px"
-```
-
-### 6. Event Handling
-
-**DOM Event Handlers:**
-
-```cirru.no-check
-; Simple click handler
-div
+respo.core/div
   {}
-    :on-click $ fn (e dispatch!)
-      dispatch! $ :: :button-clicked
+    :role |region
+    :aria-label "|Search panel"
+    :data-testid |search-box
+  respo.core/input
+    {}
+      :value |hello
+      :read-only false
+```
 
-; Input with value tracking
+---
+
+## 4. Events & IME
+
+- **Modern `addEventListener` default**: Respo installs DOM listeners via `addEventListener` without global `stopPropagation()` (configure legacy behavior only via `configure-events!` before first render).
+- **IME composition**: `respo.schema/RespoEvent` exposes `:is-composing?` on keyboard events — guard Enter submission with `(not (:is-composing? e))` so CJK IME confirmation never submits prematurely.
+- **Typed helpers**: Use `event-value`, `event-checked?`, `keyboard-info` (`:key :code :ctrl? :meta? :alt? :shift?`), and `dispatch-fn` / `event-fn` for typed callbacks.
+- **Component listeners**: Include a `RespoListener` before the element in a `defcomp` body and trigger it with `respo.controller.client/send-to-component!`.
+
+```cirru.no-check
 input
   {}
-    :value "|current-value"
-    :on-input $ fn (e dispatch!)
-      ; event-value reads :value as a String, raises on other shapes
-      dispatch! $ :: :input-changed $ event-value e
-
-; Keyboard events
-div
-  {}
-    :on-keydown $ fn (e dispatch!)
-      ; keyboard-info returns respo.schema/KeyboardInfo: :key :code :ctrl? :meta? :alt? :shift?
-      when (= |Enter $ :key $ keyboard-info e)
-        dispatch! $ :: :submit-form
+    :value text
+    :on-input $ fn (e d!)
+      d! $ :: :set-text (event-value e)
+    :on-keydown $ fn (e d!)
+      when (and (= |Enter (:key (keyboard-info e))) (not (:is-composing? e)))
+        d! $ :: :submit
 ```
 
-**Component-Level Event Listeners:**
+---
 
-Components can define custom listeners that respond to events sent via `send-to-component!`. This is useful for global shortcuts, external triggers, or testing.
+## 5. State, Hooks & Typed Dispatch
 
-```cirru.no-check
-; Define a listener function that returns a RespoListener record
-defn on-keydown (cursor state)
-  %{} respo.schema/RespoListener (:name :on-keydown)
-    :handler $ fn (event dispatch!)
-      match event $
-        :keydown info
-        when
-          and
-            = |m $ :key info
-            :ctrl info
-          ; Handle Ctrl+M shortcut
-          dispatch! $ :: :states cursor
-            assoc state :message "|Shortcut triggered!"
-
-; Use listener in component by including it in the component body
-defcomp comp-with-listener (states data)
-  let
-      cursor $ state-cursor states
-      state $ pick-state states app.schema/FormState $ app.schema/FormState :message |
-    [] (on-keydown cursor state)  ; Add listener to component
-      div $ {}
-        <> $ :message state
-```
-
-**Triggering Component Listeners:**
-
-Use `send-to-component!` (from `respo.controller.client`) to programmatically send events to the component tree:
-
-```cirru.no-check
-; Send keyboard event to all listening components
-send-to-component! $ :: :keydown
-  {} $ :key "|m"
-    :ctrl true
-
-; Trigger from timer or external source
-js/window.setTimeout
-  fn ()
-    send-to-component! $ :: :custom-event
-      {} $ :data |some-value
-  , 1000
-
-; Useful for:
-; - Global keyboard shortcuts (Ctrl+S, Escape, etc.)
-; - WebSocket message handlers
-; - Timer-based triggers
-; - Testing component event handlers
-```
-
-### 7. Type Slot — Typed Dispatch with Enum Validation
-
-**Type slots** let the application choose the concrete `Op` enum accepted by Respo's `dispatch!` callbacks without passing a generic through every component API. The canonical, reusable guide is [Typed dispatch with type slots](./guide/type-slots.md); when Respo is installed, reopen it with:
-
-```bash
-calcit docs search 'typed dispatch' --module respo.calcit
-calcit docs read type-slots.md --full --module respo.calcit
-```
-
-Bind the slot in the configuration for every entry that builds Respo components:
-
-```bash
-calcit config set-type-slot :dispatch-op app.schema/Op
-calcit config set-type-slot --entry test :dispatch-op app.test-schema/TestOp
-calcit config type-slots
-```
-
-The path must be a full `namespace/definition`. Named entries are independent and do not inherit the default binding. No `bind-type` call or `with-type-slot` wrapper belongs in `main!`.
-
-`d!` 只接受一个当前 entry 的 Op 值。用 Op 构造器或者普通元组，局部状态写成
-`d! $ :: :states cursor state`，旧的 `d! cursor state` 和 `d! :tag` 已经移除：
-
-```cirru.no-check
-button $ {}
-  :on-click $ fn (e d!)
-    d! $ :: :toggle (:id task)
-```
-
-普通 `{}` props 里的内联回调目前不做检查；带 schema 或 `fn-type` 标注的回调会检查。
-传给带类型字段（例如组件选项里的 `:on-change`）的内联回调可以写成
-`dispatch-fn (value d!) ...`，宏会补上 `fn-type`，`d!` 按 Op 检查。
-迁移表和库组件的约定见 [dispatch 类型槽指南](./guide/type-slots.md)。
-
-### 8. Polymorphic Hooks & DOM Behaviors (`respo.hooks`)
-
-新代码和重构统一遵循 `respo.hooks` 的多态句柄与 Trait 约定，完整文档见 [Polymorphic Hooks Guide](./guide/hooks.md)：
-
-1. **根部绑定 `state-op` 一次，不再使用 `use-*-with`**：在应用根组件入口调用 `respo.hooks/bind-states-value-op`（Op 载荷为 `respo.schema/StateValue` 时免写 `fn-type`）或 `respo.hooks/bind-states-op`（或 Reel 项目使用 `reel.typed/bind-reel-states`），子组件通过 `>>` 自动继承；相同顶层构造器自动去重（O(1) 内存），不要再逐层传递 `use-*-with` 变体。
-2. **优先使用 typed Hooks 与零样板事件组合子**：用 `respo.hooks/use-state`（自动通过 `encode-hook-state` 将用户 `defstruct` 编码为运行期安全的 `StateValue` Map 并在 `pick-state` 自动还原）、`use-text-state`、`use-num-state`、`use-toggle`、`use-disclosure`、`use-ref` 管理局部状态，配合 `on-toggle-click`、`on-turn-on-click`、`on-turn-off-click`、`on-set-click`、`on-reset-click`、`on-input-slot` 省去事件回调 `fn-type` 样板；名义 Store updater 使用 `respo.cursor/empty-states` 与 `respo.cursor/update-states-tree` 直接返回 `respo.schema/States`。
-3. **优先用 `DomBehavior` + `DomProps` 链式组合或 `use-window-scroll`**：容器滚动使用 `use-scroll` 配合 `.attach-behavior` / `.chain-on` / `.chain-ref`；移动端整页 `window` 滚动使用 `use-window-scroll` 并在树中挂载 `(.ui scroll)`，两者都实现 `Scrollable`。
-4. **生态插件统一走 Trait 与名义 `*Options`**：在 `respo-alerts`（`alerts 0.15.0+`）、`respo-message`（`0.5.0+`）、`respo-value`（`0.8.0+`）、`respo-markdown`（`0.9.30+`）和 `form.calcit`（`0.1.0+`）中，统一通过 `.ui`（`RespoPlugin`）、`.open!` / `.close!` / `.toggle!`（`OverlayOps`）、`.ask!` 与名义 `*Options` Struct 交互，不拼裸 Map 选项。
-5. **用 `make-hook-sandbox` 编写纯 Native 无头 Hook 测试**：在 definition `:tests` 中通过 `respo.hooks/make-hook-sandbox`（或 `make-hook-sandbox-with`）直接测试 Hook 状态流转与派发次数；若仓库同时通过 JS Typed-IR 重放 `:tests`，给沙箱测试打上 `:sandbox` / `native-only` tag。
+- **Typed dispatch (`:dispatch-op`)**: Bind the entry's `Op` enum in config — never call `bind-type` in `main!`:
+  ```bash
+  calcit config set-type-slot :dispatch-op app.schema/Op
+  calcit config type-slots
+  ```
+  Always dispatch one `Op` value (e.g. `d! $ :: :states cursor next-state`).
+- **Polymorphic Hooks (`respo.hooks`)**:
+  - Bind once at root with `bind-states-value-op` or `bind-states-op`; children inherit automatically across `>>`.
+  - Use `use-state`, `use-toggle`, `use-disclosure`, `use-text-state`, `use-num-state`, `use-ref`, `use-scroll`, `use-window-scroll`, `use-clipboard`.
+  - Use zero-boilerplate event combinators: `on-toggle-click`, `on-turn-on-click`, `on-turn-off-click`, `on-set-click`, `on-reset-click`, `on-input-slot`.
+  - Test hooks headlessly in native `calcit test` with `make-hook-sandbox`.
 
 ```cirru
-ns app.demo $ :require
+ns app.hooks-demo $ :require
   respo.core :refer $ >>
   respo.schema :refer $ DomProps
   respo.hooks :refer $ make-hook-sandbox use-toggle use-scroll scroll-options
@@ -519,216 +163,115 @@ let
 
 ---
 
-## Debugging Common Issues
+## 6. Context, Portals, Boundaries & Transitions
 
-### Issue: Component not re-rendering
+### Scoped Context (`create-context` / `with-context` / `use-context`)
 
-**Diagnosis**:
+Synchronously provides a strongly-typed `RespoContext<T>` down a subtree and restores the previous value even if rendering throws:
 
-```bash
-# Check if render-app! is being called
-calcit query find render-app!
-calcit query usages 'respo.main/render-app!'
+```cirru
+ns app.ctx-demo $ :require
+  respo.core :refer $ create-context with-context use-context
 
-# Verify store watcher is set up
-calcit query def 'respo.app.core/dispatch!'
-calcit query def 'respo.main/main!'
+let
+    theme-ctx $ create-context |theme |light
+    observed $ with-context theme-ctx |dark
+      fn () (use-context theme-ctx)
+  assert= |dark observed
+  assert= |light (use-context theme-ctx)
 ```
 
-**Solution Pattern**:
+### Portals (`create-portal` / `comp-portal`)
+
+Mount a subtree into an external DOM container (e.g. `#modal-root` or `body`) while forwarding `*dispatch-fn` events and cleaning up automatically on unmount:
 
 ```cirru.no-check
-; Ensure watch is on *store
-add-watch! *store :changes $ fn (next previous)
-  render-app!
-
-; Ensure clear-cache! is called on reload
-defn reload! ()
-  remove-watch! *store :changes
-  clear-cache!
-  add-watch! *store :changes $ fn (next previous)
-    render-app!
-  render-app!
+comp-portal |#modal-root
+  div ({} (:class-name |modal))
+    button ({} (:on-click (fn (_e d!) (d! (:: :close-modal))))) (<> |Close)
 ```
 
-### Issue: State not updating
+### Error Boundary (`comp-error-boundary` & `ErrorBoundaryInfo`)
 
-**Diagnosis**:
-
-```bash
-# Check updater function logic
-calcit query def 'respo.app.updater/updater'
-
-# Verify dispatch! is calling updater correctly
-calcit query def 'respo.app.core/dispatch!'
-
-# Check the state path in component
-calcit query def 'respo.app.comp.container/comp-container'
-```
-
-**Solution Pattern**:
+Catches synchronous render errors, logs `[Respo ErrorBoundary <name>]` via `console.error`, and renders a fallback receiving `respo.schema/ErrorBoundaryInfo` (`:boundary`, `:message`):
 
 ```cirru.no-check
-; Verify native match patterns against the dispatched action
-match op
-  (:action-name params) $
-    ; Make sure return value is updated store
-    assoc store :data new-value
-  _ store  ; Default case needed!
-
-; Ensure dispatch! is called with one Op tuple whose variant the entry's Op declares
-dispatch! $ :: :action-name actual-value
+comp-error-boundary |billing-card
+  fn () (comp-billing-details store)
+  fn (info)
+    div ({} (:class-name |error-box))
+      <> $ str "|Failed in " (:boundary info) "|: " (:message info)
 ```
 
-### Issue: Component effects not triggering
+### Resource Boundary (`comp-resource-boundary`) & View Transitions (`start-view-transition!`)
 
-**Diagnosis**:
+Declaratively branch over `ResourceState<T, E>` (`idle`, `loading`, `failed`, `ready`):
 
-```bash
-# Check effect definition
-calcit query def 'respo.core/defeffect'  # macro documentation
+```cirru
+ns app.resource-demo $ :require
+  respo.core :refer $ div <>
+  respo.resource :refer $ resource-idle comp-resource-boundary
 
-# Find effect in component
-calcit query find my-effect
-calcit query usages 'respo.app.comp.task/my-effect'
+let
+    state $ resource-idle
+    node $ comp-resource-boundary state
+      fn () (div ({}) (<> |Idle))
+      fn () (div ({}) (<> |Loading...))
+      fn (err) (div ({}) (<> (str "|Err: " err)))
+      fn (val) (div ({}) (<> (str val)))
+  assert= :div (:name node)
 ```
 
-**Solution Pattern**:
+Wrap state updates or rerenders in `respo.dom/start-view-transition!` to use `document.startViewTransition` when supported (falling back synchronously otherwise):
 
 ```cirru.no-check
-; Effects must be first in component body
-defcomp comp-with-effect (props)
-  []
-    effect-name param1 param2  ; First!
-    div $ {}                   ; Then render
-      <> "|content"
-
-; Effect must match action lifecycle; bind at most (action el at-place?)
-; `el` is a typed respo.dom/DomElement (effects receive respo.schema/EffectParams)
-defeffect my-effect (initial-value)
-  (action element at-place?)
-  when (= action :mount)
-    do (println "|mounted")
-  when (= action :update)
-    do (println "|updated")
-```
-
-### Issue: Hot reload breaking state
-
-**Diagnosis**:
-
-```bash
-# Check reload! function
-calcit query def 'respo.main/reload!'
-
-# Verify clear-cache! is called
-calcit query usages 'respo.core/clear-cache!'
-```
-
-**Solution Pattern**:
-
-```cirru.no-check
-; clear-cache! must be called during reload
-defn reload! ()
-  remove-watch! *store :changes
-  clear-cache!  ; Critical!
-  add-watch! *store :changes $ fn (next previous)
-    render-app!
-  render-app!
+respo.dom/start-view-transition!
+  fn () (d! (:: :switch-tab :settings))
 ```
 
 ---
 
-## Modification Strategy: Safe Editing Guide
+## 7. Debugging & DevTools
 
-结构化编辑操作的完整参考见 `calcit docs agents --full`。修改前先执行：
+Full guide: [docs/guide/debugging.md](./guide/debugging.md).
 
-```bash
-calcit query ns namespace-name
-calcit query peek '<namespace/def>'
-calcit tree show '<namespace/def>' --path '' --depth 2
-calcit tree show '<namespace/def>' --path @2 --depth 2
-calcit tree replace '<namespace/def>' --path @2.1.0 --code 'quote |new-value'
-calcit tree show '<namespace/def>' --path @2.1  # 确认
-calcit --check-only
+- **`respo.schema/dev?` auto-detection**: Automatically `true` on `localhost` / `127.0.0.1` / `::1` / `*.localhost` or `?mode=dev`.
+- **Browser DevTools hook (`window.__RESPO_DEBUG__`)**: Installed automatically once on mount when `dev?` is `true` on `:js`:
+  - `window.__RESPO_DEBUG__.tree()` — prints & returns `format-vdom-tree` of `@*global-element`.
+  - `window.__RESPO_DEBUG__.stats()` — returns `{ renderCount, lastPatchCount, lastDurationMs, traceEnabled }`.
+  - `window.__RESPO_DEBUG__.trace(true)` — enables live `[Respo Trace]` render/patch timing and `[Respo Event]` dispatch logs without rebuilding.
+- **Calcit APIs**: `respo.core/format-vdom-tree`, `respo.core/get-render-stats` (`RenderStats`), `respo.core/set-debug-trace!`, `respo.core/*debug-trace?`, `respo.core/install-devtools-hook!`.
+
+```cirru
+ns app.debug-check $ :require
+  respo.core :refer $ div <> format-vdom-tree get-render-stats set-debug-trace!
+
+let
+    rendered $ format-vdom-tree (div ({}) (<> |hi)) 0
+    stats $ get-render-stats
+  assert= true $ .includes? rendered |<div>
+  assert= true $ >= (:render-count stats) 0
+  set-debug-trace! false
 ```
 
 ---
 
-## Testing and Validation
+## 8. CLI Workflow & Hard Rules
 
-详见 `calcit docs agents --full`。常用验证命令：
-
-```bash
-calcit --check-only           # 语法检查
-calcit js --check-only        # JS 编译检查
-calcit                        # 运行
-calcit query error            # 查看错误
-calcit query def 'respo.test.main/test-fn'
-```
-
----
-
-## Important Notes for LLM Agents
-
-### ⚠️ Critical Rules
-
-1. **NEVER directly edit `calcit.cirru`** — 使用 `calcit edit` 命令操作 AST
-2. **ALWAYS use relative paths** for documentation links
-3. **运行 `calcit --check-only` 验证语法**
-4. **修改后立即验证**：`calcit tree show` + `calcit --check-only`
-5. **优先 `calcit query peek`** 看签名，需要时再用 `calcit query def`
-
-### 🎯 Optimization Tips for Token Usage
-
-```bash
-calcit query peek 'respo.core/defcomp'              # 5-10 行签名
-calcit query def 'respo.app.updater/updater'        # 完整 AST
-calcit tree show 'ns/def' --path @2.1 --depth 1            # 浅层
-calcit tree show 'ns/def' --path @2.1 --depth 3            # 中层
-calcit query find my-function                       # 先搜再深入
-calcit query usages 'ns/def'
-```
-
-### 📖 Documentation Strategy
-
-When stuck, use these resources in order:
-
-1. This file (Respo-Agent.md) - you are here
-2. [README.md](../README.md) - Project overview and index
-3. [Beginner Guide](./beginner-guide.md) - Conceptual introduction
-4. [API Reference](./api.md) - Specific API documentation
-5. [Guide docs](./guide/) - Detailed topics
-6. `calcit docs api <keyword>` - Language documentation
-7. Project code itself: `calcit query ns <namespace>`
-
----
-
-## Quick Reference
-
-完整参考见 `calcit docs agents --full`。Respo 常用命令：
-
-```bash
-calcit query def 'respo.core/render!'
-calcit query usages 'respo.core/render!'
-calcit tree show 'ns/def' --path @2.1 --depth 1
-calcit edit def 'ns/def' --code '["defn", "func", [], "body"]'
-calcit tree replace 'ns/def' --path @2.1.0 --code 'quote |value'
-calcit --check-only
-```
-
-### File Paths in Documentation
-
-When referring to files from within `docs/`:
-
-- `./` - same directory
-- `../` - parent (docs/ to root)
-- `../../` - grandparent (for example from `docs/guide/` back to project root)
-
-Example from `docs/guide/server-rendering.md`:
-
-```markdown
-- [← Back to README](../../README.md)
-- [Beginner Guide](../beginner-guide.md)
-- [API Reference](../api.md)
-```
+1. **NEVER text-edit `calcit.cirru`** — always read `calcit docs agents --contract` first and use `calcit query` / `calcit edit` / `calcit tree`.
+2. **Inspect cheaply first**:
+   ```bash
+   calcit query ns
+   calcit query defs respo.core --signatures
+   calcit query def 'respo.core/render!' --summary
+   calcit query usages 'respo.core/render!'
+   calcit tree show 'ns/def' --path '' --depth 2
+   ```
+3. **Verify after edits**:
+   ```bash
+   calcit calcit.cirru --check-only
+   yarn check-framework-types
+   yarn test
+   yarn check-docs
+   ```
+4. **Documentation links**: Always use relative paths (`./guide/...`, `../README.md`). Validate Markdown Cirru blocks with `calcit calcit.cirru docs check-md <file> --dep ./` (mark non-runnable illustrations as `cirru.no-check`).

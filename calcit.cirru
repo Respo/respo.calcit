@@ -1104,20 +1104,24 @@
                 match target-listener-option
                   (:none) &unit
                   (:some target-listener)
-                    if
-                      &= (&get-calcit-backend) :js
-                      match
-                        try-js $ target-listener simple-event $ deref *dispatch-fn
-                        (:ok _) &unit
-                        (:err msg)
-                          let
-                              empty-n-coord $ assert-type ([]) (List Number)
-                              err $ respo.schema/RespoError :kind :event-handler-error :op event-name :coord coord :n-coord empty-n-coord :detail msg :hint "|An exception was thrown inside a Respo DOM event handler."
-                            js/console.error $ respo.schema/format-respo-error err
-                            raise msg
-                      &let
-                        _handled $ target-listener simple-event $ deref *dispatch-fn
-                        , &unit
+                    do
+                      when
+                        and @respo.schema/*debug-trace? $ &= (&get-calcit-backend) :js
+                        js/console.debug $ str "|[Respo Event] " event-name "| @ " $ respo.schema/format-coord coord
+                      if
+                        &= (&get-calcit-backend) :js
+                        match
+                          try-js $ target-listener simple-event $ deref *dispatch-fn
+                          (:ok _) &unit
+                          (:err msg)
+                            let
+                                empty-n-coord $ assert-type ([]) (List Number)
+                                err $ respo.schema/RespoError :kind :event-handler-error :op event-name :coord coord :n-coord empty-n-coord :detail msg :hint "|An exception was thrown inside a Respo DOM event handler."
+                              js/console.error $ respo.schema/format-respo-error err
+                              raise msg
+                        &let
+                          _handled $ target-listener simple-event $ deref *dispatch-fn
+                          , &unit
           :schema $ quote $ Fn
             Ref $ Option respo.schema/Component
             Ref $ Fn *dispatch-op (-> Unit) (:features :io :state)
@@ -1337,6 +1341,14 @@
               println changes
           :schema $ quote $ Ref
             Option $ Fn schema/Component schema/Component (List schema/DomPatch) (-> Unit)
+        '*debug-trace? $ %{} 'CodeEntry
+          :doc "|Ref controlling live render/patch/event tracing. Use set-debug-trace! or window.__RESPO_DEBUG__.trace(true) to toggle."
+          :code $ quote $ def *debug-trace? schema/*debug-trace?
+          :schema $ quote $ Ref Bool
+        '*devtools-installed? $ %{} 'CodeEntry
+          :code $ quote $ defref *devtools-installed? false
+          :schema $ quote $ Ref Bool
+          :tags $ #{} :internal
         '*dispatch-fn $ %{} 'CodeEntry
           :doc "|internal Ref storing the dispatch function. used to handle events and state updates throughout the application."
           :code $ quote $ defref *dispatch-fn
@@ -1362,6 +1374,10 @@
         '*portal-instances $ %{} 'CodeEntry
           :code $ quote $ defref *portal-instances ({})
           :schema $ quote $ Ref (Map String PortalInstance)
+        '*render-stats $ %{} 'CodeEntry
+          :code $ quote $ defref *render-stats (RenderStats :render-count 0 :last-patch-count 0 :last-duration-ms 0)
+          :schema $ quote $ Ref respo.core/RenderStats
+          :tags $ #{} :internal
         '*scheduler-test-tasks $ %{} 'CodeEntry
           :code $ quote $ defref *scheduler-test-tasks ([])
           :schema $ quote $ Ref
@@ -1484,6 +1500,10 @@
           :code $ quote $ defstruct PortalInstance (:selector String) (:wrapper dom/DomElement)
             :tree-ref $ Ref $ Option schema/Component
             :deliver-event $ Fn (List schema/CoordKey) Tag schema/RespoEvent $ -> Unit
+          :schema $ quote StructDef
+        'RenderStats $ %{} 'CodeEntry
+          :doc "|Snapshot of Respo render telemetry: total render count, last DOM patch count, and last render duration in milliseconds."
+          :code $ quote $ defstruct RenderStats (:render-count Number) (:last-patch-count Number) (:last-duration-ms Number)
           :schema $ quote StructDef
         'RespoContext $ %{} 'CodeEntry
           :doc "|Strongly-typed scoped render context created with create-context, provided with with-context, and read with use-context."
@@ -2930,6 +2950,84 @@
                         :features :js-ffi
                       , nil
               :tags $ #{} :unit
+        'format-vdom-tree $ %{} 'CodeEntry
+          :doc "|Pretty-print a Component or Element virtual DOM tree with component names, tag names, keys, and coordinate indentation."
+          :code $ quote $ defn format-vdom-tree (node depth) (format-vdom-tree-inner node depth |)
+          :schema $ quote $ Fn schema/NodeValue Number (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |formats-component-and-keyed-element-tree)
+            :code $ quote $ let
+                child $ div ({}) (<> |hello)
+                coord-el $ assoc child :coord $ Some ([] :app)
+                root $ schema/Component :name :app :effects ([]) :listeners ([]) :tree $ Some (schema/RenderNode :element coord-el)
+                out $ format-vdom-tree root 0
+              assert= true $ .includes? out "|<Component :app>"
+              assert= true $ .includes? out "|  <div @ app>"
+              assert= true $ .includes? out "|    [0] <span>"
+        'format-vdom-tree-inner $ %{} 'CodeEntry
+          :code $ quote $ defn format-vdom-tree-inner (node depth key-prefix)
+            let
+                indent $ foldl (range depth) | $ fn (acc _) (str acc "|  ")
+              match node
+                (schema/Component c)
+                  let
+                      header $ str indent key-prefix "|<Component :"
+                        to-string $ :name c
+                        , |>
+                    match (:tree c)
+                      (:none) (str header "| (empty)")
+                      (:some child-rn)
+                        let
+                            child-text $ match child-rn
+                              (:component sub-c)
+                                format-vdom-tree-inner sub-c (+ depth 1) |
+                              (:element sub-e)
+                                format-vdom-tree-inner sub-e (+ depth 1) |
+                          str header "|\n" child-text
+                (schema/Element e)
+                  let
+                      coord-text $ match (:coord e)
+                        (:none) |
+                        (:some c)
+                          if (empty? c) | $ str "| @ " $ schema/format-coord c
+                      header $ str indent key-prefix |<
+                        to-string $ :name e
+                        , coord-text |>
+                      child-lines $ foldl (:children e) ([])
+                        fn (acc pair)
+                          match (:node pair)
+                            (:none) acc
+                            (:some child-rn)
+                              let
+                                  k-str $ match (:key pair)
+                                    (Tag t)
+                                      str |: $ to-string t
+                                    (String s) s
+                                    (Number n) (to-string n)
+                                  prefix $ str |[ k-str "|] "
+                                  line $ match child-rn
+                                    (:component sub-c)
+                                      format-vdom-tree-inner sub-c (+ depth 1) prefix
+                                    (:element sub-e)
+                                      format-vdom-tree-inner sub-e (+ depth 1) prefix
+                                append acc line
+                    if (empty? child-lines) header $ str header "|\n" $ .join-string child-lines "|\n"
+          :schema $ quote $ Fn schema/NodeValue Number String (-> String)
+          :tags $ #{} :internal
+        'get-render-stats $ %{} 'CodeEntry
+          :doc "|Return the latest RenderStats snapshot (render-count, last-patch-count, last-duration-ms)."
+          :code $ quote $ defn get-render-stats () (deref *render-stats)
+          :schema $ quote $ Fn (-> respo.core/RenderStats) (:features :state)
+          :tests $ [] $ %{} 'TestEntry (:name |returns-updated-render-stats)
+            :code $ quote $ let
+                prev @*render-stats
+                before-count $ :render-count prev
+              record-render-stats! 5 12
+              let
+                  after $ get-render-stats
+                assert= (+ before-count 1) (:render-count after)
+                assert= 5 $ :last-patch-count after
+                assert= 12 $ :last-duration-ms after
+              reset! *render-stats prev
         'h1 $ %{} 'CodeEntry
           :code $ quote $ defmacro h1 (props & children)
             quasiquote $ respo.core/create-element :h1 ~props ~@children
@@ -2997,6 +3095,43 @@
                 [] ([] :placeholder |example) ([] :value |text)
                 :attrs node
             :tags $ #{} :regression :unit
+        'install-devtools-hook! $ %{} 'CodeEntry
+          :doc "|Install the read-only globalThis.__RESPO_DEBUG__ DevTools helper (tree, stats, trace) once on the JS backend."
+          :code $ quote $ defn install-devtools-hook! ()
+            when
+              and
+                &= (&get-calcit-backend) :js
+                not @*devtools-installed?
+              reset! *devtools-installed? true
+              let
+                  reflect $ shared/reflect-host
+                  debug-obj $ js-object
+                    :tree $ fn ()
+                      fn-type $ Fn (-> String) (:features :io :js-ffi :state)
+                      let
+                          text $ match @*global-element
+                            (:none) "|[Respo] No mounted tree"
+                            (:some root) (format-vdom-tree root 0)
+                        js/console.log text
+                        , text
+                    :stats $ fn ()
+                      fn-type $ Fn (-> JsObject) (:features :js-ffi :state)
+                      let
+                          s @*render-stats
+                        js-object
+                          :renderCount $ :render-count s
+                          :lastPatchCount $ :last-patch-count s
+                          :lastDurationMs $ :last-duration-ms s
+                          :traceEnabled @*debug-trace?
+                    :trace $ fn (flag)
+                      fn-type $ Fn Bool (-> Bool) (:features :io :js-ffi :state)
+                      set-debug-trace! flag
+                      js/console.info $ str "|[Respo Trace] " $ if flag |enabled |disabled
+                      , flag
+                  frozen-obj $ js/Object.freeze debug-obj
+                reflect .set js/globalThis |__RESPO_DEBUG__ frozen-obj
+              , &unit
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'keyboard-info $ %{} 'CodeEntry
           :doc "|Read :key, :code and the modifier flags (:ctrl? :meta? :alt? :shift?) from a keyboard event as a respo.schema/KeyboardInfo. Raises when a field is missing or has the wrong type."
           :code $ quote $ defn keyboard-info (e)
@@ -3587,6 +3722,19 @@
             Fn *dispatch-op (-> Unit) (:features :io :state)
             -> Unit
             :features :io :js-ffi :state
+        'record-render-stats! $ %{} 'CodeEntry
+          :code $ quote $ defn record-render-stats! (patch-count duration-ms)
+            let
+                prev @*render-stats
+                next-count $ + (:render-count prev) 1
+                next-stats $ RenderStats :render-count next-count :last-patch-count patch-count :last-duration-ms duration-ms
+              reset! *render-stats next-stats
+              when
+                and @*debug-trace? $ &= (&get-calcit-backend) :js
+                js/console.debug $ str "|[Respo Trace] render #" next-count "|: " patch-count "| patch(es) in " duration-ms |ms
+              , &unit
+          :schema $ quote $ Fn Number Number (-> Unit) (:features :io :js-ffi :state)
+          :tags $ #{} :internal
         'render! $ %{} 'CodeEntry
           :doc "|Synchronize a component tree to a mount target.\n\nThe first call mounts the app. Later calls diff against `*global-element` and patch the existing DOM. `dispatch!` is stored internally and used by generated event listeners to deliver action tuples.\n\nThe stored example wraps the call in a function so `check-examples` validates the public call shape without executing browser DOM effects."
           :code $ quote $ defn render! (target markup dispatch!)
@@ -3793,6 +3941,19 @@
             quasiquote $ respo.core/create-element :select ~props ~@children
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'set-debug-trace! $ %{} 'CodeEntry
+          :doc "|Enable or disable live console tracing for Respo renders, patches, and DOM events."
+          :code $ quote $ defn set-debug-trace! (enabled?) (reset! *debug-trace? enabled?) &unit
+          :schema $ quote $ Fn Bool (-> Unit) (:features :state)
+          :tests $ [] $ %{} 'TestEntry (:name |toggles-debug-trace-ref)
+            :code $ quote $ let
+                prev @*debug-trace?
+              set-debug-trace! true
+              assert= true @*debug-trace?
+              assert= true @schema/*debug-trace?
+              set-debug-trace! false
+              assert= false @*debug-trace?
+              set-debug-trace! prev
         'show $ %{} 'CodeEntry
           :doc "|Conditional rendering macro. Accepts one child and an optional fallback without introducing hidden component state. Without a fallback it yields an Option: `Option :some child` when the condition holds, `Option :none` otherwise. Element children and component bodies leave none out, so no implicit nil branch reaches the caller."
           :code $ quote $ defmacro show (condition & branches)
@@ -3981,8 +4142,10 @@
         'try-mount-app! $ %{} 'CodeEntry
           :doc "|Result-returning variant of mount-app! that rolls back *global-element if initial effect patching fails."
           :code $ quote $ defn try-mount-app! (target element *dispatch-fn)
-            when schema/dev? $ warn-mount-target-inline-style! target
+            when schema/dev? (warn-mount-target-inline-style! target) (install-devtools-hook!)
             let
+                trace-js? $ and @*debug-trace? $ &= (&get-calcit-backend) :js
+                start-ms $ if trace-js? (shared/now-ms) 0
                 deliver-event $ build-deliver-event *global-element *dispatch-fn
               activate-instance! element target deliver-event
               let
@@ -3990,7 +4153,14 @@
                     collect-mounting collect! ([]) ([]) element true
                 reset! *global-element $ Some element
                 match (try-patch-instance! changes target deliver-event)
-                  (:ok _) (Result :ok &unit)
+                  (:ok _)
+                    do
+                      let
+                          duration-ms $ if trace-js?
+                            - (shared/now-ms) start-ms
+                            , 0
+                        record-render-stats! (count changes) duration-ms
+                      Result :ok &unit
                   (:err err)
                     do
                       reset! *global-element $ assert-type None $ Option schema/Component
@@ -4046,6 +4216,8 @@
               (:some old-element)
                 if (identical? old-element element) (Result :ok &unit)
                   let
+                      trace-js? $ and @*debug-trace? $ &= (&get-calcit-backend) :js
+                      start-ms $ if trace-js? (shared/now-ms) 0
                       deliver-event $ build-deliver-event *global-element *dispatch-fn
                       changes-list $ collect-patches $ fn (collect!)
                         find-element-diffs collect! ([]) ([]) old-element element
@@ -4054,7 +4226,14 @@
                       (:some logger) (logger old-element element changes-list)
                     reset! *global-element $ Some element
                     match (try-patch-instance! changes-list target deliver-event)
-                      (:ok _) (Result :ok &unit)
+                      (:ok _)
+                        do
+                          let
+                              duration-ms $ if trace-js?
+                                - (shared/now-ms) start-ms
+                                , 0
+                            record-render-stats! (count changes-list) duration-ms
+                          Result :ok &unit
                       (:err err)
                         do
                           reset! *global-element $ Some old-element
@@ -13791,6 +13970,10 @@
             js-ffi.shared :as shared
     'respo.schema $ %{} 'FileEntry
       :defs $ {}
+        '*debug-trace? $ %{} 'CodeEntry
+          :doc "|Ref controlling live console tracing for Respo renders, patches, and DOM events."
+          :code $ quote $ defref *debug-trace? false
+          :schema $ quote $ Ref Bool
         '*dispatch-op $ %{} 'CodeEntry
           :code $ quote $ deftype-slot :dispatch-op
           :schema $ quote Dynamic

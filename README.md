@@ -492,7 +492,8 @@ This index helps LLM tools automatically fetch and reference documentation using
 ### Getting Started
 
 - [Beginner Guide](./docs/beginner-guide.md) - Introduction to Respo concepts and component definition
-- **[Respo-Agent Guide](./docs/Respo-Agent.md)** - 🤖 Detailed guide for LLM agents developing Respo apps (debugging, patterns, CLI tools)
+- **[Respo-Agent Guide (On-Demand Topic Index)](./docs/Respo-Agent.md#quick-lookup-index)** - 🤖 Scannable on-demand reference for LLM agents (`0.22.x` APIs, hooks, debugging, CLI workflow)
+- [Browser Debugging & DevTools](./docs/guide/debugging.md) - `window.__RESPO_DEBUG__`, live render/event tracing, Vite source maps, common pitfalls
 - [API Documentation Overview](./docs/api.md) - Quick reference for all APIs
 
 ### Guides and Concepts (see `docs/guide/`)
@@ -512,6 +513,8 @@ This index helps LLM tools automatically fetch and reference documentation using
 | Render Lists      | [docs/guide/render-list.md](docs/guide/render-list.md)             | Efficient list rendering                                   |
 | Renderer Upgrades | [docs/guide/upgrade.md](docs/guide/upgrade.md)                     | Internal patch protocol changes                            |
 | Common Primitives | [docs/guide/common-primitives.md](docs/guide/common-primitives.md) | Conditional UI, lifecycle, resources, errors, and batching |
+| Browser Debugging | [docs/guide/debugging.md](docs/guide/debugging.md)                 | `window.__RESPO_DEBUG__`, live tracing, DevTools & pitfalls |
+| Error Diagnostics | [docs/guide/error-diagnostics.md](docs/guide/error-diagnostics.md) | `try-render!`, `RespoError`, DOM patch diagnostics         |
 | Hot Swapping      | [docs/guide/hot-swapping.md](docs/guide/hot-swapping.md)           | Hot code reloading setup                                   |
 | Server Rendering  | [docs/guide/server-rendering.md](docs/guide/server-rendering.md)   | SSR capabilities                                           |
 | Pros and Cons     | [docs/guide/pros-and-cons.md](docs/guide/pros-and-cons.md)         | Framework comparison                                       |
