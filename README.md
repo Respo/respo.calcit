@@ -2,6 +2,17 @@
 
 在 <a href="https://repo.calcit-lang.org/calcit-viewer/?repo=Respo/respo.calcit" target="_blank" rel="noopener noreferrer">Calcit Viewer</a> 中在线浏览 `calcit.cirru` 源码。
 
+### 0.23.0 / Zero-Erasure Props Fast Path, Static `defstyle`, Root Event Delegation & React 19 Primitives
+
+0.23.0 是面向 `0.22.x` 的 100% 向后兼容次版本升级：
+
+- **`DomProps` 零擦除快路径与编译期 `{}` 字面量 Props 降级**：`respo.core/create-element-list` 与 `normalize-dom-props` 直接按 `DomProps` 字段匹配构造 `Element`（不再走 `try-struct->map` / `try-decode-map-as`）；`create-element` 宏在遇到静态 `Tag` 键的 `{}` 字面量时直接降级为 `respo.core/make-static-element`，并自动为 `:on-*` 内联 `(fn (e d!) ...)` 标注 `respo.schema/EventHandler`（无需手写 `event-fn` 即可获得完整的 `*dispatch-op` 类型检查）。
+- **编译期静态 `defstyle` 预渲染 (`respo.css/create-static-style!`)**：`defstyle` 规则为纯静态字面量时在宏展开阶段直接预渲染 CSS 字符串，模块加载时跳过运行期 `render-css-block`；引用变量或函数的动态规则保持走 `create-style!`。
+- **挂载容器级事件委托 (`ListenerMode :delegated`)**：通过 `configure-events!` 启用 `ListenerMode :delegated` 后，常见冒泡事件（`click`、`input`、`change`、`keydown`、`keyup`、`pointerdown`/`up`、`mousedown`/`up`、`submit`、`focusin`/`out`、`dblclick`、`contextmenu`）仅在挂载容器上注册单个根监听器，非冒泡与 passive 事件（`scroll`、`focus`、`blur`、`mouseenter`/`leave`、`wheel`、`touchstart`/`move`）继续使用直接 `addEventListener`。默认保持 `:add-event-listener`。
+- **退场动画 Presence 与异步 Action 原语**：
+  - `respo.hooks/use-presence` 与 `respo.hooks/comp-presence`：提供 `:mounted?`、`:phase`（`:entering`/`:open`/`:exiting`/`:closed`）、`:data-state`（`"open"`/`"closed"`）与 `.ui` 哨兵定时器清理，便于在卸载前平滑播放 CSS 退场动画。
+  - `respo.resource/ActionState`、`ActionEvent`、`action-idle`、`action-reducer`、`run-action!` 与 `use-action-state`：内置 `request-id` 过期响应防抖，并通过 `promise-settled!` 保证 UI 渲染异常不会被吞入 `:failed`。
+
 ### 0.21.0 / Polymorphic Hooks & DOM Behaviors (`respo.hooks`)
 
 0.21.0 新增多态 Hooks 与 DOM 行为组合模块 `respo.hooks`，保持既有 `defcomp`、`>>`、`pick-state`、`DomProps`、事件与渲染 API 完全兼容：

@@ -14,7 +14,7 @@ entry_for:
 
 # Respo Development Guide for LLM Agents
 
-**Scannable on-demand reference for LLM agents building and debugging Respo `0.22.x` apps.**
+**Scannable on-demand reference for LLM agents building and debugging Respo `0.23.x` apps.**
 
 ## Quick Lookup Index
 
@@ -65,6 +65,7 @@ list-> ({} (:class-name |task-list))
 ## 2. Styling & CSS Variables
 
 - **Constructable `CSSStyleSheet`**: On modern browsers, `respo.css` adopts a single shared `CSSStyleSheet` via `document.adoptedStyleSheets` instead of creating per-style `<style>` tags (falls back to `<style>` automatically; SSR reads `@*style-list-in-nodejs`).
+- **Compile-time static `defstyle` pre-rendering (0.23.0)**: When `defstyle` rules are purely static literals (nested `{}` maps with `Tag`/`String` keys and `String`/`Number`/`Tag` values), the macro pre-renders the CSS string at compile time and emits `respo.css/create-static-style!`, skipping runtime `render-css-block` at module load. Dynamic rules referencing variables or functions continue emitting `create-style!`.
 - **CSSOM `--*` custom properties & `!important`**: Both inline `:style` maps and `defstyle` support CSS custom properties (`:--accent "|#3b82f6"`) and `!important` declarations (`:color "|red !important"`), routed via `style.setProperty(name, val, priority)`.
 - **Multi-level `defstyle` nesting**: Selectors must be string leaves (`|&`, `|&:hover`, `"|& .child"`, `"|& > span:focus-visible"`); `'contained` wraps `@media` / `@container` rules.
 
@@ -91,6 +92,7 @@ let
 
 ## 3. DOM Props, ARIA & Forms
 
+- **`DomProps` fast path & compile-time `{}` literal lowering (0.23.0)**: Passing a `respo.schema/DomProps` struct constructs `Element` directly without `try-struct->map` or `try-decode-map-as`. Passing a syntactic `{}` literal with static `Tag` keys to `create-element` / `div` / `span` lowers at macro time to `respo.core/make-static-element` and automatically annotates inline `(fn (e d!) ...)` `:on-*` callbacks with `respo.schema/EventHandler` (`*dispatch-op` checking without needing `event-fn`).
 - **`aria-*` / `data-*` & HTML attributes**: `aria-*` and `data-*` (including camelCase keys converted to kebab-case) plus `role`, `html-for` (`for`), `list`, `form`, `popover-target`, `tab-index` route through `setAttribute` / `removeAttribute`.
 - **Boolean property removal**: Removing `:disabled`, `:read-only`, `:required`, `:hidden`, `:checked` resets the DOM property to `false` (not `null`).
 - **`<select :value>`**: Respo mounts `<option>` children before applying `:value`, so the initial selected option matches reliably.
@@ -112,7 +114,8 @@ respo.core/div
 
 ## 4. Events & IME
 
-- **Modern `addEventListener` default**: Respo installs DOM listeners via `addEventListener` without global `stopPropagation()` (configure legacy behavior only via `configure-events!` before first render).
+- **Modern `addEventListener` default & root event delegation (`ListenerMode :delegated`, 0.23.0)**: Respo defaults to `ListenerMode :add-event-listener` without global `stopPropagation()`. Opt into root-level event delegation before first render via `(configure-events! (EventConfig :stop-propagation? false :listener-mode (ListenerMode :delegated)))`: standard bubbling events (`click`, `input`, `change`, `keydown`, `keyup`, `pointerdown`, `pointerup`, `mousedown`, `mouseup`, `submit`, `focusin`, `focusout`, `dblclick`, `contextmenu`) attach a single listener on the mount root, while non-bubbling/passive events (`scroll`, `focus`, `blur`, `mouseenter`, `mouseleave`, `wheel`, `touchstart`, `touchmove`) remain direct listeners.
+- **Exit-animation presence & async actions (0.23.0)**: Use `respo.hooks/use-presence` (or `respo.hooks/comp-presence`) for smooth CSS exit transitions (`:mounted?`, `:phase` `:entering`/`:open`/`:exiting`/`:closed`, `:data-state` `"open"`/`"closed"`, `.ui` sentinel timer cleanup), and `respo.resource/ActionState` + `action-idle` / `action-reducer` / `run-action!` / `use-action-state` for stale-request-guarded async form/mutation actions backed by `promise-settled!`.
 - **IME composition**: `respo.schema/RespoEvent` exposes `:is-composing?` on keyboard events — guard Enter submission with `(not (:is-composing? e))` so CJK IME confirmation never submits prematurely.
 - **Typed helpers**: Use `event-value`, `event-checked?`, `keyboard-info` (`:key :code :ctrl? :meta? :alt? :shift?`), and `dispatch-fn` / `event-fn` for typed callbacks.
 - **Component listeners**: Include a `RespoListener` before the element in a `defcomp` body and trigger it with `respo.controller.client/send-to-component!`.

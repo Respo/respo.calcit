@@ -48,6 +48,7 @@ Browser live inspection (`window.__RESPO_DEBUG__`, render telemetry, live tracin
 | `respo.core`         | `defcomp`         |
 | `respo.hooks`        | `use-state` `use-toggle` `use-disclosure` `use-text-state` `use-num-state` |
 |                      | `use-ref` `clear-ephemeral-refs-under!` `use-scroll` `use-window-scroll` `scroll-options` |
+|                      | `use-presence` `comp-presence` `PresenceOps` `PresenceState` |
 |                      | `RespoPlugin` `DomBehavior` `Scrollable` `OverlayOps` `DomPropsChainOps` |
 |                      | `register-states-op!` `bind-states-op` `bind-states-value-op` `encode-hook-state` `dispatch-state!` `make-hook-sandbox` |
 |                      | `on-toggle-click` `on-turn-on-click` `on-turn-off-click` `on-set-click` `on-reset-click` `on-input-slot` |
@@ -86,8 +87,10 @@ Browser live inspection (`window.__RESPO_DEBUG__`, render telemetry, live tracin
 |                      | `event-value` `event-checked?` `keyboard-info` |
 | `respo.cursor`       | `empty-states` `update-states-tree` `update-state-map` `update-state-tree` `get-state-at` |
 | `respo.dom`          | `window-scroll-y` `document-scroll-height` `window-inner-height` `window-scroll-to-top!` `start-view-transition!` |
+| `respo.css`          | `defstyle` `create-style!` `create-static-style!` `render-css-block` |
 | `respo.resource`     | `resource-idle` `resource-reducer` `load-resource!` `comp-resource-boundary` |
-| `respo.schema`       | `RespoError` `ErrorBoundaryInfo` `dev?` `format-coord` `format-respo-error` |
+|                      | `ActionState` `ActionEvent` `action-idle` `action-reducer` `run-action!` `use-action-state` |
+| `respo.schema`       | `DomProps` `EventConfig` `ListenerMode` (`:property` `:add-event-listener` `:delegated`) `RespoError` `ErrorBoundaryInfo` `dev?` `format-coord` `format-respo-error` |
 | `respo.comp.space`   | `comp-space` `=<` `space-x` `space-y` |
 | `respo.comp.inspect` | `comp-inspect`    |
 | `respo.render.html`  | `make-string`     |

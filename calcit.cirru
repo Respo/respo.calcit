@@ -938,7 +938,7 @@
       :defs $ {}
         'activate-instance! $ %{} 'CodeEntry
           :doc "|Create and mount the initial DOM tree into a mount point.\n\nThis function clears previous content, builds event listeners from `deliver-event`, and appends the rendered root element. It is an internal mounting step used by `mount-app!`."
-          :code $ quote $ defn activate-instance! (entire-dom mount-point deliver-event)
+          :code $ quote $ defn activate-instance! (entire-dom mount-point deliver-event) (events/register-mount-root! mount-point)
             let
                 listener-builder $ fn (event-name) (build-listener event-name deliver-event)
               calcit.js/set! mount-point.:inner-html |
@@ -961,7 +961,7 @@
             :features :js-ffi
         'patch-instance! $ %{} 'CodeEntry
           :doc "|Apply collected patch operations to the mounted DOM root.\n\nIt builds event listeners from `deliver-event` and delegates concrete DOM mutations to `apply-dom-changes`."
-          :code $ quote $ defn patch-instance! (changes mount-point deliver-event)
+          :code $ quote $ defn patch-instance! (changes mount-point deliver-event) (events/register-mount-root! mount-point)
             let
                 listener-builder $ fn (event-name) (build-listener event-name deliver-event)
               apply-dom-changes changes mount-point listener-builder
@@ -1060,7 +1060,7 @@
                 assert= ([] :root :nested :first :second) @op-tags
         'try-patch-instance! $ %{} 'CodeEntry
           :doc "|Result-returning variant of patch-instance! that returns a structured RespoError without throwing."
-          :code $ quote $ defn try-patch-instance! (changes mount-point deliver-event)
+          :code $ quote $ defn try-patch-instance! (changes mount-point deliver-event) (events/register-mount-root! mount-point)
             let
                 listener-builder $ fn (event-name) (build-listener event-name deliver-event)
               try-apply-dom-changes changes mount-point listener-builder
@@ -1077,6 +1077,7 @@
           respo.util.detect :refer $ component? element? component-listeners component-tree element-children listener-handler
           respo.controller.resolve :refer $ extract-listeners
           respo.dom :refer $ DomElement
+          respo.render.events :as events
     'respo.controller.resolve $ %{} 'FileEntry
       :defs $ {}
         'build-deliver-event $ %{} 'CodeEntry
@@ -1518,6 +1519,44 @@
             a $ {} (:href |https://example.com) (:inner-text "|Visit Example")
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'add-opt-prop $ %{} 'CodeEntry
+          :code $ quote $ defn add-opt-prop (acc k opt)
+            match opt
+              (:some v)
+                &map:assoc acc k $ schema/state-value v
+              (:none) acc
+          :schema $ quote $ Fn (Map Tag respo.schema/StateValue) Tag (Option V)
+            -> $ Map Tag respo.schema/StateValue
+            :generics V
+        'annotate-inline-event-fn $ %{} 'CodeEntry
+          :code $ quote $ defn annotate-inline-event-fn (val)
+            if
+              and (list? val)
+                >= (count val) 3
+                &= 'fn $ &list:nth val 0
+              let
+                  args $ &list:nth val 1
+                  first-body $ &list:nth val 2
+                  already-typed? $ and (list? first-body)
+                    not $ empty? first-body
+                    &= 'fn-type $ &list:nth first-body 0
+                if
+                  and (list? args)
+                    &= (count args) 2
+                    every? args symbol?
+                    not already-typed?
+                  let
+                      body $ slice val 2
+                    quasiquote $ fn ~args
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
+                        -> Unit
+                        :features :io :state
+                      ~@ body
+                      , &unit
+                  , val
+              , val
+          :schema $ quote $ Fn Dynamic (-> Dynamic) (:open :reflect)
         'append-dynamic! $ %{} 'CodeEntry
           :code $ quote $ defn append-dynamic! (target value)
             reset! target $ .append @target value
@@ -1551,6 +1590,13 @@
                 (:err _)
                   raise $ str "|[Respo] expected states as a map, got: " $ str value
           :schema $ quote $ Fn Dynamic (-> schema/States) (:features :erased-cache :js-ffi) (:open :decode)
+        'assoc-opt-event $ %{} 'CodeEntry
+          :code $ quote $ defn assoc-opt-event (acc k opt)
+            match opt
+              (:some h) (assoc acc k h)
+              (:none) acc
+          :schema $ quote $ Fn (Map Tag respo.schema/EventHandler) Tag (Option respo.schema/EventHandler)
+            -> $ Map Tag respo.schema/EventHandler
         'attr-pair $ %{} 'CodeEntry
           :code $ quote $ defn attr-pair (k v) ([] k v)
           :schema $ quote $ Fn Tag schema/AttrValue
@@ -1571,6 +1617,27 @@
               :style $ {} $ :margin |0
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'build-children-pairs $ %{} 'CodeEntry
+          :code $ quote $ defn build-children-pairs (children)
+            loop
+                acc $ assert-type ([]) (List schema/ChildPair)
+                xs children
+                idx 0
+              match (destruct-list xs)
+                (:none) acc
+                (:some head tail)
+                  match (resolve-prop-value head)
+                    (:some item)
+                      do (confirm-child item)
+                        recur
+                          append acc $ respo.util.detect/make-child-pair idx item
+                          , tail $ inc idx
+                    (:none)
+                      recur acc tail $ inc idx
+          :schema $ quote $ Fn
+            List $ JsNullish respo.schema/ChildNode
+            -> $ List respo.schema/ChildPair
+            :features :erased-cache :io :js-ffi
         'build-effect $ %{} 'CodeEntry
           :code $ quote $ defn build-effect (name deps method)
             schema/Effect :name name :coord ([]) :args deps :method method
@@ -1779,10 +1846,7 @@
             :features :state
         'create-element $ %{} 'CodeEntry
           :doc "|Low-level helper for creating a virtual DOM element.\n\nPass a tag name, an optional props map, and child nodes; a child can also be an Option, and none is left out like nil. Public helpers such as `div`, `span`, `button`, and `input` are thin wrappers around this function."
-          :code $ quote $ defmacro create-element (tag-name props & children) (respo.core/check-static-content-children tag-name props children)
-            let
-                typed-props $ respo.core/type-props-style-literals props
-              quasiquote $ respo.core/create-element-list ~tag-name ~typed-props $ [] ~@children
+          :code $ quote $ defmacro create-element (tag-name props & children) (respo.core/check-static-content-children tag-name props children) (respo.core/lower-literal-props tag-name props children)
           :examples $ []
             quote $ create-element :div $ {}
             quote $ create-element :span $ {} (:class-name |text)
@@ -1820,31 +1884,17 @@
               :tags $ #{} :unit
         'create-element-list $ %{} 'CodeEntry
           :code $ quote $ defn create-element-list (tag-name props children)
-            let
-                props-map $ normalize-dom-props props
-                ref! $ normalize-ref (calcit.core/get props-map :ref) "|[Respo/create-element] expected :ref to be a function or nil"
-                attrs $ pick-attrs props-map
-                styles $ style-entries $ props-style-map (calcit.core/get props-map :style)
-                event $ pick-event props-map
-                children-nodes $ loop
-                    acc $ []
-                    xs children
-                    idx 0
-                  fn-type $ Fn (List schema/ChildPair)
-                    List $ JsNullish schema/ChildNode
-                    , Number $ -> (List schema/ChildPair)
-                  match (destruct-list xs)
-                    (:none) acc
-                    (:some head tail)
-                      match (resolve-prop-value head)
-                        (:some item)
-                          do (confirm-child item)
-                            recur
-                              append acc $ respo.util.detect/make-child-pair idx item
-                              , tail $ inc idx
-                        (:none)
-                          recur acc tail $ inc idx
-              schema/Element :name tag-name :coord None :attrs attrs :style styles :event event :children children-nodes :ref ref!
+            match (try-as-dom-props props)
+              (:some dp) (make-dom-props-element tag-name dp children)
+              (:none)
+                let
+                    props-map $ normalize-dom-props props
+                    ref! $ normalize-ref (calcit.core/get props-map :ref) "|[Respo/create-element] expected :ref to be a function or nil"
+                    attrs $ pick-attrs props-map
+                    styles $ style-entries $ props-style-map (calcit.core/get props-map :style)
+                    event $ pick-event props-map
+                    children-nodes $ build-children-pairs children
+                  schema/Element :name tag-name :coord None :attrs attrs :style styles :event event :children children-nodes :ref ref!
           :schema $ quote $ Fn Tag PropsInput
             List $ JsNullish schema/ChildNode
             -> schema/Element
@@ -2475,6 +2525,158 @@
               div ({}) (<> |child2)
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'dom-props->normalized-map $ %{} 'CodeEntry
+          :code $ quote $ defn dom-props->normalized-map (dp)
+            let
+                base $ ->
+                  assert-type ({}) (Map Tag schema/StateValue)
+                  add-opt-prop :class-name $ :class-name dp
+                  add-opt-prop :style $ :style dp
+                  add-opt-prop :value $ :value dp
+                  add-opt-prop :inner-text $ :inner-text dp
+                  add-opt-prop :id $ :id dp
+                  add-opt-prop :type $ :type dp
+                  add-opt-prop :href $ :href dp
+                  add-opt-prop :src $ :src dp
+                  add-opt-prop :placeholder $ :placeholder dp
+                  add-opt-prop :name $ :name dp
+                  add-opt-prop :title $ :title dp
+                  add-opt-prop :disabled $ :disabled dp
+                  add-opt-prop :checked $ :checked dp
+                  add-opt-prop :spell-check $ :spell-check dp
+                  add-opt-prop :spellcheck $ :spellcheck dp
+                  add-opt-prop :autofocus $ :autofocus dp
+                  add-opt-prop :tab-index $ :tab-index dp
+                  add-opt-prop :read-only $ :read-only dp
+                  add-opt-prop :data-name $ :data-name dp
+                  add-opt-prop :data-comp $ :data-comp dp
+                  add-opt-prop :role $ :role dp
+                  add-opt-prop :aria-label $ :aria-label dp
+                  add-opt-prop :aria-labelledby $ :aria-labelledby dp
+                  add-opt-prop :aria-describedby $ :aria-describedby dp
+                  add-opt-prop :aria-hidden $ :aria-hidden dp
+                  add-opt-prop :selected $ :selected dp
+                  add-opt-prop :target $ :target dp
+                  add-opt-prop :on-click $ :on-click dp
+                  add-opt-prop :on-input $ :on-input dp
+                  add-opt-prop :on-focus $ :on-focus dp
+                  add-opt-prop :on-blur $ :on-blur dp
+                  add-opt-prop :on-keydown $ :on-keydown dp
+                  add-opt-prop :on-keyup $ :on-keyup dp
+                  add-opt-prop :on-change $ :on-change dp
+                  add-opt-prop :on-mousedown $ :on-mousedown dp
+                  add-opt-prop :on-paste $ :on-paste dp
+                  add-opt-prop :on-mouseup $ :on-mouseup dp
+                  add-opt-prop :on-scroll $ :on-scroll dp
+                  add-opt-prop :innerHTML $ :innerHTML dp
+                  add-opt-prop :rel $ :rel dp
+                  add-opt-prop :defer $ :defer dp
+                  add-opt-prop :on $ :on dp
+                  add-opt-prop :alt $ :alt dp
+                  add-opt-prop :draggable $ :draggable dp
+                  add-opt-prop :content $ :content dp
+                  add-opt-prop :charset $ :charset dp
+                  add-opt-prop :multiple $ :multiple dp
+                  add-opt-prop :accept $ :accept dp
+                  add-opt-prop :ref $ :ref dp
+                  add-opt-prop :toolname $ :toolname dp
+                  add-opt-prop :tooldescription $ :tooldescription dp
+                  add-opt-prop :toolparamdescription $ :toolparamdescription dp
+                  add-opt-prop :toolautosubmit $ :toolautosubmit dp
+              match (:attrs dp)
+                (:none) base
+                (:some extra-attrs)
+                  &map:fold-kv extra-attrs base $ fn (inner-acc attr-k attr-v)
+                    &map:assoc inner-acc attr-k $ schema/state-value attr-v
+          :schema $ quote $ Fn respo.schema/DomProps
+            -> $ Map Tag respo.schema/StateValue
+        'dom-props-attrs $ %{} 'CodeEntry
+          :code $ quote $ defn dom-props-attrs (dp)
+            let
+                base $ ->
+                  assert-type ([])
+                    List $ Tuple Tag schema/AttrValue
+                  push-opt-str :accept $ :accept dp
+                  push-opt-str :alt $ :alt dp
+                  push-opt-str :aria-describedby $ :aria-describedby dp
+                  push-opt-bool :aria-hidden $ :aria-hidden dp
+                  push-opt-str :aria-label $ :aria-label dp
+                  push-opt-str :aria-labelledby $ :aria-labelledby dp
+                  push-opt-bool :autofocus $ :autofocus dp
+                  push-opt-str :charset $ :charset dp
+                  push-opt-bool :checked $ :checked dp
+                  push-opt-str :class-name $ :class-name dp
+                  push-opt-str :content $ :content dp
+                  push-opt-str :data-comp $ :data-comp dp
+                  push-opt-str :data-name $ :data-name dp
+                  push-opt-bool :defer $ :defer dp
+                  push-opt-bool :disabled $ :disabled dp
+                  push-opt-bool :draggable $ :draggable dp
+                  push-opt-str :href $ :href dp
+                  push-opt-str :id $ :id dp
+                  push-opt-attr :inner-text $ :inner-text dp
+                  push-opt-str :innerHTML $ :innerHTML dp
+                  push-opt-bool :multiple $ :multiple dp
+                  push-opt-str :name $ :name dp
+                  push-opt-str :placeholder $ :placeholder dp
+                  push-opt-bool :read-only $ :read-only dp
+                  push-opt-str :rel $ :rel dp
+                  push-opt-str :role $ :role dp
+                  push-opt-bool :selected $ :selected dp
+                  push-opt-bool :spell-check $ :spell-check dp
+                  push-opt-bool :spellcheck $ :spellcheck dp
+                  push-opt-str :src $ :src dp
+                  push-opt-num :tab-index $ :tab-index dp
+                  push-opt-str :target $ :target dp
+                  push-opt-str :title $ :title dp
+                  push-opt-bool :toolautosubmit $ :toolautosubmit dp
+                  push-opt-str :tooldescription $ :tooldescription dp
+                  push-opt-str :toolname $ :toolname dp
+                  push-opt-str :toolparamdescription $ :toolparamdescription dp
+                  push-opt-str :type $ :type dp
+                  push-opt-attr :value $ :value dp
+              match (:attrs dp)
+                (:none) base
+                (:some extra-attrs)
+                  if (empty? extra-attrs) base $ let
+                      merged $ foldl base
+                        assert-type ({}) (Map Tag schema/AttrValue)
+                        fn (m pair)
+                          &map:assoc m (&list:nth pair 0) (&list:nth pair 1)
+                      with-extra $ &map:fold-kv extra-attrs merged $ fn (m k v) (&map:assoc m k v)
+                    sort (&map:to-list with-extra)
+                      fn (x y)
+                        &compare (&list:nth x 0) (&list:nth y 0)
+          :schema $ quote $ Fn respo.schema/DomProps
+            -> $ List $ Tuple Tag respo.schema/AttrValue
+        'dom-props-events $ %{} 'CodeEntry
+          :code $ quote $ defn dom-props-events (dp)
+            let
+                base $ match (:on dp)
+                  (:none)
+                    assert-type ({}) (Map Tag schema/EventHandler)
+                  (:some on-map)
+                    &map:fold-kv on-map
+                      assert-type ({}) (Map Tag schema/EventHandler)
+                      fn (acc k v)
+                        match (js-nullish->option v)
+                          (:some h) (assoc acc k h)
+                          (:none) acc
+              -> base
+                assoc-opt-event :click $ :on-click dp
+                assoc-opt-event :input $ :on-input dp
+                assoc-opt-event :focus $ :on-focus dp
+                assoc-opt-event :blur $ :on-blur dp
+                assoc-opt-event :keydown $ :on-keydown dp
+                assoc-opt-event :keyup $ :on-keyup dp
+                assoc-opt-event :change $ :on-change dp
+                assoc-opt-event :mousedown $ :on-mousedown dp
+                assoc-opt-event :paste $ :on-paste dp
+                assoc-opt-event :mouseup $ :on-mouseup dp
+                assoc-opt-event :scroll $ :on-scroll dp
+          :schema $ quote $ Fn respo.schema/DomProps
+            -> $ Map Tag respo.schema/EventHandler
+            :features :js-ffi
         'effect-on-mount $ %{} 'CodeEntry
           :doc "|Creates a component effect that calls mount! with the real DOM target after mounting."
           :code $ quote $ defn effect-on-mount (mount!)
@@ -3220,6 +3422,116 @@
           :schema $ quote $ Fn PropsInput (List Pair) (-> schema/Element) (:generics PropsInput Pair)
             :where $ PropsInput Emptyable
             :open :decode
+        'lower-literal-props $ %{} 'CodeEntry
+          :code $ quote $ defn lower-literal-props (tag-name props children)
+            cond
+                or (nil? props) (&= 'nil props)
+                  and (list? props)
+                    &= (count props) 1
+                    &= '{} $ &list:nth props 0
+                quasiquote $ respo.core/make-static-element ~tag-name
+                  assert-type ([])
+                    List $ Tuple Tag $ JsNullish respo.schema/StateValue
+                  , None
+                    assert-type ({}) (Map Tag respo.schema/EventHandler)
+                    , None $ [] ~@children
+              (and (list? props) (> (count props) 1) (&= '{} (&list:nth props 0)))
+                let
+                    entries $ slice props 1
+                    all-static? $ every? entries $ fn (pair)
+                      and (list? pair)
+                        &= (count pair) 2
+                        let
+                            k $ &list:nth pair 0
+                          and (tag? k)
+                            not $ &= k :attrs
+                            not $ &= k :on
+                  if all-static?
+                    let
+                        deduped $ foldl entries
+                          assert-type ({}) (Map Tag Dynamic)
+                          fn (m pair)
+                            if (list? pair)
+                              let
+                                  k $ &list:nth pair 0
+                                if (tag? k)
+                                  assoc m k $ &list:nth pair 1
+                                  , m
+                              , m
+                        attr-keys $ sort
+                          filter
+                            .to-list $ keys deduped
+                            fn (k)
+                              and
+                                not $ &= k :style
+                                not $ &= k :ref
+                                not $ starts-with? (to-string k) |on-
+                          , &compare
+                        attr-pairs $ map attr-keys $ fn (k)
+                          let
+                              v $ match (get deduped k)
+                                (:some x) x
+                                (:none) (quote nil)
+                            quasiquote $ assert-type
+                              [] ~k $ respo.schema/state-value ~v
+                              Tuple Tag $ JsNullish respo.schema/StateValue
+                        attrs-expr $ if (empty? attr-pairs)
+                          quote $ assert-type ([])
+                            List $ Tuple Tag $ JsNullish respo.schema/StateValue
+                          quasiquote $ [] ~@attr-pairs
+                        style-expr $ match (get deduped :style)
+                          (:none) (quote None)
+                          (:some s)
+                            let
+                                typed-s $ type-inline-style-expr s
+                              quasiquote $ Some ~typed-s
+                        ref-expr $ match (get deduped :ref)
+                          (:none) (quote None)
+                          (:some r)
+                            quasiquote $ Some ~r
+                        event-keys $ filter
+                          .to-list $ keys deduped
+                          fn (k)
+                            starts-with? (to-string k) |on-
+                        event-pairs $ map event-keys $ fn (k)
+                          let
+                              ev-tag $ to-tag $ &str:slice (to-string k) 3
+                              raw-v $ match (get deduped k)
+                                (:some x) x
+                                (:none) (quote nil)
+                              typed-v $ annotate-inline-event-fn raw-v
+                            assert-type ([] ev-tag typed-v) Dynamic
+                        events-map-expr $ if (empty? event-pairs)
+                          quote $ assert-type ({}) (Map Tag respo.schema/EventHandler)
+                          concat
+                            assert-type ([] '{}) (List Dynamic)
+                            , event-pairs
+                      quasiquote $ respo.core/make-static-element ~tag-name ~attrs-expr ~style-expr ~events-map-expr ~ref-expr $ [] ~@children
+                    let
+                        typed-props $ respo.core/type-props-style-literals props
+                      quasiquote $ respo.core/create-element-list ~tag-name ~typed-props $ [] ~@children
+              true $ let
+                  typed-props $ respo.core/type-props-style-literals props
+                quasiquote $ respo.core/create-element-list ~tag-name ~typed-props $ [] ~@children
+          :schema $ quote $ Fn Dynamic Dynamic Dynamic (-> Dynamic) (:open :reflect)
+        'make-dom-props-element $ %{} 'CodeEntry
+          :code $ quote $ defn make-dom-props-element (tag-name dp children)
+            let
+                attrs $ dom-props-attrs dp
+                styles $ match (:style dp)
+                  (:none)
+                    assert-type ([])
+                      List $ Tuple schema/StyleKey schema/CssValue
+                  (:some s)
+                    style-entries $ props-style-map $ Some s
+                event $ dom-props-events dp
+                ref! $ normalize-ref (:ref dp) "|[Respo/create-element] expected :ref to be a function or nil"
+                children-nodes $ build-children-pairs children
+              schema/Element :name tag-name :coord None :attrs attrs :style styles :event event :children children-nodes :ref ref!
+          :schema $ quote $ Fn Tag respo.schema/DomProps
+            List $ JsNullish respo.schema/ChildNode
+            -> respo.schema/Element
+            :features :erased-cache :io :js-ffi
         'make-keyed-element $ %{} 'CodeEntry
           :doc "|Shared builder for create-list-element and create-keyed-element: normalizes props, sorts styles and attaches already validated ChildPair children. label names the caller in error messages."
           :code $ quote $ defn make-keyed-element (label tag-name props children)
@@ -3275,6 +3587,50 @@
               schedule!
               assert |new-request-can-be-enqueued-after-run $ = 2 $ count @*scheduler-test-tasks
             :tags $ #{} :unit
+        'make-static-element $ %{} 'CodeEntry
+          :code $ quote $ defn make-static-element (tag-name raw-attrs raw-style raw-events raw-ref children)
+            let
+                attrs $ foldl raw-attrs
+                  assert-type ([])
+                    List $ Tuple Tag schema/AttrValue
+                  fn (acc pair)
+                    fn-type $ Fn
+                      List $ Tuple Tag schema/AttrValue
+                      Tuple Tag $ JsNullish schema/StateValue
+                      -> $ List $ Tuple Tag schema/AttrValue
+                      :features :erased-cache :io :js-ffi
+                    let
+                        k $ &list:nth pair 0
+                        raw-v $ &list:nth pair 1
+                      match (resolve-prop-value raw-v)
+                        (:none) acc
+                        (:some val)
+                          match (try-decode-map-as val schema/AttrValue)
+                            (:ok attr-val)
+                              append acc $ assert-type ([] k attr-val) (Tuple Tag schema/AttrValue)
+                            (:err _) acc
+                styles $ match raw-style
+                  (:none)
+                    assert-type ([])
+                      List $ Tuple schema/StyleKey schema/CssValue
+                  (:some s)
+                    style-entries $ props-style-map $ Some s
+                event $ if (empty? raw-events)
+                  assert-type ({}) (Map Tag schema/EventHandler)
+                  respo.util.list/pick-on-events raw-events
+                ref! $ normalize-ref raw-ref "|[Respo/create-element] expected :ref to be a function or nil"
+                children-nodes $ build-children-pairs children
+              schema/Element :name tag-name :coord None :attrs attrs :style styles :event event :children children-nodes :ref ref!
+          :schema $ quote $ Fn Tag
+            List $ Tuple Tag $ JsNullish respo.schema/StateValue
+            Option StyleIn
+            Map Tag EventIn
+            Option RefIn
+            List $ JsNullish respo.schema/ChildNode
+            -> respo.schema/Element
+            :generics StyleIn EventIn RefIn
+            :features :erased-cache :io :js-ffi
+            :open :decode
         'make-text-node $ %{} 'CodeEntry
           :code $ quote $ defn make-text-node (content style-option)
             match style-option
@@ -3389,27 +3745,30 @@
           :code $ quote $ defn normalize-dom-props (props)
             if (js-nullish? props)
               assert-type ({}) (Map Tag schema/StateValue)
-              match (try-struct->map props)
-                (:some m)
-                  struct-match props
-                    schema/Element el $ raise $ str "|[Respo] expected props map or DomProps, got Element (" (:name el) "|) — pass props directly (e.g. keyed-> ({} ...)) instead of wrapping in an element call"
-                    schema/Component comp $ raise $ str "|[Respo] expected props map or DomProps, got Component (" (:name comp) "|) — pass props directly (e.g. keyed-> ({} ...)) instead of wrapping in a component call"
-                    _ _ $ &map:fold-kv m
-                      assert-type ({}) (Map Tag schema/StateValue)
-                      fn (acc key raw-val) (merge-normalized-prop acc key raw-val)
-                (:none)
-                  match
-                    try-decode-map-as props $ Map Dynamic Dynamic
-                    (:ok props-map)
-                      &map:fold-kv props-map
+              if (&struct? props)
+                struct-match props
+                  schema/DomProps dp $ dom-props->normalized-map dp
+                  schema/Element el $ raise $ str "|[Respo] expected props map or DomProps, got Element (" (:name el) "|) — pass props directly (e.g. keyed-> ({} ...)) instead of wrapping in an element call"
+                  schema/Component comp $ raise $ str "|[Respo] expected props map or DomProps, got Component (" (:name comp) "|) — pass props directly (e.g. keyed-> ({} ...)) instead of wrapping in an element call"
+                  _ _ $ match (try-struct->map props)
+                    (:some m)
+                      &map:fold-kv m
                         assert-type ({}) (Map Tag schema/StateValue)
-                        fn (acc raw-key raw-val)
-                          match (try-decode-map-as raw-key Tag)
-                            (:ok key) (merge-normalized-prop acc key raw-val)
-                            (:err _)
-                              raise $ str "|Expected DOM prop keys to be tags, got: " raw-key
-                    (:err _)
+                        fn (acc key raw-val) (merge-normalized-prop acc key raw-val)
+                    (:none)
                       raise $ str |Expected_DOM_props_map_or_record,_got: $ to-lispy-string props
+                match
+                  try-decode-map-as props $ Map Dynamic Dynamic
+                  (:ok props-map)
+                    &map:fold-kv props-map
+                      assert-type ({}) (Map Tag schema/StateValue)
+                      fn (acc raw-key raw-val)
+                        match (try-decode-map-as raw-key Tag)
+                          (:ok key) (merge-normalized-prop acc key raw-val)
+                          (:err _)
+                            raise $ str "|Expected DOM prop keys to be tags, got: " raw-key
+                  (:err _)
+                    raise $ str |Expected_DOM_props_map_or_record,_got: $ to-lispy-string props
           :schema $ quote $ Fn PropsInput
             -> $ Map Tag schema/StateValue
             :generics PropsInput
@@ -3697,6 +4056,52 @@
                         :features :js-ffi
                       , nil
               :tags $ #{} :unit
+        'push-opt-attr $ %{} 'CodeEntry
+          :code $ quote $ defn push-opt-attr (acc k opt)
+            match opt
+              (:some v)
+                append acc $ assert-type ([] k v) (Tuple Tag schema/AttrValue)
+              (:none) acc
+          :schema $ quote $ Fn
+            List $ Tuple Tag respo.schema/AttrValue
+            , Tag (Option respo.schema/AttrValue)
+              -> $ List $ Tuple Tag respo.schema/AttrValue
+        'push-opt-bool $ %{} 'CodeEntry
+          :code $ quote $ defn push-opt-bool (acc k opt)
+            match opt
+              (:some v)
+                append acc $ assert-type
+                  [] k $ assert-type v schema/AttrValue
+                  Tuple Tag schema/AttrValue
+              (:none) acc
+          :schema $ quote $ Fn
+            List $ Tuple Tag respo.schema/AttrValue
+            , Tag (Option Bool)
+              -> $ List $ Tuple Tag respo.schema/AttrValue
+        'push-opt-num $ %{} 'CodeEntry
+          :code $ quote $ defn push-opt-num (acc k opt)
+            match opt
+              (:some v)
+                append acc $ assert-type
+                  [] k $ assert-type v schema/AttrValue
+                  Tuple Tag schema/AttrValue
+              (:none) acc
+          :schema $ quote $ Fn
+            List $ Tuple Tag respo.schema/AttrValue
+            , Tag (Option Number)
+              -> $ List $ Tuple Tag respo.schema/AttrValue
+        'push-opt-str $ %{} 'CodeEntry
+          :code $ quote $ defn push-opt-str (acc k opt)
+            match opt
+              (:some v)
+                append acc $ assert-type
+                  [] k $ assert-type v schema/AttrValue
+                  Tuple Tag schema/AttrValue
+              (:none) acc
+          :schema $ quote $ Fn
+            List $ Tuple Tag respo.schema/AttrValue
+            , Tag (Option String)
+              -> $ List $ Tuple Tag respo.schema/AttrValue
         'realize-ssr! $ %{} 'CodeEntry
           :doc "|Adopt server-rendered DOM before the first client render. It compares the component tree to the existing HTML, attaches events by diffing a muted tree against the live tree, and mounts effects once. The live tree and shared dispatch reference are recorded before patches run, so events work immediately and later render! calls update handlers and dispatch without remounting."
           :code $ quote $ defn realize-ssr! (target element dispatch!)
@@ -4139,6 +4544,17 @@
             quasiquote $ respo.core/create-element :title ~props ~@children
           :schema $ quote $ Macro Syntax (& Syntax)
             -> $ Expr schema/Element
+        'try-as-dom-props $ %{} 'CodeEntry
+          :code $ quote $ defn try-as-dom-props (props)
+            if (&struct? props)
+              struct-match props
+                schema/DomProps dp $ Some dp
+                _ _ None
+              , None
+          :schema $ quote $ Fn V
+            -> $ Option respo.schema/DomProps
+            :generics V
+            :open :decode
         'try-mount-app! $ %{} 'CodeEntry
           :doc "|Result-returning variant of mount-app! that rolls back *global-element if initial effect patching fails."
           :code $ quote $ defn try-mount-app! (target element *dispatch-fn)
@@ -4594,6 +5010,41 @@
                   , &unit
             , style-name
           :schema $ quote $ Fn String String (-> String) (:features :state)
+        'create-static-style! $ %{} 'CodeEntry
+          :doc "|Register or update a pre-rendered CSS string directly without running render-css-block at runtime. Emitted by defstyle when rules are purely static literals."
+          :code $ quote $ defn create-static-style! (style-name css-block)
+            if nodejs? (cache-node-style! style-name css-block)
+              match (get @*style-caches style-name)
+                (:some cached)
+                  let
+                      cached-entry $ assert-type cached StyleCacheEntry
+                    if
+                      &= css-block $ :css cached-entry
+                      , style-name $ let
+                          prev-el $ :el cached-entry
+                          empty-rules $ assert-type ({}) (Map respo.schema/CssEntryKey respo.schema/CssEntryValue)
+                        reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules empty-rules :css css-block :el prev-el
+                        if (sync-adopted-stylesheet! style-name) style-name $ let
+                            style-el $ if (js-present? prev-el) prev-el $ let
+                                created $ present-element $ js/document.createElement |style
+                              calcit.js/set! created.:id style-name
+                              js/document.head.appendChild created
+                              , created
+                          set-style-element-text! style-el css-block
+                          reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules empty-rules :css css-block :el style-el
+                          , style-name
+                (:none)
+                  let
+                      empty-rules $ assert-type ({}) (Map respo.schema/CssEntryKey respo.schema/CssEntryValue)
+                    reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules empty-rules :css css-block :el (no-style-element)
+                    if (sync-adopted-stylesheet! style-name) style-name $ let
+                        style-el $ present-element $ js/document.createElement |style
+                      set-style-element-text! style-el css-block
+                      calcit.js/set! style-el.:id style-name
+                      js/document.head.appendChild style-el
+                      reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules empty-rules :css css-block :el style-el
+                      , style-name
+          :schema $ quote $ Fn String String (-> String) (:features :io :js-ffi :state)
         'create-style! $ %{} 'CodeEntry
           :code $ quote $ defn create-style! (style-name rules)
             if nodejs?
@@ -4647,8 +5098,15 @@
                 style-name-str $ str
                   -> (calcit.core/to-string style-name) (&str:replace |! |_EX_) (&str:replace |? |_QU_)
                   , |__ $ -> ns-str (&str:replace |. |_)
-                typed-rules $ type-style-literals rules
-              quasiquote $ def ~style-name $ create-style! ~style-name-str ~typed-rules
+              match (try-eval-static-style-rules rules)
+                (:some static-rules)
+                  let
+                      pre-rendered-css $ render-css-block style-name-str static-rules
+                    quasiquote $ def ~style-name $ create-static-style! ~style-name-str ~pre-rendered-css
+                (:none)
+                  let
+                      typed-rules $ type-style-literals rules
+                    quasiquote $ def ~style-name $ create-style! ~style-name-str ~typed-rules
           :examples $ []
             quote $ defstyle style-button $ {}
               |& $ {} $ :color |blue
@@ -4937,6 +5395,72 @@
                           , false
               , false
           :schema $ quote $ Fn String (-> Bool) (:features :io :js-ffi :state)
+        'try-eval-static-style-rules $ %{} 'CodeEntry
+          :code $ quote $ defn try-eval-static-style-rules (ast)
+            if
+              and (list? ast)
+                not $ empty? ast
+                &= '{} $ &list:nth ast 0
+              loop
+                  idx 1
+                  acc $ assert-type ({}) (Map Dynamic Dynamic)
+                if
+                  >= idx $ count ast
+                  Some $ assert-type acc Dynamic
+                  let
+                      pair $ &list:nth ast idx
+                    if
+                      and (list? pair)
+                        &= (count pair) 2
+                      let
+                          k $ &list:nth pair 0
+                          v $ &list:nth pair 1
+                        if
+                          or (tag? k) (string? k)
+                          let
+                              eval-v $ cond
+                                  or (string? v) (number? v) (tag? v)
+                                  Some $ assert-type v Dynamic
+                                (and (list? v) (not (empty? v)) (&= '{} (&list:nth v 0)))
+                                  try-eval-static-style-rules v
+                                true None
+                            match eval-v
+                              (:some resolved)
+                                recur (inc idx) (&map:assoc acc k resolved)
+                              (:none) None
+                          , None
+                      , None
+              , None
+          :schema $ quote $ Fn Dynamic
+            -> $ Option Dynamic
+            :open :reflect
+          :tests $ [] $ %{} 'TestEntry
+            :name |evaluates-static-nested-rules-and-rejects-dynamic-exprs
+            :code $ quote $ let
+                static-ast $ quote $ {}
+                  |& $ {} (:color :red) (:font-size 14) (:display |flex)
+                  |&:hover $ {} $ :opacity 0.8
+                single-ast $ quote $ {}
+                  |& $ {} $ :color :red
+                dynamic-ast $ quote $ {}
+                  |& $ {} $ :color primary-color
+                call-ast $ quote $ {}
+                  |& $ {} $ :margin (str 8 |px)
+              match (respo.css/try-eval-static-style-rules static-ast)
+                (:some evaluated)
+                  assert= evaluated $ {}
+                    |& $ {} (:color :red) (:font-size 14) (:display |flex)
+                    |&:hover $ {} $ :opacity 0.8
+                (:none) (raise "|expected static style rules to evaluate")
+              match (respo.css/try-eval-static-style-rules single-ast)
+                (:some evaluated)
+                  assert=
+                    respo.css/render-css-block |demo__app $ {} $ |&
+                      {} $ :color :red
+                    respo.css/render-css-block |demo__app evaluated
+                (:none) (raise "|expected single static style rule to evaluate")
+              assert= true $ .none? $ respo.css/try-eval-static-style-rules dynamic-ast
+              assert= true $ .none? $ respo.css/try-eval-static-style-rules call-ast
         'type-style-literals $ %{} 'CodeEntry
           :code $ quote $ defn type-style-literals (x)
             if (list? x)
@@ -6640,10 +7164,14 @@
             .select! $ Fn T (-> Unit) (:generics T)
             :owned-event-listeners $ JsNullish $ Map Tag
               Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+            :delegated-handlers $ JsNullish $ Map Tag
+              Fn respo.dom/DomEvent (-> Unit) (:features :io :js-ffi :state)
+            :root-delegation-events $ JsNullish $ Map Tag
+              Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
             :global-listener $ JsNullish $ Fn js-ffi.browser/EventHost (-> Unit)
           :ffi $ {} (:backend :js) (:kind :external-object)
-            :names $ {} (:click! |click) (:client-height |clientHeight) (:client-width |clientWidth) (:clone-node |cloneNode) (:contains? |contains) (:focus-preserving-scroll! |focus) (:get-attribute |getAttribute) (:global-listener |_global_listener) (:inner-html |innerHTML) (:insert-before! |insertBefore) (:is-connected |isConnected) (:move-before! |moveBefore) (:move-before-fn |moveBefore) (:namespace-uri |namespaceURI) (:next-element-sibling |nextElementSibling) (:offset-height |offsetHeight) (:offset-left |offsetLeft) (:offset-top |offsetTop) (:offset-width |offsetWidth) (:owned-event-listeners |__respo_calcit_event_listeners) (:parent-element |parentElement) (:previous-element-sibling |previousElementSibling) (:remove! |remove) (:scroll-height |scrollHeight) (:scroll-into-view! |scrollIntoView) (:scroll-left |scrollLeft) (:scroll-top |scrollTop) (:scroll-width |scrollWidth) (:set-attribute! |setAttribute)
-            :writable $ #{} :checked :disabled :global-listener :id :inner-html :inner-text :owned-event-listeners :scroll-left :scroll-top :selected
+            :names $ {} (:click! |click) (:client-height |clientHeight) (:client-width |clientWidth) (:clone-node |cloneNode) (:contains? |contains) (:delegated-handlers |__respo_calcit_delegated_handlers) (:focus-preserving-scroll! |focus) (:get-attribute |getAttribute) (:global-listener |_global_listener) (:inner-html |innerHTML) (:insert-before! |insertBefore) (:is-connected |isConnected) (:move-before! |moveBefore) (:move-before-fn |moveBefore) (:namespace-uri |namespaceURI) (:next-element-sibling |nextElementSibling) (:offset-height |offsetHeight) (:offset-left |offsetLeft) (:offset-top |offsetTop) (:offset-width |offsetWidth) (:owned-event-listeners |__respo_calcit_event_listeners) (:parent-element |parentElement) (:previous-element-sibling |previousElementSibling) (:remove! |remove) (:root-delegation-events |__respo_calcit_root_delegation_events) (:scroll-height |scrollHeight) (:scroll-into-view! |scrollIntoView) (:scroll-left |scrollLeft) (:scroll-top |scrollTop) (:scroll-width |scrollWidth) (:set-attribute! |setAttribute)
+            :writable $ #{} :checked :delegated-handlers :disabled :global-listener :id :inner-html :inner-text :owned-event-listeners :root-delegation-events :scroll-left :scroll-top :selected
           :schema $ quote Trait
         'DomElementCollection $ %{} 'CodeEntry
           :doc "|Indexed child element collection returned by the children property."
@@ -7090,6 +7618,12 @@
         '*next-scoped-op-id $ %{} 'CodeEntry
           :code $ quote $ defref *next-scoped-op-id 1
           :schema $ quote $ Ref Number
+        '*presence-runners $ %{} 'CodeEntry
+          :code $ quote $ defref *presence-runners
+            assert-type ({})
+              Map (List schema/CoordKey) PresenceRunner
+          :schema $ quote $ Ref
+            Map (List respo.schema/CoordKey) respo.hooks/PresenceRunner
         '*sandbox-payloads $ %{} 'CodeEntry
           :code $ quote $ defref *sandbox-payloads ({})
           :schema $ quote $ Ref (Map Number schema/StateValue)
@@ -7547,6 +8081,47 @@
               -> Unit
               :features :io :state
           :schema $ quote Trait
+        'PresenceOps $ %{} 'CodeEntry
+          :doc "|Read-only presence lifecycle state implemented by PresenceState: .mounted? (true while entering, open, or exiting), .phase (:entering/:open/:exiting/:closed), and .data-state (\"open\" or \"closed\")."
+          :code $ quote $ deftrait PresenceOps
+            .mounted? $ Fn T (-> Bool) (:generics T)
+            .phase $ Fn T (-> Tag) (:generics T)
+            .data-state $ Fn T (-> String) (:generics T)
+          :schema $ quote Trait
+        'PresenceRunner $ %{} 'CodeEntry
+          :code $ quote $ defstruct PresenceRunner (:open? Bool) (:was-mounted? Bool) (:exit-duration-ms Number)
+            :timer-ref $ EphemeralRef $ Option Number
+            :mark-mounted! $ Fn (-> Unit) (:features :io :js-ffi :state)
+            :finish-exit! $ Fn (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote StructDef
+        'PresenceState $ %{} 'CodeEntry
+          :doc "|Exit-animation presence state returned by use-presence. Render (.ui presence) so the exit timer runs and cleans up on unmount."
+          :code $ quote $ defstruct PresenceState (:impls PresenceOps RespoPlugin)
+            :cursor $ List schema/CoordKey
+            :open? Bool
+            :was-mounted? Bool
+            :exit-duration-ms Number
+            :mounted? Bool
+            :phase Tag
+            :data-state String
+            :mounted-slot $ StateSlot Bool
+            :timer-ref $ EphemeralRef $ Option Number
+          :schema $ quote StructDef
+        'PresenceState-PresenceOps $ %{} 'CodeEntry
+          :code $ quote $ defimpl PresenceState PresenceOps
+            .mounted? $ fn (self)
+              fn-type $ Fn PresenceState $ -> Bool
+              :mounted? self
+            .phase $ fn (self)
+              fn-type $ Fn PresenceState $ -> Tag
+              :phase self
+            .data-state $ fn (self)
+              fn-type $ Fn PresenceState $ -> String
+              :data-state self
+          :schema $ quote Impl
+        'PresenceState-RespoPlugin $ %{} 'CodeEntry
+          :code $ quote $ defimpl PresenceState RespoPlugin (.ui presence-ui)
+          :schema $ quote Impl
         'RespoPlugin $ %{} 'CodeEntry
           :doc "|Trait for stateful UI plugins (modals, drawers, prompts, alerts) that expose a rendered Component via .ui alongside domain methods."
           :code $ quote $ deftrait RespoPlugin
@@ -8069,6 +8644,22 @@
                 assert-type ({}) schema/States
                 unsafe-coerce states respo.schema/States
           :schema $ quote $ Fn StateInput (-> schema/States) (:generics StateInput) (:features :erased-cache :js-ffi) (:open :decode)
+        'comp-presence $ %{} 'CodeEntry
+          :doc "|Convenience presence wrapper around use-presence. Always mounts the sentinel plugin and renders (render-child presence) while (:mounted? presence) is true."
+          :code $ quote $ defn comp-presence (states open? exit-duration-ms render-child)
+            let
+                p $ use-presence states open? exit-duration-ms
+              respo.core/div
+                DomProps :data-name (Some |respo-presence) :style $ Some $ {} (:display :contents)
+                .ui p
+                if (:mounted? p) (render-child p) nil
+          :schema $ quote $ Fn StateInput Bool Number
+            Fn respo.hooks/PresenceState
+              -> $ JsNullish respo.schema/ChildNode
+              :features :pass
+            -> respo.schema/Element
+            :generics StateInput
+            :features :io :js-ffi :state
         'compose-behaviors $ %{} 'CodeEntry
           :doc "|Combine a list of (Dyn DomBehavior) values into a single ComposedBehavior that can be attached via (.attach-behavior props ...)."
           :code $ quote $ defn compose-behaviors (behaviors)
@@ -8403,6 +8994,53 @@
                   , &unit
               true &unit
           :schema $ quote $ Fn (List schema/CoordKey) String (-> schema/Effect) (:features :io :js-ffi :state)
+        'effect-presence $ %{} 'CodeEntry
+          :code $ quote $ defeffect effect-presence (cursor open? was-mounted? exit-duration-ms) (action _el _at?)
+            cond
+                or (= action :mount) (= action :update)
+                match (get @*presence-runners cursor)
+                  (:some runner)
+                    do
+                      cancel-timer-ref! $ :timer-ref runner
+                      cond
+                          and open? $ not was-mounted?
+                          let
+                              mark! $ :mark-mounted! runner
+                            mark!
+                        (and (not open?) was-mounted?)
+                          if (<= exit-duration-ms 0)
+                            let
+                                finish! $ :finish-exit! runner
+                              finish!
+                            when
+                              = (&get-calcit-backend) :js
+                              let
+                                  timer-id $ browser/set-timeout!
+                                    fn ()
+                                      fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                                      .set-ref! (:timer-ref runner) None
+                                      let
+                                          finish! $ :finish-exit! runner
+                                        finish!
+                                    , exit-duration-ms
+                                .set-ref! (:timer-ref runner) (Some timer-id)
+                                , &unit
+                        true &unit
+                      , &unit
+                  (:none) &unit
+              (= action :unmount)
+                do
+                  match (get @*presence-runners cursor)
+                    (:some runner)
+                      do
+                        cancel-timer-ref! $ :timer-ref runner
+                        .clear-ref! $ :timer-ref runner
+                        , &unit
+                    (:none) &unit
+                  swap! *presence-runners $ fn (m) (dissoc m cursor)
+                  , &unit
+              true &unit
+          :schema $ quote $ Fn (List respo.schema/CoordKey) Bool Bool Number (-> respo.schema/Effect) (:features :io :js-ffi :state)
         'effect-window-scroll $ %{} 'CodeEntry
           :doc "|Lifecycle effect attaching a passive window scroll listener on :mount and removing it on :unmount."
           :code $ quote $ defeffect effect-window-scroll (cursor) (action _el _at?)
@@ -8867,6 +9505,29 @@
               .turn-on! toggle d!
           :schema $ quote $ Fn T (-> schema/EventHandler) (:generics T)
             :where $ T ToggleOps
+        'presence-ui $ %{} 'CodeEntry
+          :code $ quote $ defn presence-ui (self)
+            let
+                cursor $ :cursor self
+                slot $ :mounted-slot self
+                open? $ :open? self
+                was-mounted? $ :was-mounted? self
+                exit-duration-ms $ :exit-duration-ms self
+                timer-ref $ :timer-ref self
+                mark-mounted! $ fn ()
+                  fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                  .set! slot true @*dispatch-fn
+                finish-exit! $ fn ()
+                  fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                  .set! slot false @*dispatch-fn
+                runner $ PresenceRunner :open? open? :was-mounted? was-mounted? :exit-duration-ms exit-duration-ms :timer-ref timer-ref :mark-mounted! mark-mounted! :finish-exit! finish-exit!
+              swap! *presence-runners $ fn (m) (assoc m cursor runner)
+              schema/Component :name :presence-sentinel :effects
+                [] $ effect-presence cursor open? was-mounted? exit-duration-ms
+                , :listeners ([]) :tree $ Some $ schema/RenderNode :element
+                  span $ DomProps :data-name (Some |presence-sentinel) :aria-hidden (Some true) :style $ Some
+                    {} $ :display :none
+          :schema $ quote $ Fn respo.hooks/PresenceState (-> respo.schema/Component) (:features :io :js-ffi :state)
         'put-sandbox-state-at $ %{} 'CodeEntry
           :doc "|Pure cross-backend (Native, JS, WASM) recursive States tree updater used by HookSandbox."
           :code $ quote $ defn put-sandbox-state-at (states-map cursor value)
@@ -9376,6 +10037,44 @@
           :schema $ quote $ Fn StateInput Number
             -> $ StateSlot Number
             :generics StateInput
+        'use-presence $ %{} 'CodeEntry
+          :doc "|Manage mount/unmount lifecycle for CSS exit animations. Returns a PresenceState with :mounted?, :phase (:entering/:open/:exiting/:closed), :data-state (\"open\"/\"closed\"), and .ui sentinel RespoPlugin."
+          :code $ quote $ defn use-presence (states open? exit-duration-ms)
+            let
+                cursor $ state-cursor states
+                mounted-slot $ use-state (>> states :presence-mounted) Bool open?
+                was-mounted? $ .get mounted-slot
+                mounted? $ or open? was-mounted?
+                phase $ if open? (if was-mounted? :open :entering) (if was-mounted? :exiting :closed)
+                data-state $ if open? |open |closed
+                timer-ref $ use-ref (>> states :presence-timer)
+                  assert-type None $ Option Number
+              PresenceState :cursor cursor :open? open? :was-mounted? was-mounted? :exit-duration-ms exit-duration-ms :mounted? mounted? :phase phase :data-state data-state :mounted-slot mounted-slot :timer-ref timer-ref
+          :schema $ quote $ Fn StateInput Bool Number (-> respo.hooks/PresenceState) (:generics StateInput)
+          :tests $ [] $ %{} 'TestEntry (:name |tracks-entering-open-exiting-and-closed-phases)
+            :code $ quote $ let
+                closed-p $ respo.hooks/use-presence ({}) false 200
+                open-p $ respo.hooks/use-presence ({}) true 200
+                entering-states $ {}
+                  :cursor $ [] :panel
+                  :presence-mounted $ {} $ :data false
+                entering-p $ respo.hooks/use-presence entering-states true 200
+                exiting-states $ {}
+                  :cursor $ [] :panel
+                  :presence-mounted $ {} $ :data true
+                exiting-p $ respo.hooks/use-presence exiting-states false 200
+              assert= false $ :mounted? closed-p
+              assert= :closed $ :phase closed-p
+              assert= |closed $ :data-state closed-p
+              assert= true $ :mounted? open-p
+              assert= :open $ :phase open-p
+              assert= |open $ :data-state open-p
+              assert= true $ :mounted? entering-p
+              assert= :entering $ :phase entering-p
+              assert= |open $ :data-state entering-p
+              assert= true $ :mounted? exiting-p
+              assert= :exiting $ :phase exiting-p
+              assert= |closed $ :data-state exiting-p
         'use-ref $ %{} 'CodeEntry
           :doc "|Create a cursor-scoped `EphemeralRef<T>` stored outside serialized `States` (use `(>> states :my-ref)` for multiple named refs in one component)."
           :code $ quote $ defn use-ref (states initial-val)
@@ -12481,14 +13180,102 @@
           respo.dom :as dom
     'respo.render.events $ %{} 'FileEntry
       :defs $ {}
+        '*delegation-root $ %{} 'CodeEntry
+          :code $ quote $ defref *delegation-root
+            assert-type None $ Option DomElement
+          :schema $ quote $ Ref (Option respo.dom/DomElement)
         '*event-config $ %{} 'CodeEntry
           :code $ quote $ defref *event-config default-config
           :schema $ quote $ Ref EventConfig
           :tags $ #{} :internal
+        'clear-mount-root! $ %{} 'CodeEntry
+          :code $ quote $ defn clear-mount-root! () (reset! *delegation-root None) &unit
+          :schema $ quote $ Fn (-> Unit) (:features :state)
         'default-config $ %{} 'CodeEntry
           :code $ quote $ def default-config
             EventConfig :stop-propagation? false :listener-mode $ ListenerMode :add-event-listener
           :schema $ quote EventConfig
+        'delegatable-event-name? $ %{} 'CodeEntry
+          :code $ quote $ defn delegatable-event-name? (event-str)
+            or (&= event-str |click) (&= event-str |dblclick) (&= event-str |contextmenu) (&= event-str |input) (&= event-str |change) (&= event-str |keydown) (&= event-str |keyup) (&= event-str |pointerdown) (&= event-str |pointerup) (&= event-str |mousedown) (&= event-str |mouseup) (&= event-str |submit) (&= event-str |focusin) (&= event-str |focusout)
+          :schema $ quote $ Fn String (-> Bool)
+          :tests $ [] $ %{} 'TestEntry (:name |distinguishes-bubbling-and-non-bubbling-events)
+            :code $ quote $ do
+              assert= true $ respo.render.events/delegatable-event-name? |click
+              assert= true $ respo.render.events/delegatable-event-name? |input
+              assert= true $ respo.render.events/delegatable-event-name? |keydown
+              assert= true $ respo.render.events/delegatable-event-name? |pointerdown
+              assert= true $ respo.render.events/delegatable-event-name? |submit
+              assert= false $ respo.render.events/delegatable-event-name? |scroll
+              assert= false $ respo.render.events/delegatable-event-name? |focus
+              assert= false $ respo.render.events/delegatable-event-name? |blur
+              assert= false $ respo.render.events/delegatable-event-name? |mouseenter
+              assert= false $ respo.render.events/delegatable-event-name? |mouseleave
+              assert= false $ respo.render.events/delegatable-event-name? |wheel
+              assert= false $ respo.render.events/delegatable-event-name? |touchstart
+              assert= false $ respo.render.events/delegatable-event-name? |touchmove
+        'ensure-root-delegation! $ %{} 'CodeEntry
+          :code $ quote $ defn ensure-root-delegation! (root event-name)
+            let
+                existing $ match (js-nullish->option root.:root-delegation-events)
+                  (:none)
+                    assert-type ({})
+                      Map Tag $ Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                  (:some m) m
+              if
+                .some? $ get existing event-name
+                , &unit $ let
+                    event-str $ calcit.core/to-string event-name
+                    root-listener $ fn (raw-event)
+                      fn-type $ Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                      let
+                          dom-ev $ js-cast raw-event DomEvent
+                          stop-prop? $ :stop-propagation? @*event-config
+                        loop
+                            curr-opt $ js-nullish->option dom-ev.:target
+                          match curr-opt
+                            (:none) &unit
+                            (:some current)
+                              let
+                                  handled? $ match (js-nullish->option current.:delegated-handlers)
+                                    (:none) false
+                                    (:some handlers)
+                                      match (get handlers event-name)
+                                        (:none) false
+                                        (:some handler)
+                                          do (handler dom-ev) true
+                                if (and handled? stop-prop?)
+                                  do (.stop-propagation! raw-event) &unit
+                                  if (identical? current root) &unit $ recur $ js-nullish->option current.:parent-element
+                  calcit.js/set! root.:root-delegation-events $ .assoc existing event-name root-listener
+                  browser/element-add-event-listener-opts! (host-element root) event-str root-listener false false false
+                  , &unit
+          :schema $ quote $ Fn DomElement Tag (-> Unit) (:features :io :js-ffi :state)
+        'install-direct-listener! $ %{} 'CodeEntry
+          :code $ quote $ defn install-direct-listener! (target event-name listener-builder coord stop-prop?) (remove-listener! target event-name)
+            let
+                event-str $ calcit.core/to-string event-name
+                passive? $ passive-event-name? event-str
+                host-handler $ fn (raw-event)
+                  fn-type $ Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                  let
+                      dom-ev $ js-cast raw-event DomEvent
+                    (listener-builder event-name) dom-ev coord
+                    if stop-prop?
+                      do (.stop-propagation! raw-event) &unit
+                      , &unit
+                listeners $ match (js-nullish->option target.:owned-event-listeners)
+                  (:none)
+                    assert-type ({})
+                      Map Tag $ Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                  (:some existing) existing
+              calcit.js/set! target.:owned-event-listeners $ .assoc listeners event-name host-handler
+              browser/element-add-event-listener-opts! (host-element target) event-str host-handler false passive? false
+              , &unit
+          :schema $ quote $ Fn DomElement Tag
+            Fn Tag $ -> $ Fn DomEvent (List respo.schema/CoordKey) (-> Unit)
+            List respo.schema/CoordKey
+            , Bool (-> Unit) (:features :js-ffi :state)
         'install-listener! $ %{} 'CodeEntry
           :doc "|Internal event installer shared by initial DOM creation and event patches. Captures the immutable mount configuration; independent mode replaces only the callback recorded on the node."
           :code $ quote $ defn install-listener! (target event-name listener-builder coord)
@@ -12505,32 +13292,34 @@
                           , &unit
                     respo.dom/set-event-prop! target (event->prop event-name) handler
                 (:add-event-listener)
-                  do (remove-listener! target event-name)
-                    let
-                        event-str $ calcit.core/to-string event-name
-                        passive? $ passive-event-name? event-str
-                        host-handler $ fn (raw-event)
-                          fn-type $ Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
-                          let
-                              dom-ev $ js-cast raw-event DomEvent
-                            (listener-builder event-name) dom-ev coord
-                            if (:stop-propagation? config)
-                              do (.stop-propagation! raw-event) &unit
+                  install-direct-listener! target event-name listener-builder coord $ :stop-propagation? config
+                (:delegated)
+                  let
+                      event-str $ calcit.core/to-string event-name
+                    if (delegatable-event-name? event-str)
+                      do (remove-listener! target event-name)
+                        let
+                            handler $ fn (dom-ev)
+                              fn-type $ Fn DomEvent (-> Unit) (:features :io :js-ffi :state)
+                              (listener-builder event-name) dom-ev coord
                               , &unit
-                        listeners $ match (js-nullish->option target.:owned-event-listeners)
-                          (:none)
-                            assert-type ({})
-                              Map Tag $ Fn browser/EventHost (-> Unit) (:features :io :js-ffi :state)
-                          (:some existing) existing
-                      calcit.js/set! target.:owned-event-listeners $ .assoc listeners event-name host-handler
-                      browser/element-add-event-listener-opts! (host-element target) event-str host-handler false passive? false
-                      , &unit
+                            handlers $ match (js-nullish->option target.:delegated-handlers)
+                              (:none)
+                                assert-type ({})
+                                  Map Tag $ Fn DomEvent (-> Unit) (:features :io :js-ffi :state)
+                              (:some existing) existing
+                          calcit.js/set! target.:delegated-handlers $ .assoc handlers event-name handler
+                          match @*delegation-root
+                            (:some root) (ensure-root-delegation! root event-name)
+                            (:none) &unit
+                          , &unit
+                      install-direct-listener! target event-name listener-builder coord $ :stop-propagation? config
             , &unit
           :schema $ quote $ Fn DomElement Tag
             Fn Tag $ -> $ Fn DomEvent (List respo.schema/CoordKey) (-> Unit)
             List respo.schema/CoordKey
             -> Unit
-            :features :js-ffi :state
+            :features :io :js-ffi :state
           :tags $ #{} :internal
         'passive-event-name? $ %{} 'CodeEntry
           :code $ quote $ defn passive-event-name? (event-str)
@@ -12545,6 +13334,11 @@
               assert= false $ passive-event-name? |keydown
               assert= false $ passive-event-name? |pointerdown
             :tags $ #{} :unit
+        'register-mount-root! $ %{} 'CodeEntry
+          :code $ quote $ defn register-mount-root! (mount-point)
+            reset! *delegation-root $ Some mount-point
+            , &unit
+          :schema $ quote $ Fn DomElement (-> Unit) (:features :state)
         'remove-listener! $ %{} 'CodeEntry
           :doc "|Remove only the recorded independent Respo callback. Release the internal node field after its last callback is removed; user on* properties and other native listeners are untouched."
           :code $ quote $ defn remove-listener! (target event-name)
@@ -12561,9 +13355,35 @@
                         if (empty? remaining)
                           do (calcit.js/js-delete target |__respo_calcit_event_listeners) &unit
                           do (calcit.js/set! target.:owned-event-listeners remaining) &unit
+            match (js-nullish->option target.:delegated-handlers)
+              (:none) &unit
+              (:some handlers)
+                match (get handlers event-name)
+                  (:none) &unit
+                  (:some _)
+                    let
+                        remaining $ .dissoc handlers event-name
+                      if (empty? remaining)
+                        do (calcit.js/js-delete target |__respo_calcit_delegated_handlers) &unit
+                        do (calcit.js/set! target.:delegated-handlers remaining) &unit
             , &unit
           :schema $ quote $ Fn DomElement Tag (-> Unit) (:features :js-ffi)
           :tags $ #{} :internal
+        'teardown-root-delegation! $ %{} 'CodeEntry
+          :code $ quote $ defn teardown-root-delegation! (root)
+            match (js-nullish->option root.:root-delegation-events)
+              (:none) &unit
+              (:some listeners)
+                do
+                  &doseq
+                    entry $ .to-list listeners
+                    browser/element-remove-event-listener! (host-element root)
+                      calcit.core/to-string $ &list:nth entry 0
+                      &list:nth entry 1
+                  calcit.js/js-delete root |__respo_calcit_root_delegation_events
+                  , &unit
+            , &unit
+          :schema $ quote $ Fn DomElement (-> Unit) (:features :js-ffi)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.render.events $ :require
           respo.dom :refer $ DomElement DomEvent
@@ -12955,7 +13775,7 @@
             Fn Tag $ -> $ Fn respo.dom/DomEvent (List respo.schema/CoordKey) (-> Unit)
             List respo.schema/CoordKey
             -> Unit
-            :features :js-ffi :state
+            :features :io :js-ffi :state
         'add-prop $ %{} 'CodeEntry
           :doc "|Adds or updates a property on a DOM element. Handles data attributes and style strings."
           :code $ quote $ defn add-prop (target p prop-value)
@@ -13271,6 +14091,7 @@
               (:property)
                 respo.dom/clear-dom-prop! target $ event->prop event-name
               (:add-event-listener) (remove-listener! target event-name)
+              (:delegated) (remove-listener! target event-name)
             , &unit
           :schema $ quote $ Fn DomElement Tag (-> Unit) (:features :js-ffi :state)
         'rm-prop $ %{} 'CodeEntry
@@ -13715,6 +14536,47 @@
         '*resource-id $ %{} 'CodeEntry
           :code $ quote $ defref *resource-id 0
           :schema $ quote $ Ref Number
+        'ActionEvent $ %{} 'CodeEntry
+          :doc "|Immutable action lifecycle event enum: :started, :succeeded, :failed (all carrying request-id for stale-response guarding), and :reset."
+          :code $ quote $ defenum ActionEvent (:generics T E) (:started Number) (:succeeded Number T) (:failed Number E) (:reset)
+          :schema $ quote EnumDef
+        'ActionHandle $ %{} 'CodeEntry
+          :code $ quote $ defstruct ActionHandle (:generics T E) (:impls ActionHandleOps)
+            :state $ ActionState T E
+            :pending? Bool
+            :data $ Option T
+            :error $ Option E
+            :submit-count Number
+            :emit! $ Fn (ActionEvent JsValue JsValue) (-> Unit) (:features :io :state)
+          :schema $ quote StructDef
+        'ActionHandle-ActionHandleOps $ %{} 'CodeEntry
+          :code $ quote $ defimpl ActionHandle ActionHandleOps
+            .pending? $ fn (self)
+              fn-type $ Fn (ActionHandle T E) (-> Bool) (:generics T E)
+              :pending? self
+            .submit-count $ fn (self)
+              fn-type $ Fn (ActionHandle T E) (-> Number) (:generics T E)
+              :submit-count self
+            .reset! $ fn (self)
+              fn-type $ Fn (ActionHandle T E) (-> Unit) (:generics T E) (:features :io :state)
+              let
+                  emit! $ :emit! self
+                emit! $ action-reset
+          :schema $ quote Impl
+        'ActionHandleOps $ %{} 'CodeEntry
+          :code $ quote $ deftrait ActionHandleOps
+            .pending? $ Fn Self (-> Bool) (:generics Self)
+            .submit-count $ Fn Self (-> Number) (:generics Self)
+            .reset! $ Fn Self (-> Unit) (:generics Self) (:features :io :state)
+          :schema $ quote Trait
+        'ActionState $ %{} 'CodeEntry
+          :doc "|Immutable async action state (React 19 useActionState analog), generic over result payload T and error E."
+          :code $ quote $ defstruct ActionState (:generics T E) (:pending? Bool)
+            :data $ Option T
+            :error $ Option E
+            :request-id Number
+            :submit-count Number
+          :schema $ quote StructDef
         'ResourceAction $ %{} 'CodeEntry
           :doc "|Immutable request lifecycle enum, generic over the payload `T` and the error `E`: :started carries request-id; :ready carries request-id and data; :failed carries request-id and error."
           :code $ quote $ defenum ResourceAction (:generics T E) (:started Number) (:ready Number T) (:failed Number E)
@@ -13728,6 +14590,91 @@
             :error $ Option E
           :schema $ quote StructDef
           :tags $ #{} :data
+        'action-failed $ %{} 'CodeEntry
+          :code $ quote $ defn action-failed (request-id error) (ActionEvent :failed request-id error)
+          :schema $ quote $ Fn Number E
+            -> $ respo.resource/ActionEvent T E
+            :generics T E
+        'action-idle $ %{} 'CodeEntry
+          :code $ quote $ defn action-idle (initial-data)
+            ActionState :pending? false :data initial-data :error
+              assert-type None $ Option E
+              , :request-id 0 :submit-count 0
+          :schema $ quote $ Fn (Option T)
+            -> $ respo.resource/ActionState T E
+            :generics T E
+        'action-reducer $ %{} 'CodeEntry
+          :doc "|Purely applies an ActionEvent to ActionState. Succeeded/failed events with stale request-ids are ignored so out-of-order async completions cannot overwrite newer state."
+          :code $ quote $ defn action-reducer (state event)
+            match event
+              (:started req-id)
+                ActionState :pending? true :data (:data state) :error
+                  assert-type None $ Option E
+                  , :request-id req-id :submit-count $ inc $ :submit-count state
+              (:succeeded req-id value)
+                if
+                  = (:request-id state) req-id
+                  ActionState :pending? false :data (Some value) :error
+                    assert-type None $ Option E
+                    , :request-id req-id :submit-count $ :submit-count state
+                  , state
+              (:failed req-id err)
+                if
+                  = (:request-id state) req-id
+                  ActionState :pending? false :data (:data state) :error (Some err) :request-id req-id :submit-count $ :submit-count state
+                  , state
+              (:reset)
+                ActionState :pending? false :data
+                  assert-type None $ Option T
+                  , :error
+                    assert-type None $ Option E
+                    , :request-id (:request-id state) :submit-count $ :submit-count state
+          :schema $ quote $ Fn (respo.resource/ActionState T E) (respo.resource/ActionEvent T E)
+            -> $ respo.resource/ActionState T E
+            :generics T E
+          :tests $ [] $ %{} 'TestEntry (:name |handles-lifecycle-and-ignores-stale-request-ids)
+            :code $ quote $ let
+                s0 $ respo.resource/action-idle $ assert-type None (Option String)
+                s1 $ respo.resource/action-reducer s0 $ respo.resource/action-started 1
+                s2 $ respo.resource/action-reducer s1 $ respo.resource/action-started 2
+                s2-stale-ok $ respo.resource/action-reducer s2 $ respo.resource/action-succeeded 1 |old
+                s2-stale-err $ respo.resource/action-reducer s2 $ respo.resource/action-failed 1 |old-err
+                s3 $ respo.resource/action-reducer s2 $ respo.resource/action-succeeded 2 |fresh
+                s4 $ respo.resource/action-reducer s3 $ respo.resource/action-started 3
+                s5 $ respo.resource/action-reducer s4 $ respo.resource/action-failed 3 |boom
+                s6 $ respo.resource/action-reducer s5 $ respo.resource/action-reset
+              assert= false $ :pending? s0
+              assert= 0 $ :submit-count s0
+              assert= true $ :pending? s1
+              assert= 1 $ :submit-count s1
+              assert= 2 $ :submit-count s2
+              assert= s2 s2-stale-ok
+              assert= s2 s2-stale-err
+              assert= false $ :pending? s3
+              assert= (Some |fresh) (:data s3)
+              assert= true $ .none? $ :error s3
+              assert= false $ :pending? s5
+              assert= (Some |fresh) (:data s5)
+              assert= (Some |boom) (:error s5)
+              assert= false $ :pending? s6
+              assert= true $ .none? $ :data s6
+              assert= true $ .none? $ :error s6
+              assert= 3 $ :submit-count s6
+        'action-reset $ %{} 'CodeEntry
+          :code $ quote $ defn action-reset () (ActionEvent :reset)
+          :schema $ quote $ Fn
+            -> $ respo.resource/ActionEvent T E
+            :generics T E
+        'action-started $ %{} 'CodeEntry
+          :code $ quote $ defn action-started (request-id) (ActionEvent :started request-id)
+          :schema $ quote $ Fn Number
+            -> $ respo.resource/ActionEvent T E
+            :generics T E
+        'action-succeeded $ %{} 'CodeEntry
+          :code $ quote $ defn action-succeeded (request-id data) (ActionEvent :succeeded request-id data)
+          :schema $ quote $ Fn Number T
+            -> $ respo.resource/ActionEvent T E
+            :generics T E
         'comp-resource-boundary $ %{} 'CodeEntry
           :doc "|Declaratively render a ResourceState<T, E> across idle, loading (:pending / :refreshing), failed (:error), and ready lifecycle branches."
           :code $ quote $ defn comp-resource-boundary (state on-idle on-loading on-failed on-ready)
@@ -14030,6 +14977,42 @@
               assert= false $ respo.resource/resource-state? $ &{}
               assert= false $ respo.resource/resource-state? $ Result :ok 1
             :tags $ #{} :regression :unit
+        'run-action! $ %{} 'CodeEntry
+          :doc "|Invoke an async action fetcher and dispatch ActionEvent (:started then :succeeded/:failed) via promise-settled! so downstream UI render exceptions are never swallowed into :failed."
+          :code $ quote $ defn run-action! (fetcher emit!)
+            let
+                run-fetch $ expect-function fetcher |[Respo/run-action!]-expected-fetcher
+                emit-event! $ expect-function emit! |[Respo/run-action!]-expected-emitter
+                request-id $ next-resource-id!
+              emit-event! $ action-started request-id
+              match
+                try-js $ let
+                    value $ run-fetch
+                  shared/promise-settled! value
+                    fn (ready-value)
+                      fn-type $ Fn (JsNullish JsObject) (-> Unit) (:features :io :state :js-ffi)
+                      emit-event! $ action-succeeded request-id $ js-value:from ready-value
+                    fn (error)
+                      fn-type $ Fn (JsNullish JsObject) (-> Unit) (:features :io :state :js-ffi)
+                      emit-event! $ action-failed request-id $ js-value:from error
+                (:ok _) &unit
+                (:err error)
+                  emit-event! $ action-failed request-id $ js-value:from error
+              , request-id
+          :schema $ quote $ Fn
+            Fn (-> T) (:features :io :state)
+            Fn (respo.resource/ActionEvent JsValue JsValue) (-> Unit) (:features :io :state)
+            -> Number
+            :generics T
+            :features :io :js-ffi :state
+        'use-action-state $ %{} 'CodeEntry
+          :doc "|Bind an ActionState and ActionEvent emitter into an ActionHandle exposing .pending?, .data, .error, .submit-count, and .reset!. Combine with run-action! to dispatch async mutations."
+          :code $ quote $ defn use-action-state (state emit!)
+            ActionHandle :state state :pending? (:pending? state) :data (:data state) :error (:error state) :submit-count (:submit-count state) :emit! emit!
+          :schema $ quote $ Fn (respo.resource/ActionState T E)
+            Fn (respo.resource/ActionEvent JsValue JsValue) (-> Unit) (:features :io :state)
+            -> $ respo.resource/ActionHandle T E
+            :generics T E
       :ns $ %{} 'NsEntry
         :doc "|Immutable async resource helpers. Network completion emits ResourceAction values; applications keep ResourceState in their own store and apply resource-reducer from the updater."
         :code $ quote $ ns respo.resource
@@ -14239,8 +15222,8 @@
           :code $ quote $ defstruct KeyboardInfo (:key String) (:code String) (:ctrl? Bool) (:meta? Bool) (:alt? Bool) (:shift? Bool) (:is-composing? Bool)
           :schema $ quote StructDef
         'ListenerMode $ %{} 'CodeEntry
-          :doc "|Event installation policy. :property preserves the existing on* property behavior; :add-event-listener preserves external property handlers and registers independent Respo callbacks."
-          :code $ quote $ defenum ListenerMode (:property) (:add-event-listener)
+          :doc "|Event installation policy. :property preserves the existing on* property behavior; :add-event-listener preserves external property handlers and registers independent Respo callbacks; :delegated uses a single root listener on the mount container for standard bubbling events while keeping direct addEventListener for non-bubbling/passive events."
+          :code $ quote $ defenum ListenerMode (:property) (:add-event-listener) (:delegated)
           :schema $ quote EnumDef
         'NodeValue $ %{} 'CodeEntry
           :doc "|A render node payload without its RenderNode tag: an Element or a Component. respo.util.detect/as-render-node wraps it back."
@@ -14509,6 +15492,16 @@
                 _k12 respo.comp.global-keydown/effect-listen-keyboard
                 _k13 respo.cursor/empty-states
                 _k14 respo.cursor/update-state-tree
+                _k15 respo.css/create-static-style!
+                _k16 respo.render.events/ensure-root-delegation!
+                _k17 respo.render.events/teardown-root-delegation!
+                _k18 respo.render.events/clear-mount-root!
+                _k19 respo.hooks/use-presence
+                _k20 respo.hooks/comp-presence
+                _k21 respo.resource/action-idle
+                _k22 respo.resource/action-reducer
+                _k23 respo.resource/run-action!
+                _k24 respo.resource/use-action-state
               with-fixture-events
                 with-fixture-children
                   respo.core/div $ {}
