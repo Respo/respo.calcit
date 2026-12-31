@@ -48,6 +48,7 @@ Respo 特有约束（不要上推到 Calcit 主程序）:
 - 编辑 `defstyle` 时，selector 使用字符串叶子，如 `|&`、`|&:hover`、`|input&`；不要写裸符号 `&`。
 - 样式值只要带空格或特殊字符，优先按字符串处理，并尽量复用 CLI 已输出的序列化形式。例如 `"|4px 10px"`、`"|1px solid "`、`"|calc(100vh - 76px)"`。
 - 遇到这类字符串，不要期待 Calcit 主程序理解它们的前端语义；应通过 Respo 文档里的工作流来规避误写：先 `calcit query def` 看当前序列化，再用 `calcit edit def --overwrite --file ...` 覆盖。
+- 现代 CSS 管线：`defstyle` 自动按命名空间归入 `@layer respo.reset, respo.tokens, respo.ui, respo.app;`（也可用 `:$layer` 或 `deflayer-style` 显式指定）；编译期自动检查 CSS 属性拼写并提示建议；`adoptedStyleSheets` 合并为单次微任务/首帧 `flush-adopted-stylesheet!`；生产构建可在 `vite.config.mjs` 中引入 `vite-plugin-respo-css.mjs` 静态提取外部 `.css` 并跳过重复运行时注入。
 - 相关细节统一收敛到 `docs/guide/styles.md`，Agent 文件只保留高频提醒，避免重复扩写。
 
 CLI 查询速查(面向 Agent):

@@ -1855,6 +1855,7 @@
               <> |Home
           :schema $ quote $ Macro Syntax Syntax (& Syntax)
             -> $ Expr schema/Element
+            :capabilities :log
           :tests $ []
             %{} 'TestEntry (:name |option-children)
               :code $ quote $ assert=
@@ -3513,7 +3514,7 @@
               true $ let
                   typed-props $ respo.core/type-props-style-literals props
                 quasiquote $ respo.core/create-element-list ~tag-name ~typed-props $ [] ~@children
-          :schema $ quote $ Fn Dynamic Dynamic Dynamic (-> Dynamic) (:open :reflect)
+          :schema $ quote $ Fn Dynamic Dynamic Dynamic (-> Dynamic) (:features :io :js-ffi) (:open :reflect)
         'make-dom-props-element $ %{} 'CodeEntry
           :code $ quote $ defn make-dom-props-element (tag-name dp children)
             let
@@ -4575,7 +4576,7 @@
             :open :decode
         'try-mount-app! $ %{} 'CodeEntry
           :doc "|Result-returning variant of mount-app! that rolls back *global-element if initial effect patching fails."
-          :code $ quote $ defn try-mount-app! (target element *dispatch-fn)
+          :code $ quote $ defn try-mount-app! (target element *dispatch-fn) (css/flush-adopted-stylesheet!)
             when schema/dev? (warn-mount-target-inline-style! target) (install-devtools-hook!)
             let
                 trace-js? $ and @*debug-trace? $ &= (&get-calcit-backend) :js
@@ -4696,6 +4697,13 @@
                             let
                                 key $ &list:nth pair 0
                                 raw-val $ &list:nth pair 1
+                                _ $ when
+                                  or (tag? key) (string? key)
+                                  let
+                                      k-str $ if (tag? key) (to-string key) (str key)
+                                    match (css/validate-css-property k-str)
+                                      (:some msg) (schema/warn-log! msg)
+                                      (:none) &unit
                                 typed-key $ quasiquote $ assert-type ~key respo.schema/StyleKey
                                 typed-val $ if
                                   or (nil? raw-val) (&= raw-val 'nil)
@@ -4712,7 +4720,7 @@
                         , Dynamic
                   true x
               , x
-          :schema $ quote $ Fn Dynamic (-> Dynamic) (:open :reflect)
+          :schema $ quote $ Fn Dynamic (-> Dynamic) (:features :io :js-ffi) (:open :reflect)
           :tags $ #{} :internal
         'type-props-style-literals $ %{} 'CodeEntry
           :code $ quote $ defn type-props-style-literals (props)
@@ -4743,7 +4751,7 @@
                   [] $ quote {}
                   , Dynamic
                 , props
-          :schema $ quote $ Fn Dynamic (-> Dynamic) (:open :reflect)
+          :schema $ quote $ Fn Dynamic (-> Dynamic) (:features :io :js-ffi) (:open :reflect)
           :tags $ #{} :internal
         'ul $ %{} 'CodeEntry
           :code $ quote $ defmacro ul (props & children)
@@ -4934,11 +4942,16 @@
             respo.render.events :as events
             respo.dom :as dom
             js-ffi.browser :as browser
+            respo.css :as css
     'respo.css $ %{} 'FileEntry
       :defs $ {}
         '*adopted-stylesheet $ %{} 'CodeEntry
           :code $ quote $ defref *adopted-stylesheet None
           :schema $ quote $ Ref (Option CssStyleSheet)
+        '*layer-order-injected? $ %{} 'CodeEntry
+          :doc "|Whether the fallback <style id=\"respo-layer-order\"> element has been injected into document.head."
+          :code $ quote $ defref *layer-order-injected? false
+          :schema $ quote $ Ref Bool
         '*style-caches $ %{} 'CodeEntry (:doc "|Atom for caching style information.")
           :code $ quote $ defref *style-caches ({})
           :schema $ quote $ Ref (Map String StyleCacheEntry)
@@ -4951,6 +4964,10 @@
         '*style-order $ %{} 'CodeEntry
           :code $ quote $ defref *style-order ([])
           :schema $ quote $ Ref (List String)
+        '*stylesheet-sync-queued? $ %{} 'CodeEntry
+          :doc "|Whether an adoptedStyleSheets microtask flush is already scheduled."
+          :code $ quote $ defref *stylesheet-sync-queued? false
+          :schema $ quote $ Ref Bool
         'CssStyleSheet $ %{} 'CodeEntry
           :code $ quote $ deftrait CssStyleSheet
             .replace-sync! $ Fn respo.css/CssStyleSheet String $ -> Unit
@@ -5028,11 +5045,24 @@
                   , &unit
             , style-name
           :schema $ quote $ Fn String String (-> String) (:features :state)
+        'collect-styles-css $ %{} 'CodeEntry
+          :doc "|Collect all Node/SSR registered CSS blocks prefixed with the canonical @layer ordering declaration."
+          :code $ quote $ defn collect-styles-css ()
+            if (empty? @*style-list-in-nodejs) | $ str layer-order-css "|\n\n" $ calcit.core/join-string @*style-list-in-nodejs "|\n\n"
+          :schema $ quote $ Fn (-> String) (:features :state)
+        'create-layered-style! $ %{} 'CodeEntry
+          :doc "|Register a dynamic style wrapped in the specified CSS @layer unless rules already declare :$layer."
+          :code $ quote $ defn create-layered-style! (style-name layer-name rules)
+            match (get rules :$layer)
+              (:some _) (create-style! style-name rules)
+              (:none)
+                create-style! style-name $ .assoc rules :$layer layer-name
+          :schema $ quote $ Fn String String (Map respo.schema/CssEntryKey respo.schema/CssEntryValue) (-> String) (:features :io :js-ffi :state)
         'create-static-style! $ %{} 'CodeEntry
           :doc "|Register or update a pre-rendered CSS string directly without running render-css-block at runtime. Emitted by defstyle when rules are purely static literals."
           :code $ quote $ defn create-static-style! (style-name css-block)
             if nodejs? (cache-node-style! style-name css-block)
-              match (get @*style-caches style-name)
+              if (style-preloaded? style-name) style-name $ match (get @*style-caches style-name)
                 (:some cached)
                   let
                       cached-entry $ assert-type cached StyleCacheEntry
@@ -5043,6 +5073,7 @@
                           empty-rules $ assert-type ({}) (Map respo.schema/CssEntryKey respo.schema/CssEntryValue)
                         reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules empty-rules :css css-block :el prev-el
                         if (sync-adopted-stylesheet! style-name) style-name $ let
+                            _ $ ensure-layer-order-style-el!
                             style-el $ if (js-present? prev-el) prev-el $ let
                                 created $ present-element $ js/document.createElement |style
                               calcit.js/set! created.:id style-name
@@ -5056,6 +5087,7 @@
                       empty-rules $ assert-type ({}) (Map respo.schema/CssEntryKey respo.schema/CssEntryValue)
                     reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules empty-rules :css css-block :el (no-style-element)
                     if (sync-adopted-stylesheet! style-name) style-name $ let
+                        _ $ ensure-layer-order-style-el!
                         style-el $ present-element $ js/document.createElement |style
                       set-style-element-text! style-el css-block
                       calcit.js/set! style-el.:id style-name
@@ -5067,7 +5099,7 @@
           :code $ quote $ defn create-style! (style-name rules)
             if nodejs?
               cache-node-style! style-name $ render-css-block style-name rules
-              match (get @*style-caches style-name)
+              if (style-preloaded? style-name) style-name $ match (get @*style-caches style-name)
                 (:some cached)
                   let
                       cached-entry $ assert-type cached StyleCacheEntry
@@ -5078,6 +5110,7 @@
                           prev-el $ :el cached-entry
                         reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules rules :css css-block :el prev-el
                         if (sync-adopted-stylesheet! style-name) style-name $ let
+                            _ $ ensure-layer-order-style-el!
                             style-el $ if (js-present? prev-el) prev-el $ let
                                 created $ present-element $ js/document.createElement |style
                               calcit.js/set! created.:id style-name
@@ -5091,6 +5124,7 @@
                       css-block $ render-css-block style-name rules
                     reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules rules :css css-block :el (no-style-element)
                     if (sync-adopted-stylesheet! style-name) style-name $ let
+                        _ $ ensure-layer-order-style-el!
                         style-el $ present-element $ js/document.createElement |style
                       set-style-element-text! style-el css-block
                       calcit.js/set! style-el.:id style-name
@@ -5098,6 +5132,86 @@
                       reset! *style-caches $ .assoc @*style-caches style-name $ StyleCacheEntry :rules rules :css css-block :el style-el
                       , style-name
           :schema $ quote $ Fn String (Map respo.schema/CssEntryKey respo.schema/CssEntryValue) (-> String) (:features :io :js-ffi :state)
+        'css-edit-distance $ %{} 'CodeEntry
+          :doc "|Compute bounded Levenshtein edit distance (capped at 3) between two CSS property names."
+          :code $ quote $ defn css-edit-distance (a b)
+            let
+                m $ count a
+                n $ count b
+                diff $ - m n
+                abs-diff $ if (< diff 0) (- 0 diff) diff
+              if (> abs-diff 2) 3 $ let
+                  init-row $ range $ inc n
+                loop
+                    i 0
+                    prev-row init-row
+                  if (>= i m)
+                    match (nth prev-row n)
+                      (:some d) d
+                      (:none) 3
+                    let
+                        ch-a $ &str:slice a i $ inc i
+                        next-row $ loop
+                            j 0
+                            row $ assert-type
+                              [] $ inc i
+                              List Number
+                          if (>= j n) row $ let
+                              ch-b $ &str:slice b j $ inc j
+                              cost $ if (&= ch-a ch-b) 0 1
+                              del-cost $ match
+                                nth prev-row $ inc j
+                                (:some v) (inc v)
+                                (:none) 99
+                              ins-cost $ match (nth row j)
+                                (:some v) (inc v)
+                                (:none) 99
+                              sub-cost $ match (nth prev-row j)
+                                (:some v) (+ v cost)
+                                (:none) 99
+                              m1 $ if (< ins-cost sub-cost) ins-cost sub-cost
+                              best $ if (< del-cost m1) del-cost m1
+                            recur (inc j) (append row best)
+                      recur (inc i) next-row
+          :schema $ quote $ Fn String String (-> Number)
+        'deflayer-style $ %{} 'CodeEntry
+          :doc "|Define a CSS style class explicitly placed in the given CSS @layer (e.g. :respo.reset, :respo.tokens, :respo.ui, :respo.app)."
+          :code $ quote $ defmacro deflayer-style (layer-name style-name rules) (warn-style-literals rules) &unit &unit
+            let
+                layer-str $ match (try-decode-map-as layer-name Tag)
+                  (:ok t) (to-string t)
+                  (:err _)
+                    match (try-decode-map-as layer-name String)
+                      (:ok s) s
+                      (:err _)
+                        raise "|deflayer-style expected a tag or string layer name"
+                style-ns $ match
+                  try-decode-map-as (&extract-code-into-edn style-name) StyleSymbolMeta
+                  (:ok meta)
+                    Some $ :ns meta
+                  (:err _) None
+                ns-str $ match style-ns
+                  (:some style-ns)
+                    match (try-decode-map-as style-ns String)
+                      (:ok value) value
+                      (:err _) (raise "|deflayer-style expected a namespaced symbol")
+                  (:none) (raise "|deflayer-style expected a namespaced symbol")
+                style-name-str $ str
+                  -> (calcit.core/to-string style-name) (&str:replace |! |_EX_) (&str:replace |? |_QU_)
+                  , |__ $ -> ns-str (&str:replace |. |_)
+              match (try-eval-static-style-rules rules)
+                (:some static-rules)
+                  let
+                      raw-css $ render-css-block style-name-str static-rules
+                      pre-rendered-css $ if (starts-with? raw-css "|@layer ") raw-css $ wrap-css-layer layer-str raw-css
+                    quasiquote $ def ~style-name $ create-static-style! ~style-name-str ~pre-rendered-css
+                (:none)
+                  let
+                      typed-rules $ type-style-literals rules
+                    quasiquote $ def ~style-name $ create-layered-style! ~style-name-str ~layer-str ~typed-rules
+          :schema $ quote $ Macro Syntax SyntaxSymbol SyntaxList
+            -> $ Expr String
+            :capabilities :log
         'defstyle $ %{} 'CodeEntry
           :doc "|a macro for turning CSS rules into className, and only works for JavaScript.\n\nuse `defstyle` like:\n\n```cirru\ndefstyle style-demo $ {}\n  |& $ {} (:color :red)\n  \"|&:hover\" $ {}\n    :background-color :blue\n```\n\nwhere `&` refers to current element.\n\nIn the rules, it's nested hashmaps. `|&` and `|&:hover` are CSS queries. and in nested hashmaps there are CSS properties defined in calcit data.\n"
           :code $ quote $ defmacro defstyle (style-name rules) (warn-style-literals rules) &unit &unit
@@ -5116,15 +5230,17 @@
                 style-name-str $ str
                   -> (calcit.core/to-string style-name) (&str:replace |! |_EX_) (&str:replace |? |_QU_)
                   , |__ $ -> ns-str (&str:replace |. |_)
+                default-layer $ infer-style-layer ns-str
               match (try-eval-static-style-rules rules)
                 (:some static-rules)
                   let
-                      pre-rendered-css $ render-css-block style-name-str static-rules
+                      raw-css $ render-css-block style-name-str static-rules
+                      pre-rendered-css $ if (starts-with? raw-css "|@layer ") raw-css $ wrap-css-layer default-layer raw-css
                     quasiquote $ def ~style-name $ create-static-style! ~style-name-str ~pre-rendered-css
                 (:none)
                   let
                       typed-rules $ type-style-literals rules
-                    quasiquote $ def ~style-name $ create-style! ~style-name-str ~typed-rules
+                    quasiquote $ def ~style-name $ create-layered-style! ~style-name-str ~default-layer ~typed-rules
           :examples $ []
             quote $ defstyle style-button $ {}
               |& $ {} $ :color |blue
@@ -5214,6 +5330,70 @@
           :schema $ quote $ Fn
             -> $ Option CssStyleSheet
             :features :js-ffi :state
+        'ensure-layer-order-style-el! $ %{} 'CodeEntry
+          :doc "|Inject the canonical @layer ordering <style> element once when using fallback <style> tags."
+          :code $ quote $ defn ensure-layer-order-style-el! ()
+            if @*layer-order-injected? &unit $ do (reset! *layer-order-injected? true)
+              let
+                  style-el $ present-element $ js/document.createElement |style
+                set-style-element-text! style-el layer-order-css
+                calcit.js/set! style-el.:id |respo-layer-order
+                js/document.head.appendChild style-el
+                , &unit
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
+        'flush-adopted-stylesheet! $ %{} 'CodeEntry
+          :doc "|Synchronously flush all pending registered styles into the shared adopted CSSStyleSheet."
+          :code $ quote $ defn flush-adopted-stylesheet! () (reset! *stylesheet-sync-queued? false)
+            if
+              and (not nodejs?) (adopted-stylesheets-supported?)
+                not $ empty? @*style-order
+              match (ensure-adopted-stylesheet!)
+                (:none) false
+                (:some sheet)
+                  let
+                      caches @*style-caches
+                      init-blocks $ assert-type ([] layer-order-css) (List String)
+                      blocks $ foldl @*style-order init-blocks $ fn (acc name)
+                        match (get caches name)
+                          (:some entry)
+                            append acc $ :css entry
+                          (:none) acc
+                      combined-css $ calcit.core/join-string blocks "|\n\n"
+                    match
+                      try-js $ do (sheet .replace-sync! combined-css) &unit
+                      (:ok _) true
+                      (:err msg)
+                        do
+                          respo.schema/warn-log! $ str "|[Respo] CSSStyleSheet.replaceSync rejected stylesheet flush: " msg
+                          , false
+              , false
+          :schema $ quote $ Fn (-> Bool) (:features :io :js-ffi :state)
+        'infer-style-layer $ %{} 'CodeEntry
+          :doc "|Infer the default CSS @layer name from a Calcit namespace string."
+          :code $ quote $ defn infer-style-layer (ns-str)
+            cond
+                starts-with? ns-str |respo-ui.tokens
+                , |respo.tokens
+              (or (starts-with? ns-str |respo-ui.) (&= ns-str |respo-ui))
+                , |respo.ui
+              true |respo.app
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |infers-layers-by-namespace)
+            :code $ quote $ do
+              assert= |respo.tokens $ infer-style-layer |respo-ui.tokens
+              assert= |respo.ui $ infer-style-layer |respo-ui.css
+              assert= |respo.ui $ infer-style-layer |respo-ui
+              assert= |respo.app $ infer-style-layer |app.comp.container
+            :tags $ #{} :unit
+        'known-css-properties $ %{} 'CodeEntry
+          :doc "|Known standard CSS property names used for compile-time typo detection."
+          :code $ quote $ def known-css-properties
+            #{} |accent-color |align-content |align-items |align-self |all |anchor-name |animation |animation-composition |animation-delay |animation-direction |animation-duration |animation-fill-mode |animation-iteration-count |animation-name |animation-play-state |animation-range |animation-range-end |animation-range-start |animation-timeline |animation-timing-function |appearance |aspect-ratio |backdrop-filter |backface-visibility |background |background-attachment |background-blend-mode |background-clip |background-color |background-image |background-origin |background-position |background-position-x |background-position-y |background-repeat |background-size |block-size |border |border-block |border-block-color |border-block-end |border-block-end-color |border-block-end-style |border-block-end-width |border-block-start |border-block-start-color |border-block-start-style |border-block-start-width |border-block-style |border-block-width |border-bottom |border-bottom-color |border-bottom-left-radius |border-bottom-right-radius |border-bottom-style |border-bottom-width |border-collapse |border-color |border-end-end-radius |border-end-start-radius |border-image |border-image-outset |border-image-repeat |border-image-slice |border-image-source |border-image-width |border-inline |border-inline-color |border-inline-end |border-inline-end-color |border-inline-end-style |border-inline-end-width |border-inline-start |border-inline-start-color |border-inline-start-style |border-inline-start-width |border-inline-style |border-inline-width |border-left |border-left-color |border-left-style |border-left-width |border-radius |border-right |border-right-color |border-right-style |border-right-width |border-spacing |border-start-end-radius |border-start-start-radius |border-style |border-top |border-top-color |border-top-left-radius |border-top-right-radius |border-top-style |border-top-width |border-width |bottom |box-decoration-break |box-shadow |box-sizing |break-after |break-before |break-inside |caption-side |caret-color |clear |clip |clip-path |clip-rule |color |color-interpolation |color-interpolation-filters |color-scheme |column-count |column-fill |column-gap |column-rule |column-rule-color |column-rule-style |column-rule-width |column-span |column-width |columns |contain |contain-intrinsic-block-size |contain-intrinsic-height |contain-intrinsic-inline-size |contain-intrinsic-size |contain-intrinsic-width |container |container-name |container-type |content |content-visibility |counter-increment |counter-reset |counter-set |cursor |cx |cy |d |direction |display |dominant-baseline |empty-cells |field-sizing |fill |fill-opacity |fill-rule |filter |flex |flex-basis |flex-direction |flex-flow |flex-grow |flex-shrink |flex-wrap |float |flood-color |flood-opacity |font |font-family |font-feature-settings |font-kerning |font-optical-sizing |font-palette |font-size |font-size-adjust |font-stretch |font-style |font-synthesis |font-variant |font-variant-alternates |font-variant-caps |font-variant-east-asian |font-variant-ligatures |font-variant-numeric |font-variant-position |font-variation-settings |font-weight |forced-color-adjust |gap |grid |grid-area |grid-auto-columns |grid-auto-flow |grid-auto-rows |grid-column |grid-column-end |grid-column-gap |grid-column-start |grid-gap |grid-row |grid-row-end |grid-row-gap |grid-row-start |grid-template |grid-template-areas |grid-template-columns |grid-template-rows |hanging-punctuation |height |hyphenate-character |hyphens |image-orientation |image-rendering |inline-size |inset |inset-block |inset-block-end |inset-block-start |inset-inline |inset-inline-end |inset-inline-start |interpolate-size |isolation |justify-content |justify-items |justify-self |left |letter-spacing |lighting-color |line-break |line-clamp |line-height |list-style |list-style-image |list-style-position |list-style-type |margin |margin-block |margin-block-end |margin-block-start |margin-bottom |margin-inline |margin-inline-end |margin-inline-start |margin-left |margin-right |margin-top |margin-trim |marker |marker-end |marker-mid |marker-start |mask |mask-clip |mask-composite |mask-image |mask-mode |mask-origin |mask-position |mask-repeat |mask-size |mask-type |math-depth |math-style |max-block-size |max-height |max-inline-size |max-width |min-block-size |min-height |min-inline-size |min-width |mix-blend-mode |object-fit |object-position |offset |offset-anchor |offset-distance |offset-path |offset-position |offset-rotate |opacity |order |orphans |outline |outline-color |outline-offset |outline-style |outline-width |overflow |overflow-anchor |overflow-block |overflow-clip-margin |overflow-inline |overflow-wrap |overflow-x |overflow-y |overlay |overscroll-behavior |overscroll-behavior-block |overscroll-behavior-inline |overscroll-behavior-x |overscroll-behavior-y |padding |padding-block |padding-block-end |padding-block-start |padding-bottom |padding-inline |padding-inline-end |padding-inline-start |padding-left |padding-right |padding-top |page |page-break-after |page-break-before |page-break-inside |paint-order |perspective |perspective-origin |place-content |place-items |place-self |pointer-events |position |position-anchor |position-area |position-try |position-try-fallbacks |position-try-order |position-visibility |print-color-adjust |quotes |r |resize |right |rotate |row-gap |ruby-align |ruby-position |rx |ry |scale |scroll-behavior |scroll-margin |scroll-margin-block |scroll-margin-block-end |scroll-margin-block-start |scroll-margin-bottom |scroll-margin-inline |scroll-margin-inline-end |scroll-margin-inline-start |scroll-margin-left |scroll-margin-right |scroll-margin-top |scroll-padding |scroll-padding-block |scroll-padding-block-end |scroll-padding-block-start |scroll-padding-bottom |scroll-padding-inline |scroll-padding-inline-end |scroll-padding-inline-start |scroll-padding-left |scroll-padding-right |scroll-padding-top |scroll-snap-align |scroll-snap-stop |scroll-snap-type |scroll-timeline |scroll-timeline-axis |scroll-timeline-name |scrollbar-color |scrollbar-gutter |scrollbar-width |shape-image-threshold |shape-margin |shape-outside |shape-rendering |src |stop-color |stop-opacity |stroke |stroke-dasharray |stroke-dashoffset |stroke-linecap |stroke-linejoin |stroke-miterlimit |stroke-opacity |stroke-width |tab-size |table-layout |text-align |text-align-last |text-anchor |text-combine-upright |text-decoration |text-decoration-color |text-decoration-line |text-decoration-skip-ink |text-decoration-style |text-decoration-thickness |text-emphasis |text-emphasis-color |text-emphasis-position |text-emphasis-style |text-indent |text-justify |text-orientation |text-overflow |text-rendering |text-shadow |text-transform |text-underline-offset |text-underline-position |text-wrap |text-wrap-mode |text-wrap-style |timeline-scope |top |touch-action |transform |transform-box |transform-origin |transform-style |transition |transition-behavior |transition-delay |transition-duration |transition-property |transition-timing-function |translate |unicode-bidi |user-select |vector-effect |vertical-align |view-timeline |view-timeline-axis |view-timeline-inset |view-timeline-name |view-transition-class |view-transition-name |visibility |white-space |white-space-collapse |widows |width |will-change |word-break |word-spacing |word-wrap |writing-mode |x |y |z-index |zoom
+          :schema $ quote $ Set String
+        'layer-order-css $ %{} 'CodeEntry
+          :doc "|Canonical CSS Cascade Layer ordering declaration prepended before all Respo styles."
+          :code $ quote $ def layer-order-css "|@layer respo.reset, respo.tokens, respo.ui, respo.app;"
+          :schema $ quote String
         'map-entries $ %{} 'CodeEntry
           :code $ quote $ defn map-entries (value)
             match
@@ -5244,22 +5424,34 @@
           :doc "|Generates a CSS string block from a map of style rules."
           :code $ quote $ defn render-css-block (style-name rules)
             let
-                entries $ match
+                rules-map $ match
                   try-decode-map-as rules $ Map Dynamic Dynamic
-                  (:ok rules-map) (&map:to-list rules-map)
+                  (:ok m) m
                   (:err _)
                     raise $ str "|render-css-block expected a map of rules, got: " $ to-lispy-string rules
+                layer-opt $ match (get rules-map :$layer)
+                  (:some v)
+                    let
+                        s $ if (tag? v) (to-string v) (str v)
+                      if (empty? s) None $ Some s
+                  (:none) None
+                entries $ filter (&map:to-list rules-map)
+                  fn (pair)
+                    not $ &= :$layer $ &list:nth pair 0
                 class-rule $ str |. style-name
-              loop
-                  acc |
-                  xs entries
-                if (empty? xs) acc $ let
-                    pair $ respo.util.list/first-pair xs
-                    k $ respo.util.list/pair-key-text pair
-                    raw-styles $ respo.util.list/pair-value pair
-                    block $ render-css-node class-rule | k raw-styles
-                    next-acc $ if (empty? acc) block $ if (empty? block) acc (str acc &newline &newline block)
-                  recur next-acc $ &list:rest xs
+                raw-css $ loop
+                    acc |
+                    xs entries
+                  if (empty? xs) acc $ let
+                      pair $ respo.util.list/first-pair xs
+                      k $ respo.util.list/pair-key-text pair
+                      raw-styles $ respo.util.list/pair-value pair
+                      block $ render-css-node class-rule | k raw-styles
+                      next-acc $ if (empty? acc) block $ if (empty? block) acc (str acc &newline &newline block)
+                    recur next-acc $ &list:rest xs
+              match layer-opt
+                (:some layer-name) (wrap-css-layer layer-name raw-css)
+                (:none) raw-css
           :schema $ quote $ Fn String Dynamic (-> String) (:features :erased-cache :io :js-ffi) (:open :decode)
           :tests $ []
             %{} 'TestEntry (:name |renders-nested-blocks)
@@ -5299,6 +5491,11 @@
                 assert |two-level-selector $ &str:includes? rendered "|.card:hover > .badge {\ncolor:blue;\n}"
                 assert |nested-media $ &str:includes? rendered "|@media (max-width: 640px) {\n.card {\npadding:8px;\n}\n.card > .title {\nfont-size:14px;\n}\n}"
                 assert |container-query $ &str:includes? rendered "|@container sidebar (min-width: 320px) {\n.card {\ndisplay:grid;\n}\n}"
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |renders-explicit-layer-directive)
+              :code $ quote $ do
+                assert= "|@layer respo.reset {\n.reset {\nbox-sizing:border-box;\n}\n}" $ render-css-block |reset $ {} (:$layer :respo.reset)
+                  |& $ {} $ :box-sizing :border-box
               :tags $ #{} :unit
         'render-css-node $ %{} 'CodeEntry
           :code $ quote $ defn render-css-node (class-rule parent-selector raw-key raw-styles)
@@ -5360,6 +5557,12 @@
                           not $ empty? s
                     calcit.core/join-string all-blocks "|\n\n"
           :schema $ quote $ Fn String String String Dynamic (-> String) (:features :erased-cache :io :js-ffi) (:open :decode)
+        'reset-nodejs-styles! $ %{} 'CodeEntry (:doc "|Reset Node/SSR style caches to empty.")
+          :code $ quote $ defn reset-nodejs-styles! ()
+            reset! *style-list-in-nodejs $ assert-type ([]) (List String)
+            reset! *style-indices-in-nodejs $ assert-type ({}) (Map String Number)
+            , &unit
+          :schema $ quote $ Fn (-> Unit) (:features :state)
         'resolve-element-constructor $ %{} 'CodeEntry
           :code $ quote $ defn resolve-element-constructor ()
             if (js-present? js/globalThis.Element) js/globalThis.Element js/Error
@@ -5375,6 +5578,22 @@
                 &str:replace (&str:replace raw-key |$0 parent-selector) |& parent-selector
                 str parent-selector (char-from-code 32) raw-key
           :schema $ quote $ Fn String String String (-> String)
+        'schedule-adopted-stylesheet-flush! $ %{} 'CodeEntry
+          :doc "|Coalesce multiple style registrations in the same tick into a single adoptedStyleSheets replaceSync call."
+          :code $ quote $ defn schedule-adopted-stylesheet-flush! ()
+            if @*stylesheet-sync-queued? &unit $ do (reset! *stylesheet-sync-queued? true)
+              match
+                try-js $ shared/queue-microtask! $ fn ()
+                  when @*stylesheet-sync-queued? (flush-adopted-stylesheet!) &unit
+                (:ok _) &unit
+                (:err _)
+                  do (flush-adopted-stylesheet!) &unit
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
+        'selector-or-directive-key? $ %{} 'CodeEntry
+          :doc "|Return true if a style map key is a CSS custom property, vendor prefix, at-rule, directive, or selector."
+          :code $ quote $ defn selector-or-directive-key? (k-str)
+            or (starts-with? k-str |--) (starts-with? k-str |-webkit-) (starts-with? k-str |-moz-) (starts-with? k-str |-ms-) (starts-with? k-str |-o-) (starts-with? k-str |@) (starts-with? k-str |$) (&= k-str |contained) (&= k-str |from) (&= k-str |to) (&str:includes? k-str |&) (&str:includes? k-str |.) (&str:includes? k-str |#) (&str:includes? k-str "| ") (&str:includes? k-str |:) (&str:includes? k-str |>) (&str:includes? k-str |+) (&str:includes? k-str |~) (&str:includes? k-str |[) (&str:includes? k-str |]) (&str:includes? k-str |*) (&str:includes? k-str |,) (&str:includes? k-str |%)
+          :schema $ quote $ Fn String (-> Bool)
         'set-style-element-text! $ %{} 'CodeEntry
           :code $ quote $ defn set-style-element-text! (style-el css-block)
             let
@@ -5385,34 +5604,85 @@
                 do (.set reflect style-el |textContent css-block) &unit
                 do (calcit.js/set! style-el.:inner-html css-block) &unit
           :schema $ quote $ Fn StyleElement String (-> Unit) (:features :js-ffi)
+        'style-preloaded? $ %{} 'CodeEntry
+          :doc "|Check whether a style name was already extracted into an external CSS asset by vite-plugin-respo-css."
+          :code $ quote $ defn style-preloaded? (style-name)
+            let
+                reflect $ shared/reflect-host
+                preloaded $ .get reflect js/globalThis |__RESPO_EXTRACTED_STYLES__
+              if (js-present? preloaded)
+                match
+                  try-js $ let
+                      val $ .get reflect preloaded style-name
+                    js-present? val
+                  (:ok hit?) hit?
+                  (:err _) false
+                , false
+          :schema $ quote $ Fn String (-> Bool) (:features :js-ffi)
+        'suggest-css-property $ %{} 'CodeEntry
+          :doc "|Find the closest known CSS property name within edit distance 2."
+          :code $ quote $ defn suggest-css-property (prop)
+            let
+                candidates $ &set:to-list known-css-properties
+              loop
+                  xs candidates
+                  best-dist 3
+                  best-match $ assert-type None $ Option String
+                if (empty? xs) best-match $ let
+                    cand $ &list:nth xs 0
+                    d $ css-edit-distance prop cand
+                  if (< d best-dist)
+                    recur (&list:rest xs) d $ Some cand
+                    recur (&list:rest xs) best-dist best-match
+          :schema $ quote $ Fn String
+            -> $ Option String
         'sync-adopted-stylesheet! $ %{} 'CodeEntry
           :code $ quote $ defn sync-adopted-stylesheet! (style-name)
             if (adopted-stylesheets-supported?)
               match (ensure-adopted-stylesheet!)
                 (:none) false
-                (:some sheet)
-                  let
-                      _ $ when
-                        not $ includes? @*style-order style-name
-                        reset! *style-order $ append @*style-order style-name
-                      caches @*style-caches
-                      blocks $ foldl @*style-order
-                        assert-type ([]) (List String)
-                        fn (acc name)
-                          match (get caches name)
-                            (:some entry)
-                              append acc $ :css entry
-                            (:none) acc
-                      combined-css $ calcit.core/join-string blocks "|\n\n"
-                    match
-                      try-js $ do (sheet .replace-sync! combined-css) &unit
-                      (:ok _) true
-                      (:err msg)
-                        do
-                          respo.schema/warn-log! $ str "|[Respo] CSSStyleSheet.replaceSync rejected rule (" style-name "|), falling back to <style>: " msg
-                          , false
+                (:some _)
+                  do
+                    when
+                      not $ includes? @*style-order style-name
+                      reset! *style-order $ append @*style-order style-name
+                    schedule-adopted-stylesheet-flush!
+                    , true
               , false
           :schema $ quote $ Fn String (-> Bool) (:features :io :js-ffi :state)
+        'try-eval-static-str-expr $ %{} 'CodeEntry
+          :doc "|Statically fold pure (str ...) literal expressions inside defstyle rules."
+          :code $ quote $ defn try-eval-static-str-expr (ast)
+            if
+              and (list? ast)
+                not $ empty? ast
+                &= 'str $ &list:nth ast 0
+              loop
+                  idx 1
+                  acc |
+                if
+                  >= idx $ count ast
+                  Some acc
+                  let
+                      arg $ &list:nth ast idx
+                      part $ cond
+                          string? arg
+                          Some $ assert-type arg String
+                        (number? arg)
+                          Some $ str arg
+                        (tag? arg)
+                          Some $ to-string arg
+                        (and (list? arg) (not (empty? arg)) (&= 'str (&list:nth arg 0)))
+                          try-eval-static-str-expr arg
+                        true None
+                    match part
+                      (:some s)
+                        recur (inc idx) (str acc s)
+                      (:none) None
+              , None
+          :schema $ quote $ Fn Dynamic
+            -> $ Option String
+            :open :reflect
         'try-eval-static-style-rules $ %{} 'CodeEntry
           :code $ quote $ defn try-eval-static-style-rules (ast)
             if
@@ -5439,6 +5709,11 @@
                               eval-v $ cond
                                   or (string? v) (number? v) (tag? v)
                                   Some $ assert-type v Dynamic
+                                (and (list? v) (not (empty? v)) (&= 'str (&list:nth v 0)))
+                                  match (try-eval-static-str-expr v)
+                                    (:some s)
+                                      Some $ assert-type s Dynamic
+                                    (:none) None
                                 (and (list? v) (not (empty? v)) (&= '{} (&list:nth v 0)))
                                   try-eval-static-style-rules v
                                 true None
@@ -5460,10 +5735,12 @@
                   |&:hover $ {} $ :opacity 0.8
                 single-ast $ quote $ {}
                   |& $ {} $ :color :red
+                str-fold-ast $ quote $ {}
+                  |& $ {} $ :margin (str 8 |px)
                 dynamic-ast $ quote $ {}
                   |& $ {} $ :color primary-color
                 call-ast $ quote $ {}
-                  |& $ {} $ :margin (str 8 |px)
+                  |& $ {} $ :margin (compute-margin 8)
               match (respo.css/try-eval-static-style-rules static-ast)
                 (:some evaluated)
                   assert= evaluated $ {}
@@ -5477,8 +5754,14 @@
                       {} $ :color :red
                     respo.css/render-css-block |demo__app evaluated
                 (:none) (raise "|expected single static style rule to evaluate")
+              match (respo.css/try-eval-static-style-rules str-fold-ast)
+                (:some evaluated)
+                  assert= evaluated $ {} $ |&
+                    {} $ :margin |8px
+                (:none) (raise "|expected pure str expression to fold statically")
               assert= true $ .none? $ respo.css/try-eval-static-style-rules dynamic-ast
               assert= true $ .none? $ respo.css/try-eval-static-style-rules call-ast
+            :tags $ #{} :unit
         'type-style-literals $ %{} 'CodeEntry
           :code $ quote $ defn type-style-literals (x)
             if (list? x)
@@ -5511,6 +5794,36 @@
                 , x
               , x
           :schema $ quote $ Fn Dynamic (-> Dynamic) (:open :reflect)
+        'validate-css-property $ %{} 'CodeEntry
+          :doc "|Validate a CSS property name and return a warning message with edit-distance suggestion if unknown."
+          :code $ quote $ defn validate-css-property (prop)
+            if
+              or (empty? prop) (selector-or-directive-key? prop) (includes? known-css-properties prop)
+              , None $ match (suggest-css-property prop)
+                (:some suggestion)
+                  Some $ str "|[Respo CSS] Unknown CSS property \"" prop "|\" - did you mean \"" suggestion "|\"?"
+                (:none)
+                  Some $ str "|[Respo CSS] Unknown CSS property \"" prop "|\"."
+          :schema $ quote $ Fn String
+            -> $ Option String
+          :tests $ [] $ %{} 'TestEntry (:name |validates-known-custom-and-typos)
+            :code $ quote $ do
+              assert= None $ validate-css-property |background-color
+              assert= None $ validate-css-property |container-type
+              assert= None $ validate-css-property |color-scheme
+              assert= None $ validate-css-property |--custom-var
+              assert= None $ validate-css-property |-webkit-line-clamp
+              assert= None $ validate-css-property |$layer
+              assert= None $ validate-css-property "|@container (min-width: 480px)"
+              match (validate-css-property |backgrond-color)
+                (:some msg)
+                  assert |suggests-background-color $ &str:includes? msg |background-color
+                (:none) (raise "|expected typo warning for backgrond-color")
+              match (validate-css-property |disply)
+                (:some msg)
+                  assert |suggests-display $ &str:includes? msg |display
+                (:none) (raise "|expected typo warning for disply")
+            :tags $ #{} :unit
         'warn-style-literals $ %{} 'CodeEntry
           :code $ quote $ defn warn-style-literals (x)
             if (list? x)
@@ -5528,10 +5841,22 @@
                           < (&list:count pair) 2
                           raise "|defstyle expected a property pair with a value"
                           let
+                              key $ &list:nth pair 0
                               value $ &list:nth pair 1
+                              nested-map? $ and (list? value)
+                                not $ empty? value
+                                &= '{} $ &list:nth value 0
                             when
                               &> (&list:count pair) 2
                               respo.schema/warn-log! |defstyle-extra-tokens
+                            when
+                              and (not nested-map?)
+                                or (tag? key) (string? key)
+                              let
+                                  k-str $ if (tag? key) (to-string key) (str key)
+                                match (validate-css-property k-str)
+                                  (:some msg) (respo.schema/warn-log! msg)
+                                  (:none) &unit
                             warn-style-literals value
                             recur $ inc idx
                         raise "|defstyle expected a List property pair"
@@ -5560,6 +5885,19 @@
               :code $ quote $ warn-style-literals
                 quote $ {} $ |&:hover ({} |bad)
               :tags $ #{} :unit
+        'wrap-css-layer $ %{} 'CodeEntry
+          :doc "|Wrap a rendered CSS block inside a CSS @layer block."
+          :code $ quote $ defn wrap-css-layer (layer-name css-block)
+            if
+              or (empty? layer-name) (empty? css-block)
+              , css-block $ str "|@layer " layer-name "| {\n" css-block "|\n}"
+          :schema $ quote $ Fn String String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |wraps-non-empty-css-in-layer)
+            :code $ quote $ do
+              assert= "|@layer respo.app {\n.box {\ncolor:red;\n}\n}" $ wrap-css-layer |respo.app "|.box {\ncolor:red;\n}"
+              assert= "|.box {\ncolor:red;\n}" $ wrap-css-layer | "|.box {\ncolor:red;\n}"
+              assert= | $ wrap-css-layer |respo.app |
+            :tags $ #{} :unit
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.css $ :require
           respo.render.dom :refer $ style->string

@@ -401,6 +401,7 @@ test('respo.css adopts one shared Constructable CSSStyleSheet when supported ins
     const tags = c.init_tags(['color', 'padding']);
     css.create_style_$x_('btn-a', c._$n__$M_('&', c._$n__$M_(tags.color, 'red')));
     css.create_style_$x_('btn-b', c._$n__$M_('&', c._$n__$M_(tags.padding, 8)));
+    await Promise.resolve();
     if (styleTagsCreated !== 0) throw new Error('Expected 0 <style> elements when adoptedStyleSheets is supported');
     if (globalThis.document.adoptedStyleSheets.length !== 1) throw new Error('Expected exactly 1 adopted CSSStyleSheet');
     const combined = globalThis.document.adoptedStyleSheets[0].cssText;
