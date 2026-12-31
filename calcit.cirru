@@ -1377,7 +1377,7 @@
           :schema $ quote $ Ref (Map String PortalInstance)
         '*render-stats $ %{} 'CodeEntry
           :code $ quote $ defref *render-stats (RenderStats :render-count 0 :last-patch-count 0 :last-duration-ms 0)
-          :schema $ quote $ Ref respo.core/RenderStats
+          :schema $ quote $ Ref RenderStats
           :tags $ #{} :internal
         '*scheduler-test-tasks $ %{} 'CodeEntry
           :code $ quote $ defref *scheduler-test-tasks ([])
@@ -1525,8 +1525,8 @@
               (:some v)
                 &map:assoc acc k $ schema/state-value v
               (:none) acc
-          :schema $ quote $ Fn (Map Tag respo.schema/StateValue) Tag (Option V)
-            -> $ Map Tag respo.schema/StateValue
+          :schema $ quote $ Fn (Map Tag schema/StateValue) Tag (Option V)
+            -> $ Map Tag schema/StateValue
             :generics V
         'annotate-inline-event-fn $ %{} 'CodeEntry
           :code $ quote $ defn annotate-inline-event-fn (val)
@@ -1595,8 +1595,8 @@
             match opt
               (:some h) (assoc acc k h)
               (:none) acc
-          :schema $ quote $ Fn (Map Tag respo.schema/EventHandler) Tag (Option respo.schema/EventHandler)
-            -> $ Map Tag respo.schema/EventHandler
+          :schema $ quote $ Fn (Map Tag schema/EventHandler) Tag (Option schema/EventHandler)
+            -> $ Map Tag schema/EventHandler
         'attr-pair $ %{} 'CodeEntry
           :code $ quote $ defn attr-pair (k v) ([] k v)
           :schema $ quote $ Fn Tag schema/AttrValue
@@ -1635,8 +1635,8 @@
                     (:none)
                       recur acc tail $ inc idx
           :schema $ quote $ Fn
-            List $ JsNullish respo.schema/ChildNode
-            -> $ List respo.schema/ChildPair
+            List $ JsNullish schema/ChildNode
+            -> $ List schema/ChildPair
             :features :erased-cache :io :js-ffi
         'build-effect $ %{} 'CodeEntry
           :code $ quote $ defn build-effect (name deps method)
@@ -2588,8 +2588,8 @@
                 (:some extra-attrs)
                   &map:fold-kv extra-attrs base $ fn (inner-acc attr-k attr-v)
                     &map:assoc inner-acc attr-k $ schema/state-value attr-v
-          :schema $ quote $ Fn respo.schema/DomProps
-            -> $ Map Tag respo.schema/StateValue
+          :schema $ quote $ Fn schema/DomProps
+            -> $ Map Tag schema/StateValue
         'dom-props-attrs $ %{} 'CodeEntry
           :code $ quote $ defn dom-props-attrs (dp)
             let
@@ -2647,8 +2647,8 @@
                     sort (&map:to-list with-extra)
                       fn (x y)
                         &compare (&list:nth x 0) (&list:nth y 0)
-          :schema $ quote $ Fn respo.schema/DomProps
-            -> $ List $ Tuple Tag respo.schema/AttrValue
+          :schema $ quote $ Fn schema/DomProps
+            -> $ List $ Tuple Tag schema/AttrValue
         'dom-props-events $ %{} 'CodeEntry
           :code $ quote $ defn dom-props-events (dp)
             let
@@ -2674,8 +2674,8 @@
                 assoc-opt-event :paste $ :on-paste dp
                 assoc-opt-event :mouseup $ :on-mouseup dp
                 assoc-opt-event :scroll $ :on-scroll dp
-          :schema $ quote $ Fn respo.schema/DomProps
-            -> $ Map Tag respo.schema/EventHandler
+          :schema $ quote $ Fn schema/DomProps
+            -> $ Map Tag schema/EventHandler
             :features :js-ffi
         'effect-on-mount $ %{} 'CodeEntry
           :doc "|Creates a component effect that calls mount! with the real DOM target after mounting."
@@ -3218,7 +3218,7 @@
         'get-render-stats $ %{} 'CodeEntry
           :doc "|Return the latest RenderStats snapshot (render-count, last-patch-count, last-duration-ms)."
           :code $ quote $ defn get-render-stats () (deref *render-stats)
-          :schema $ quote $ Fn (-> respo.core/RenderStats) (:features :state)
+          :schema $ quote $ Fn (-> RenderStats) (:features :state)
           :tests $ [] $ %{} 'TestEntry (:name |returns-updated-render-stats)
             :code $ quote $ let
                 prev @*render-stats
@@ -3528,9 +3528,9 @@
                 ref! $ normalize-ref (:ref dp) "|[Respo/create-element] expected :ref to be a function or nil"
                 children-nodes $ build-children-pairs children
               schema/Element :name tag-name :coord None :attrs attrs :style styles :event event :children children-nodes :ref ref!
-          :schema $ quote $ Fn Tag respo.schema/DomProps
-            List $ JsNullish respo.schema/ChildNode
-            -> respo.schema/Element
+          :schema $ quote $ Fn Tag schema/DomProps
+            List $ JsNullish schema/ChildNode
+            -> schema/Element
             :features :erased-cache :io :js-ffi
         'make-keyed-element $ %{} 'CodeEntry
           :doc "|Shared builder for create-list-element and create-keyed-element: normalizes props, sorts styles and attaches already validated ChildPair children. label names the caller in error messages."
@@ -3614,23 +3614,41 @@
                     assert-type ([])
                       List $ Tuple schema/StyleKey schema/CssValue
                   (:some s)
-                    style-entries $ props-style-map $ Some s
+                    style-entries $ props-style-map $ resolve-prop-value s
                 event $ if (empty? raw-events)
                   assert-type ({}) (Map Tag schema/EventHandler)
                   respo.util.list/pick-on-events raw-events
-                ref! $ normalize-ref raw-ref "|[Respo/create-element] expected :ref to be a function or nil"
+                resolved-ref $ match raw-ref
+                  (:none) None
+                  (:some r) (resolve-prop-value r)
+                ref! $ normalize-ref resolved-ref "|[Respo/create-element] expected :ref to be a function or nil"
                 children-nodes $ build-children-pairs children
               schema/Element :name tag-name :coord None :attrs attrs :style styles :event event :children children-nodes :ref ref!
           :schema $ quote $ Fn Tag
-            List $ Tuple Tag $ JsNullish respo.schema/StateValue
+            List $ Tuple Tag $ JsNullish schema/StateValue
             Option StyleIn
             Map Tag EventIn
             Option RefIn
-            List $ JsNullish respo.schema/ChildNode
-            -> respo.schema/Element
+            List $ JsNullish schema/ChildNode
+            -> schema/Element
             :generics StyleIn EventIn RefIn
             :features :erased-cache :io :js-ffi
             :open :decode
+          :tests $ [] $ %{} 'TestEntry (:name |unwraps-option-style-and-events)
+            :code $ quote $ let
+                no-style $ assert-type None $ Option (Map Tag String)
+                no-click $ assert-type None $ Option schema/EventHandler
+                el $ div $ {} (:style no-style) (:on-click no-click) (:class-name |box)
+              and
+                =
+                  count $ :style el
+                  , 0
+                =
+                  count $ :event el
+                  , 0
+                =
+                  count $ :attrs el
+                  , 1
         'make-text-node $ %{} 'CodeEntry
           :code $ quote $ defn make-text-node (content style-option)
             match style-option
@@ -4063,9 +4081,9 @@
                 append acc $ assert-type ([] k v) (Tuple Tag schema/AttrValue)
               (:none) acc
           :schema $ quote $ Fn
-            List $ Tuple Tag respo.schema/AttrValue
-            , Tag (Option respo.schema/AttrValue)
-              -> $ List $ Tuple Tag respo.schema/AttrValue
+            List $ Tuple Tag schema/AttrValue
+            , Tag (Option schema/AttrValue)
+              -> $ List $ Tuple Tag schema/AttrValue
         'push-opt-bool $ %{} 'CodeEntry
           :code $ quote $ defn push-opt-bool (acc k opt)
             match opt
@@ -4075,9 +4093,9 @@
                   Tuple Tag schema/AttrValue
               (:none) acc
           :schema $ quote $ Fn
-            List $ Tuple Tag respo.schema/AttrValue
+            List $ Tuple Tag schema/AttrValue
             , Tag (Option Bool)
-              -> $ List $ Tuple Tag respo.schema/AttrValue
+              -> $ List $ Tuple Tag schema/AttrValue
         'push-opt-num $ %{} 'CodeEntry
           :code $ quote $ defn push-opt-num (acc k opt)
             match opt
@@ -4087,9 +4105,9 @@
                   Tuple Tag schema/AttrValue
               (:none) acc
           :schema $ quote $ Fn
-            List $ Tuple Tag respo.schema/AttrValue
+            List $ Tuple Tag schema/AttrValue
             , Tag (Option Number)
-              -> $ List $ Tuple Tag respo.schema/AttrValue
+              -> $ List $ Tuple Tag schema/AttrValue
         'push-opt-str $ %{} 'CodeEntry
           :code $ quote $ defn push-opt-str (acc k opt)
             match opt
@@ -4099,9 +4117,9 @@
                   Tuple Tag schema/AttrValue
               (:none) acc
           :schema $ quote $ Fn
-            List $ Tuple Tag respo.schema/AttrValue
+            List $ Tuple Tag schema/AttrValue
             , Tag (Option String)
-              -> $ List $ Tuple Tag respo.schema/AttrValue
+              -> $ List $ Tuple Tag schema/AttrValue
         'realize-ssr! $ %{} 'CodeEntry
           :doc "|Adopt server-rendered DOM before the first client render. It compares the component tree to the existing HTML, attaches events by diffing a muted tree against the live tree, and mounts effects once. The live tree and shared dispatch reference are recorded before patches run, so events work immediately and later render! calls update handlers and dispatch without remounting."
           :code $ quote $ defn realize-ssr! (target element dispatch!)
@@ -4552,7 +4570,7 @@
                 _ _ None
               , None
           :schema $ quote $ Fn V
-            -> $ Option respo.schema/DomProps
+            -> $ Option schema/DomProps
             :generics V
             :open :decode
         'try-mount-app! $ %{} 'CodeEntry
@@ -4920,7 +4938,7 @@
       :defs $ {}
         '*adopted-stylesheet $ %{} 'CodeEntry
           :code $ quote $ defref *adopted-stylesheet None
-          :schema $ quote $ Ref (Option respo.css/CssStyleSheet)
+          :schema $ quote $ Ref (Option CssStyleSheet)
         '*style-caches $ %{} 'CodeEntry (:doc "|Atom for caching style information.")
           :code $ quote $ defref *style-caches ({})
           :schema $ quote $ Ref (Map String StyleCacheEntry)
@@ -5194,7 +5212,7 @@
                       , None
                   , None
           :schema $ quote $ Fn
-            -> $ Option respo.css/CssStyleSheet
+            -> $ Option CssStyleSheet
             :features :js-ffi :state
         'map-entries $ %{} 'CodeEntry
           :code $ quote $ defn map-entries (value)
@@ -7623,7 +7641,7 @@
             assert-type ({})
               Map (List schema/CoordKey) PresenceRunner
           :schema $ quote $ Ref
-            Map (List respo.schema/CoordKey) respo.hooks/PresenceRunner
+            Map (List schema/CoordKey) PresenceRunner
         '*sandbox-payloads $ %{} 'CodeEntry
           :code $ quote $ defref *sandbox-payloads ({})
           :schema $ quote $ Ref (Map Number schema/StateValue)
@@ -8654,10 +8672,10 @@
                 .ui p
                 if (:mounted? p) (render-child p) nil
           :schema $ quote $ Fn StateInput Bool Number
-            Fn respo.hooks/PresenceState
-              -> $ JsNullish respo.schema/ChildNode
+            Fn PresenceState
+              -> $ JsNullish schema/ChildNode
               :features :pass
-            -> respo.schema/Element
+            -> schema/Element
             :generics StateInput
             :features :io :js-ffi :state
         'compose-behaviors $ %{} 'CodeEntry
@@ -9040,7 +9058,7 @@
                   swap! *presence-runners $ fn (m) (dissoc m cursor)
                   , &unit
               true &unit
-          :schema $ quote $ Fn (List respo.schema/CoordKey) Bool Bool Number (-> respo.schema/Effect) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn (List schema/CoordKey) Bool Bool Number (-> schema/Effect) (:features :io :js-ffi :state)
         'effect-window-scroll $ %{} 'CodeEntry
           :doc "|Lifecycle effect attaching a passive window scroll listener on :mount and removing it on :unmount."
           :code $ quote $ defeffect effect-window-scroll (cursor) (action _el _at?)
@@ -9527,7 +9545,7 @@
                 , :listeners ([]) :tree $ Some $ schema/RenderNode :element
                   span $ DomProps :data-name (Some |presence-sentinel) :aria-hidden (Some true) :style $ Some
                     {} $ :display :none
-          :schema $ quote $ Fn respo.hooks/PresenceState (-> respo.schema/Component) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn PresenceState (-> schema/Component) (:features :io :js-ffi :state)
         'put-sandbox-state-at $ %{} 'CodeEntry
           :doc "|Pure cross-backend (Native, JS, WASM) recursive States tree updater used by HookSandbox."
           :code $ quote $ defn put-sandbox-state-at (states-map cursor value)
@@ -10050,7 +10068,7 @@
                 timer-ref $ use-ref (>> states :presence-timer)
                   assert-type None $ Option Number
               PresenceState :cursor cursor :open? open? :was-mounted? was-mounted? :exit-duration-ms exit-duration-ms :mounted? mounted? :phase phase :data-state data-state :mounted-slot mounted-slot :timer-ref timer-ref
-          :schema $ quote $ Fn StateInput Bool Number (-> respo.hooks/PresenceState) (:generics StateInput)
+          :schema $ quote $ Fn StateInput Bool Number (-> PresenceState) (:generics StateInput)
           :tests $ [] $ %{} 'TestEntry (:name |tracks-entering-open-exiting-and-closed-phases)
             :code $ quote $ let
                 closed-p $ respo.hooks/use-presence ({}) false 200
@@ -13183,7 +13201,7 @@
         '*delegation-root $ %{} 'CodeEntry
           :code $ quote $ defref *delegation-root
             assert-type None $ Option DomElement
-          :schema $ quote $ Ref (Option respo.dom/DomElement)
+          :schema $ quote $ Ref (Option DomElement)
         '*event-config $ %{} 'CodeEntry
           :code $ quote $ defref *event-config default-config
           :schema $ quote $ Ref EventConfig
@@ -14593,7 +14611,7 @@
         'action-failed $ %{} 'CodeEntry
           :code $ quote $ defn action-failed (request-id error) (ActionEvent :failed request-id error)
           :schema $ quote $ Fn Number E
-            -> $ respo.resource/ActionEvent T E
+            -> $ ActionEvent T E
             :generics T E
         'action-idle $ %{} 'CodeEntry
           :code $ quote $ defn action-idle (initial-data)
@@ -14601,7 +14619,7 @@
               assert-type None $ Option E
               , :request-id 0 :submit-count 0
           :schema $ quote $ Fn (Option T)
-            -> $ respo.resource/ActionState T E
+            -> $ ActionState T E
             :generics T E
         'action-reducer $ %{} 'CodeEntry
           :doc "|Purely applies an ActionEvent to ActionState. Succeeded/failed events with stale request-ids are ignored so out-of-order async completions cannot overwrite newer state."
@@ -14629,8 +14647,8 @@
                   , :error
                     assert-type None $ Option E
                     , :request-id (:request-id state) :submit-count $ :submit-count state
-          :schema $ quote $ Fn (respo.resource/ActionState T E) (respo.resource/ActionEvent T E)
-            -> $ respo.resource/ActionState T E
+          :schema $ quote $ Fn (ActionState T E) (ActionEvent T E)
+            -> $ ActionState T E
             :generics T E
           :tests $ [] $ %{} 'TestEntry (:name |handles-lifecycle-and-ignores-stale-request-ids)
             :code $ quote $ let
@@ -14663,17 +14681,17 @@
         'action-reset $ %{} 'CodeEntry
           :code $ quote $ defn action-reset () (ActionEvent :reset)
           :schema $ quote $ Fn
-            -> $ respo.resource/ActionEvent T E
+            -> $ ActionEvent T E
             :generics T E
         'action-started $ %{} 'CodeEntry
           :code $ quote $ defn action-started (request-id) (ActionEvent :started request-id)
           :schema $ quote $ Fn Number
-            -> $ respo.resource/ActionEvent T E
+            -> $ ActionEvent T E
             :generics T E
         'action-succeeded $ %{} 'CodeEntry
           :code $ quote $ defn action-succeeded (request-id data) (ActionEvent :succeeded request-id data)
           :schema $ quote $ Fn Number T
-            -> $ respo.resource/ActionEvent T E
+            -> $ ActionEvent T E
             :generics T E
         'comp-resource-boundary $ %{} 'CodeEntry
           :doc "|Declaratively render a ResourceState<T, E> across idle, loading (:pending / :refreshing), failed (:error), and ready lifecycle branches."
@@ -15001,7 +15019,7 @@
               , request-id
           :schema $ quote $ Fn
             Fn (-> T) (:features :io :state)
-            Fn (respo.resource/ActionEvent JsValue JsValue) (-> Unit) (:features :io :state)
+            Fn (ActionEvent JsValue JsValue) (-> Unit) (:features :io :state)
             -> Number
             :generics T
             :features :io :js-ffi :state
@@ -15009,9 +15027,9 @@
           :doc "|Bind an ActionState and ActionEvent emitter into an ActionHandle exposing .pending?, .data, .error, .submit-count, and .reset!. Combine with run-action! to dispatch async mutations."
           :code $ quote $ defn use-action-state (state emit!)
             ActionHandle :state state :pending? (:pending? state) :data (:data state) :error (:error state) :submit-count (:submit-count state) :emit! emit!
-          :schema $ quote $ Fn (respo.resource/ActionState T E)
-            Fn (respo.resource/ActionEvent JsValue JsValue) (-> Unit) (:features :io :state)
-            -> $ respo.resource/ActionHandle T E
+          :schema $ quote $ Fn (ActionState T E)
+            Fn (ActionEvent JsValue JsValue) (-> Unit) (:features :io :state)
+            -> $ ActionHandle T E
             :generics T E
       :ns $ %{} 'NsEntry
         :doc "|Immutable async resource helpers. Network completion emits ResourceAction values; applications keep ResourceState in their own store and apply resource-reducer from the updater."
@@ -17341,7 +17359,19 @@
                           assoc events event-key $ unsafe-coerce v $ Fn respo.schema/RespoEvent
                             Fn *dispatch-op (-> Unit) (:features :io :state)
                             -> Unit
-                          if (nil? v) events $ raise $ str "|[Respo] expected event listener to be a function: " k
+                          if (nil? v) events $ match
+                            try-decode-map-as v $ Option Dynamic
+                            (:ok opt)
+                              match opt
+                                (:none) events
+                                (:some inner)
+                                  if (fn? inner)
+                                    assoc events event-key $ unsafe-coerce inner $ Fn respo.schema/RespoEvent
+                                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                                      -> Unit
+                                    if (nil? inner) events $ raise $ str "|[Respo] expected event listener to be a function: " k
+                            (:err _)
+                              raise $ str "|[Respo] expected event listener to be a function: " k
                       (:err _)
                         raise $ str "|[Respo] expected event names in :on to be tags: " k
               (:err _)
