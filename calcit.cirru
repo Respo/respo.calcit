@@ -4504,7 +4504,7 @@
       :defs $ {}
         '*adopted-stylesheet $ %{} 'CodeEntry
           :code $ quote $ defref *adopted-stylesheet None
-          :schema $ quote $ Ref (Option browser/CssStyleSheetHost)
+          :schema $ quote $ Ref (Option respo.css/CssStyleSheet)
         '*style-caches $ %{} 'CodeEntry (:doc "|Atom for caching style information.")
           :code $ quote $ defref *style-caches ({})
           :schema $ quote $ Ref (Map String StyleCacheEntry)
@@ -4517,6 +4517,12 @@
         '*style-order $ %{} 'CodeEntry
           :code $ quote $ defref *style-order ([])
           :schema $ quote $ Ref (List String)
+        'CssStyleSheet $ %{} 'CodeEntry
+          :code $ quote $ deftrait CssStyleSheet
+            .replace-sync! $ Fn respo.css/CssStyleSheet String $ -> Unit
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} $ :replace-sync! |replaceSync
+          :schema $ quote Trait
         'StyleCacheEntry $ %{} 'CodeEntry
           :code $ quote $ defstruct StyleCacheEntry
             :rules $ Map respo.schema/CssEntryKey respo.schema/CssEntryValue
@@ -4532,6 +4538,31 @@
           :code $ quote $ defstruct StyleSymbolMeta (:ns String) (:val String) (:at-def String) (:kind Tag)
             :location $ List Number
           :schema $ quote StructDef
+        'adopted-stylesheets-supported? $ %{} 'CodeEntry
+          :code $ quote $ defn adopted-stylesheets-supported? ()
+            let
+                reflect $ shared/reflect-host
+                doc $ .get reflect js/globalThis |document
+              if (js-present? doc)
+                let
+                    ctor $ .get reflect js/globalThis |CSSStyleSheet
+                  if (js-present? ctor)
+                    match
+                      try-js $ if
+                        &= |function $ js/typeof ctor
+                        let
+                            adopted $ .get reflect doc |adoptedStyleSheets
+                            proto $ .get reflect ctor |prototype
+                            replace-sync $ if (js-nullish? proto) proto $ .get reflect proto |replaceSync
+                          and (js-present? adopted)
+                            contract/expect-bool |Array.isArray $ js/Array.isArray adopted
+                            &= |function $ js/typeof replace-sync
+                        , false
+                      (:ok supported?) supported?
+                      (:err _) false
+                    , false
+                , false
+          :schema $ quote $ Fn (-> Bool) (:features :js-ffi)
         'cache-node-style! $ %{} 'CodeEntry
           :doc "|Store one CSS block per style name in Node, preserving first registration order. Repeated blocks reuse their position; changed blocks replace it. Clearing the public CSS list resets the index cache on the next registration."
           :code $ quote $ defn cache-node-style! (style-name css-block)
@@ -4652,7 +4683,14 @@
           :code $ quote $ defn detect-nodejs? ()
             if
               &= (&get-calcit-backend) :js
-              not $ browser/document-available?
+              let
+                  reflect $ shared/reflect-host
+                  doc $ .get reflect js/globalThis |document
+                if (js-present? doc)
+                  let
+                      head $ .get reflect doc |head
+                    not $ js-present? head
+                  , true
               , true
           :schema $ quote $ Fn (-> Bool) (:features :js-ffi)
         'ensure-adopted-stylesheet! $ %{} 'CodeEntry
@@ -4660,16 +4698,45 @@
             match @*adopted-stylesheet
               (:some sheet) (Some sheet)
               (:none)
-                match (browser/create-css-stylesheet)
-                  (:some sheet)
-                    if (browser/document-adopt-stylesheet! sheet)
-                      do
-                        reset! *adopted-stylesheet $ Some sheet
-                        Some sheet
+                if (adopted-stylesheets-supported?)
+                  let
+                      reflect $ shared/reflect-host
+                      doc $ .get reflect js/globalThis |document
+                      ctor $ .get reflect js/globalThis |CSSStyleSheet
+                    if (js-present? doc)
+                      if (js-present? ctor)
+                        match
+                          try-js $ js-cast (calcit.js/new ctor) (quote respo.css/CssStyleSheet)
+                          (:ok sheet)
+                            let
+                                adopted? $ match
+                                  try-js $ let
+                                      adopted $ .get reflect doc |adoptedStyleSheets
+                                    if
+                                      contract/expect-bool |Array.isArray $ js/Array.isArray adopted
+                                      let
+                                          includes-fn $ contract/expect-function |Array.prototype.includes js/Array.prototype.includes
+                                          push-fn $ contract/expect-function |Array.prototype.push js/Array.prototype.push
+                                          args $ contract/expect-object |Array.of $ js/Array.of sheet
+                                          already? $ contract/expect-bool |Array.includes $ .apply reflect includes-fn adopted args
+                                        if already? true $ let
+                                            copied $ contract/expect-object |Array.from $ js/Array.from adopted
+                                            _ $ .apply reflect push-fn copied args
+                                          .set reflect doc |adoptedStyleSheets copied
+                                      , false
+                                  (:ok ok?) ok?
+                                  (:err _) false
+                              if adopted?
+                                do
+                                  reset! *adopted-stylesheet $ Some sheet
+                                  Some sheet
+                                , None
+                          (:err _) None
+                        , None
                       , None
-                  (:none) None
+                  , None
           :schema $ quote $ Fn
-            -> $ Option browser/CssStyleSheetHost
+            -> $ Option respo.css/CssStyleSheet
             :features :js-ffi :state
         'map-entries $ %{} 'CodeEntry
           :code $ quote $ defn map-entries (value)
@@ -4844,7 +4911,7 @@
           :schema $ quote $ Fn StyleElement String (-> Unit) (:features :js-ffi)
         'sync-adopted-stylesheet! $ %{} 'CodeEntry
           :code $ quote $ defn sync-adopted-stylesheet! (style-name)
-            if (browser/adopted-stylesheets-supported?)
+            if (adopted-stylesheets-supported?)
               match (ensure-adopted-stylesheet!)
                 (:none) false
                 (:some sheet)
@@ -4861,7 +4928,8 @@
                               append acc $ :css entry
                             (:none) acc
                       combined-css $ calcit.core/join-string blocks "|\n\n"
-                    match (browser/stylesheet-replace-sync! sheet combined-css)
+                    match
+                      try-js $ do (sheet .replace-sync! combined-css) &unit
                       (:ok _) true
                       (:err msg)
                         do
@@ -4953,8 +5021,8 @@
       :ns $ %{} 'NsEntry $ :code
         quote $ ns respo.css $ :require
           respo.render.dom :refer $ style->string
-          js-ffi.browser :as browser
           js-ffi.shared :as shared
+          js-ffi.contract :as contract
     'respo.cursor $ %{} 'FileEntry
       :defs $ {}
         'CursorDynamicActionTestState $ %{} 'CodeEntry
@@ -14240,19 +14308,26 @@
           :code $ quote $ defn detect-dev-mode? ()
             let
                 mode-opt $ get-env |mode
+                browser-dev? $ fn () $ match
+                  try-js $ let
+                      reflect $ shared/reflect-host
+                      loc $ .get reflect js/globalThis |location
+                    if (js-present? loc)
+                      let
+                          host $ .get reflect loc |hostname
+                        if
+                          &= |string $ js/typeof host
+                          dev-hostname? $ contract/expect-string |location.hostname host
+                          , false
+                      , false
+                  (:ok matched?) matched?
+                  (:err _) false
               if
                 &= (&get-calcit-backend) :js
                 match mode-opt
                   (:some m)
-                    if (&= m |dev) true $ if (&= m |release) false $ match
-                      try-js $ :hostname $ browser/location-snapshot
-                      (:ok hostname) (dev-hostname? hostname)
-                      (:err _) false
-                  (:none)
-                    match
-                      try-js $ :hostname $ browser/location-snapshot
-                      (:ok hostname) (dev-hostname? hostname)
-                      (:err _) false
+                    if (&= m |dev) true $ if (&= m |release) false $ browser-dev?
+                  (:none) (browser-dev?)
                 &= |dev $ .unwrap-or mode-opt |release
           :schema $ quote $ Fn (-> Bool) (:features :io :js-ffi)
         'dev-hostname? $ %{} 'CodeEntry
@@ -14388,7 +14463,7 @@
               do (eprintln message) &unit
           :schema $ quote $ Fn String (-> Unit) (:features :io :js-ffi)
       :ns $ %{} 'NsEntry $ :code
-        quote $ ns respo.schema $ :require (js-ffi.browser :as browser)
+        quote $ ns respo.schema $ :require (js-ffi.shared :as shared) (js-ffi.contract :as contract)
     'respo.schema.listener $ %{} 'FileEntry
       :defs $ {}
       :ns $ %{} 'NsEntry $ :code
