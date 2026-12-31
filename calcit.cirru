@@ -4507,9 +4507,9 @@
             :open :decode
         'no-style-element $ %{} 'CodeEntry
           :code $ quote $ defn no-style-element ()
-            respo.dom/option->js-nullish $ assert-type None $ Option respo.css/StyleElement
+            respo.dom/option->js-nullish $ assert-type None $ Option StyleElement
           :schema $ quote $ Fn
-            -> $ JsNullish respo.css/StyleElement
+            -> $ JsNullish StyleElement
             :features :js-ffi
         'nodejs? $ %{} 'CodeEntry
           :code $ quote $ def nodejs? (detect-nodejs?)
@@ -9716,10 +9716,10 @@
               respo.schema/state-value $ compute
               raise "|[Respo/memo] expected a memo callback function"
           :schema $ quote $ Fn FnInput
-            Fn (-> Value) (:features :erased-cache :js-ffi :state)
+            Fn (-> Value) (:features :pass)
             -> respo.schema/StateValue
             :generics FnInput Value
-            :features :erased-cache :js-ffi :state
+            :features :erased-cache :js-ffi :pass :state
             :open :decode
           :tags $ #{} :internal
         'commit-auto-memo-frame! $ %{} 'CodeEntry
@@ -9767,10 +9767,10 @@
                 reset! *memo-dependency-stack previous-stack
                 MemoEntry :args args :value value :children children
           :schema $ quote $ Fn FnInput (List respo.schema/StateValue)
-            Fn (-> Value) (:features :erased-cache :js-ffi :state)
+            Fn (-> Value) (:features :pass)
             -> MemoEntry
             :generics FnInput Value
-            :features :erased-cache :js-ffi :state
+            :features :erased-cache :js-ffi :pass :state
             :open :decode
           :tags $ #{} :internal
         'data-key $ %{} 'CodeEntry
@@ -10034,10 +10034,10 @@
                 , &unit
               respo.util.detect/as-component value
           :schema $ quote $ Fn KeyInput FnInput (List respo.schema/StateValue)
-            Fn (-> Value) (:features :erased-cache :js-ffi :state)
+            Fn (-> Value) (:features :pass)
             -> respo.schema/Component
             :generics KeyInput FnInput Value
-            :features :erased-cache :js-ffi :state
+            :features :erased-cache :js-ffi :pass :state
             :open :decode
         'memo-entry-args $ %{} 'CodeEntry
           :code $ quote $ defn memo-entry-args (entry) (:args entry)
@@ -10450,10 +10450,10 @@
                       memo-entry-value resolved-entry
               unsafe-coerce raw Value
           :schema $ quote $ Fn KeyInput FnInput (List respo.schema/StateValue)
-            Fn (-> Value) (:features :erased-cache :js-ffi :state)
+            Fn (-> Value) (:features :pass)
             -> Value
             :generics KeyInput FnInput Value
-            :features :erased-cache :js-ffi :state
+            :features :erased-cache :js-ffi :pass :state
             :open :decode
         'new-js-memo-bucket-map! $ %{} 'CodeEntry
           :code $ quote $ defn new-js-memo-bucket-map! ()
