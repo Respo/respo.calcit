@@ -6115,7 +6115,8 @@
                     mql $ .match-media win query
                   js-cast mql DomMediaQueryList
                 (:ok mql) (Some mql)
-                (:err _) None
+                (:err msg)
+                  do (js/console.warn "|[Respo] matchMedia failed:" query msg) None
               , None
           :schema $ quote $ Fn String
             -> $ Option DomMediaQueryList
@@ -8861,7 +8862,8 @@
               match
                 try-js $ browser/clipboard-write-text! text
                 (:ok _) &unit
-                (:err _) &unit
+                (:err msg)
+                  do (js/console.warn "|[Respo] clipboard write failed:" msg) &unit
             , &unit
           :schema $ quote $ Fn String (-> Unit) (:features :js-ffi)
       :ns $ %{} 'NsEntry $ :code
@@ -11111,18 +11113,19 @@
                         v $ &list:nth entry 1
                         present? $ .ok? $ try-decode-map-as v respo.schema/AttrValue
                       if (starts-with? prop-str |data-)
-                        if present?
-                          do
-                            dom/set-dataset-prop!
-                              browser/element-dataset $ host-element element
-                              slice prop-str 5
-                              , v
-                            , &unit
-                          do
-                            calcit.js/js-delete
-                              browser/element-dataset $ host-element element
-                              slice prop-str 5
-                            , &unit
+                        let
+                            dataset-key $ dashed->camel $ slice prop-str 5
+                          if present?
+                            do
+                              dom/set-dataset-prop!
+                                browser/element-dataset $ host-element element
+                                , dataset-key v
+                              , &unit
+                            do
+                              calcit.js/js-delete
+                                browser/element-dataset $ host-element element
+                                , dataset-key
+                              , &unit
                         if svg?
                           if present?
                             do
@@ -11179,19 +11182,16 @@
                   if (empty? xs) acc $ let
                       entry $ respo.util.list/first-pair xs
                       k $ respo.util.list/pair-first entry
-                    match (try-decode-map-as k Symbol)
-                      (:ok _)
-                        recur acc $ &list:rest xs
-                      (:err _)
-                        let
-                            style-name $ match (try-decode-map-as k respo.schema/StyleKey)
-                              (:ok key)
-                                match key
-                                  (Tag tag) (calcit.core/to-string tag)
-                                  (String text) text
-                              (:err _) (raise "|style->string expected a tag or string key")
-                            v $ style-value-text (respo.util.list/pair-value entry) style-name
-                          recur (str acc style-name |: v |;) (&list:rest xs)
+                    if (symbol? k)
+                      recur acc $ &list:rest xs
+                      let
+                          style-name $ cond
+                              tag? k
+                              calcit.core/to-string k
+                            (string? k) k
+                            true $ raise "|style->string expected a tag or string key"
+                          v $ style-value-text (respo.util.list/pair-value entry) style-name
+                        recur (str acc style-name |: v |;) (&list:rest xs)
               (:err _msg) (raise "|style->string expected a list of style pairs")
           :schema $ quote $ Fn Dynamic (-> String) (:features :js-ffi) (:open :decode)
           :tests $ []
@@ -11959,11 +11959,10 @@
             let
                 prop-str $ calcit.core/to-string p
               if (starts-with? prop-str |data-)
-                if (js-present? prop-value)
-                  respo.dom/set-dataset-prop! target.:dataset (slice prop-str 5) prop-value
-                  do
-                    calcit.js/js-delete target.:dataset $ slice prop-str 5
-                    , &unit
+                let
+                    dataset-key $ dashed->camel $ slice prop-str 5
+                  if (js-present? prop-value) (respo.dom/set-dataset-prop! target.:dataset dataset-key prop-value)
+                    do (calcit.js/js-delete target.:dataset dataset-key) &unit
                 if (svg-target? target)
                   set-svg-prop! target p $ if (js-present? prop-value)
                     Some $ respo.util.format/scalar-attribute-text prop-value
@@ -12210,7 +12209,7 @@
                 prop-str $ calcit.core/to-string p
               if (starts-with? prop-str |data-)
                 let
-                    name $ slice prop-str 5
+                    name $ dashed->camel $ slice prop-str 5
                     dataset target.:dataset
                   if (js-present? prop-value)
                     if
@@ -12283,7 +12282,7 @@
                     prop-str $ calcit.core/to-string op
                   if (starts-with? prop-str |data-)
                     do
-                      calcit.js/js-delete target.:dataset $ slice prop-str 5
+                      calcit.js/js-delete target.:dataset $ dashed->camel $ slice prop-str 5
                       , &unit
                     do
                       respo.dom/clear-dom-prop! target $ dashed->camel prop-str
@@ -14887,15 +14886,11 @@
           :schema $ quote $ Fn (Tuple K V) (-> K) (:generics K V)
         'pair-key-text $ %{} 'CodeEntry (:doc "|把键值对的键转成文本：Tag 去掉冒号，其他值按显示文本。")
           :code $ quote $ defn pair-key-text (pair)
-            match
-              try-decode-map-as pair $ List Dynamic
-              (:ok items)
-                &let
-                  k $ &list:nth items 0
-                  match (try-decode-map-as k Tag)
-                    (:ok value) (to-string value)
-                    (:err _) (str k)
-              (:err _) (raise "|[Respo] expected a key/value pair list")
+            if (list? pair)
+              &let
+                k $ &list:nth pair 0
+                if (tag? k) (to-string k) (str k)
+              raise "|[Respo] expected a key/value pair list"
           :schema $ quote $ Fn Dynamic (-> String) (:open :decode)
         'pair-tag-key $ %{} 'CodeEntry (:doc "|读取键值对的 Tag 键并在运行时校验，用于事件名等必须为 Tag 的位置。")
           :code $ quote $ defn pair-tag-key (pair)
