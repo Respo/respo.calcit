@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-const LAYER_ORDER_CSS = "@layer respo.reset, respo.tokens, respo.ui, respo.app;";
+const LAYER_ORDER_CSS = "@layer respo.reset, respo.tokens, respo.ui, respo.widgets, respo.app;";
 
 const STATIC_STYLE_CALL_RE =
   /(?:\b[\w$]*__)?create_static_style(?:\$bang|_\$x_)\(\s*("(?:[^"\\]|\\.)*")\s*,\s*("(?:[^"\\]|\\.)*")\s*\)/g;

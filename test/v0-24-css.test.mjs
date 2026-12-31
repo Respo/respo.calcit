@@ -20,9 +20,12 @@ import {
 import { extractStaticStylesFromCode, respoCssPlugin } from "../vite-plugin-respo-css.mjs";
 
 test("layer cascade helpers produce deterministic @layer order and wrapping", () => {
-  assert.equal(layer_order_css, "@layer respo.reset, respo.tokens, respo.ui, respo.app;");
+  assert.equal(layer_order_css, "@layer respo.reset, respo.tokens, respo.ui, respo.widgets, respo.app;");
   assert.equal(infer_style_layer("respo-ui.tokens"), "respo.tokens");
   assert.equal(infer_style_layer("respo-ui.css"), "respo.ui");
+  assert.equal(infer_style_layer("respo-alerts.style"), "respo.widgets");
+  assert.equal(infer_style_layer("reel.style"), "respo.widgets");
+  assert.equal(infer_style_layer("reel.app.comp.container"), "respo.app");
   assert.equal(infer_style_layer("app.comp.header"), "respo.app");
   assert.equal(
     wrap_css_layer("respo.ui", ".btn {\ncolor:red;\n}"),
@@ -127,7 +130,7 @@ test("adoptedStyleSheets batches 50 registrations into 1 replaceSync call and sk
         countAfterMicrotask,
         countAfterSyncFlush,
         countAfterRedundantMicrotask,
-        hasLayerOrder: lastCss.startsWith("@layer respo.reset, respo.tokens, respo.ui, respo.app;"),
+        hasLayerOrder: lastCss.startsWith("@layer respo.reset, respo.tokens, respo.ui, respo.widgets, respo.app;"),
         hasFirstBatch: lastCss.includes(".batch-0__app"),
         hasLastBatch: lastCss.includes(".batch-59__app"),
         skippedPreloaded: !lastCss.includes(".preloaded__app"),
@@ -201,7 +204,7 @@ console.log(style_done, style_task, style_input);
     assert.ok(jsFile, `Expected .js chunk in ${assetFiles.join(", ")}`);
 
     const cssContent = fs.readFileSync(path.join(assetsDir, cssFile), "utf8");
-    assert.ok(cssContent.startsWith("@layer respo.reset, respo.tokens, respo.ui, respo.app;\n\n"));
+    assert.ok(cssContent.startsWith("@layer respo.reset, respo.tokens, respo.ui, respo.widgets, respo.app;\n\n"));
     assert.ok(cssContent.includes(".style-done__respo_app_comp_task"));
     assert.ok(cssContent.includes(".style-task__respo_app_comp_task"));
     assert.ok(cssContent.includes(".style-input__respo_app_style_widget"));

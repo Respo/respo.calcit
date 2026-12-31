@@ -5374,8 +5374,10 @@
             cond
                 starts-with? ns-str |respo-ui.tokens
                 , |respo.tokens
-              (or (starts-with? ns-str |respo-ui.) (&= ns-str |respo-ui))
+              (or (starts-with? ns-str |respo-ui.) (&= ns-str |respo-ui) (starts-with? ns-str |respo.comp.))
                 , |respo.ui
+              (or (starts-with? ns-str |respo-alerts.) (starts-with? ns-str |respo-md.) (starts-with? ns-str |respo-message.) (starts-with? ns-str |respo-value.) (starts-with? ns-str |respo-router.) (starts-with? ns-str |feather.) (starts-with? ns-str |form.) (starts-with? ns-str |docs-workflow.) (and (starts-with? ns-str |reel.) (not (starts-with? ns-str |reel.app.))))
+                , |respo.widgets
               true |respo.app
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |infers-layers-by-namespace)
@@ -5383,6 +5385,11 @@
               assert= |respo.tokens $ infer-style-layer |respo-ui.tokens
               assert= |respo.ui $ infer-style-layer |respo-ui.css
               assert= |respo.ui $ infer-style-layer |respo-ui
+              assert= |respo.ui $ infer-style-layer |respo.comp.space
+              assert= |respo.widgets $ infer-style-layer |respo-alerts.style
+              assert= |respo.widgets $ infer-style-layer |respo-md.comp.md
+              assert= |respo.widgets $ infer-style-layer |reel.style
+              assert= |respo.app $ infer-style-layer |reel.app.comp.container
               assert= |respo.app $ infer-style-layer |app.comp.container
             :tags $ #{} :unit
         'known-css-properties $ %{} 'CodeEntry
@@ -5392,7 +5399,7 @@
           :schema $ quote $ Set String
         'layer-order-css $ %{} 'CodeEntry
           :doc "|Canonical CSS Cascade Layer ordering declaration prepended before all Respo styles."
-          :code $ quote $ def layer-order-css "|@layer respo.reset, respo.tokens, respo.ui, respo.app;"
+          :code $ quote $ def layer-order-css "|@layer respo.reset, respo.tokens, respo.ui, respo.widgets, respo.app;"
           :schema $ quote String
         'map-entries $ %{} 'CodeEntry
           :code $ quote $ defn map-entries (value)
