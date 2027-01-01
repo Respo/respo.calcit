@@ -152,7 +152,6 @@ let
       fn () (swap! *renders inc)
         , &unit
       Option :some $ fn (_task)
-        fn-type $ Fn (Fn (-> Unit)) (-> Unit)
         swap! *enqueued inc
         , &unit
   request!

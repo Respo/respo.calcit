@@ -82,7 +82,7 @@ Respo 不使用隐式调用顺序栈。每个 Hook 都以显式 `states`（由 `
 派发解析按以下优先级执行：
 
 1. **作用域绑定**：`respo.hooks/bind-states-op` 或 `respo.hooks/bind-states-value-op` 挂在根 `states` 上，经由 `>>` 自动向下继承。相同顶层构造器函数在重复渲染时自动复用已有注册槽（O(1) 内存，不随渲染次数增长）。
-   - 当应用的 `:states` Op 载荷为 `respo.schema/StateValue` 时，优先使用 `bind-states-value-op`：其回调参数类型已固定为 `(List CoordKey) StateValue`，直接写 `(fn (cursor next-state) (Op :states cursor next-state))` 无需手写 `fn-type`。
+   - 当应用的 `:states` Op 载荷为 `respo.schema/StateValue` 时，优先使用 `bind-states-value-op`：其回调参数类型已固定为 `(List CoordKey) StateValue`，直接写 `(fn (cursor next-state) (Op :states cursor next-state))` 即可通过双向推导获得参数类型，无需手写额外类型标注。
 2. **应用级默认注册**：`respo.hooks/register-states-op!`（测试清理可用 `clear-states-op!`）。
 3. **默认回退**：构造标准 `(:states cursor value)` 动作。
 
@@ -127,7 +127,7 @@ let
 - `use-text-state (states default-str)` / `use-num-state (states default-num)`：标量特化版本，分别返回 `StateSlot String` 与 `StateSlot Number`。
 - `use-toggle (states initial-on?)`：返回 `ToggleHook`（实现 `ToggleOps`：`.on?`、`.set!`、`.toggle!`、`.turn-on!`、`.turn-off!`）。
 - `use-disclosure (states initial-open?)`：返回 `DisclosureHook`（实现 `OverlayOps`：`.open?`、`.open!`、`.close!`、`.toggle!`）。
-- **零样板事件组合子**：`on-toggle-click`、`on-turn-on-click`、`on-turn-off-click`、`on-set-click`、`on-reset-click`、`on-input-slot` 直接返回 `respo.schema/EventHandler`，免去严格模式下的多行 `fn-type` 标注。
+- **零样板事件组合子**：`on-toggle-click`、`on-turn-on-click`、`on-turn-off-click`、`on-set-click`、`on-reset-click`、`on-input-slot` 直接返回 `respo.schema/EventHandler`，免去手写事件回调包装。
 - **名义 Store 状态树辅助**：`respo.cursor/empty-states` 与 `respo.cursor/update-states-tree` 直接返回类型化的 `respo.schema/States`，在 `:states respo.schema/States` 的名义 `defstruct AppStore` updater 中无需手写 `try-decode-map-as`。
 
 ```cirru
@@ -145,9 +145,7 @@ let
       drawer $ use-disclosure (>> (.states sandbox) :drawer) false
     .set! title |Hooks d!
     .update! counter
-      fn (n)
-        fn-type $ Fn Number $ -> Number
-        + n 1
+      fn (n) (+ n 1)
       , d!
     .toggle! pinned d!
     .open! drawer d!
@@ -303,9 +301,7 @@ let
     extra $ assert-type ({} (:color |blue) (:margin 4)) (Map StyleKey CssEntryValue)
     merged $ merge-styles ([] base extra)
     scroll $ use-scroll (>> st :scroll) (scroll-options)
-    outside $ use-click-outside (>> st :outside) true $ fn ()
-      fn-type $ Fn (-> Unit) (:features :io :state)
-      , &unit
+    outside $ use-click-outside (>> st :outside) true $ fn () &unit
     props $ ->
       DomProps :class-name (Some cls) :style (Some merged)
       .attach-behavior $ compose-behaviors ([] (as-behavior scroll) (as-behavior outside))
@@ -332,10 +328,10 @@ let
     sandbox $ make-hook-sandbox
     st $ .states sandbox
     hits $ use-ref (>> st :hits) 0
-    bump! $ fn ()
-      fn-type $ Fn (-> Unit) (:features :io :state)
-      .update-ref! hits inc
-      , &unit
+    bump! $ the (Fn (-> Unit) (:features :io :state))
+      fn ()
+        .update-ref! hits inc
+        , &unit
     outside $ use-click-outside (>> st :popover) true bump!
     esc $ use-escape-key (>> st :esc) true bump!
     cmd-k $ -> (key-shortcut |k) (.with-meta true)

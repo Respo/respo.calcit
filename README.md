@@ -1,6 +1,6 @@
 ## Respo: A virtual DOM library in Calcit-js
 
-在 <a href="https://repo.calcit-lang.org/calcit-viewer/?repo=Respo/respo.calcit" target="_blank" rel="noopener noreferrer">Calcit Viewer</a> 中在线浏览 `calcit.cirru` 源码。
+在 <a href="https://viewer.calcit-lang.org/?repo=Respo/respo.calcit" target="_blank" rel="noopener noreferrer">Calcit Viewer</a> 中在线浏览 `calcit.cirru` 源码。
 
 ### 0.23.0 / Zero-Erasure Props Fast Path, Static `defstyle`, Root Event Delegation & React 19 Primitives
 
@@ -385,11 +385,11 @@ App initialization:
 ; initialize store and update store
 let
     *store $ ref $ {} (:point 0) (:states {})
-    updater $ fn (store op)
-      fn-type $ Fn (Map Tag Dynamic) Dynamic (-> (Map Tag Dynamic))
-      match op
-        (:TODO a b) store
-        _ store
+    updater $ the (Fn (Map Tag Dynamic) Dynamic (-> (Map Tag Dynamic)))
+      fn (store op)
+        match op
+          (:TODO a b) store
+          _ store
     dispatch! $ fn (op)
       reset! *store $ updater @*store op
     mount-point nil

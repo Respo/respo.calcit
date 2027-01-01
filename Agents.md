@@ -22,8 +22,8 @@ calcit docs agents --full
 
 类型标注建议（schema-first）:
 
-- 优先使用 `calcit edit schema <ns/def>` 维护函数签名，使用当前 0.35.0 的紧凑类型语法（例如 `Fn Number (-> Unit)`）；具体输入结构先查当前 CLI 指南，不使用旧 `:: 'Fn` 或 schema map 形式。
-- 仅在确有必要时使用 `fn-type`，使用 `fn-type $ Fn Number (-> Unit)` 等紧凑语法，不再使用旧 schema map 形式。
+- 优先使用 `calcit edit schema <ns/def>` 维护顶层函数签名（`:schema`），使用紧凑类型语法（例如 `Fn Number (-> Unit)`）；具体输入结构先查当前 CLI 指南，不使用旧 `:: 'Fn` 或 schema map 形式。
+- 局部闭包优先依赖调用点双向推导；确需显式标注闭包或值时，使用 `(the (Fn Number (-> Unit)) $ fn ...)`（异步闭包使用 `(the Async $ fn () ...)`），不再新增内联 `fn-type` 或旧 schema map 形式。
 - 修改签名后，优先用 `calcit js` 验证，确保不会因类型告警阻断编译。
 
 Typed dispatch / type slot:

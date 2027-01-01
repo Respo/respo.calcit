@@ -54,9 +54,8 @@ let
 
 ```cirru
 let
-    make-nil-target $ fn ()
-      fn-type $ Fn (-> (JsNullish respo.dom/DomElement)) (:features :js-ffi)
-      , nil
+    make-nil-target $ the (Fn (-> (JsNullish respo.dom/DomElement)) (:features :js-ffi))
+      fn () nil
     comp $ respo.schema/Component :name :comp-demo :effects ([]) :listeners ([]) :tree None
   match (respo.core/try-render! (make-nil-target) comp (fn (_op) &unit))
     (:ok _) (assert "|expected missing mount target error" false)

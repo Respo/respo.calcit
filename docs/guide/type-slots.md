@@ -79,21 +79,21 @@ alerts 的组件只发 `:states`，respo-ui 的组件转发调用方传入的 op
 
 检查器需要知道回调的期望类型，才会给 `d!` 套上 Op 类型：
 
-- 有 schema 的 handler 定义、`fn-type` 标注过的回调、`DomProps` 等 struct 字段里的回调：会检查 dispatch 参数、变体名、载荷个数和可证明的载荷类型。例如 `:toggle String` 的载荷写成数字或漏掉载荷时会报错。
-- 普通 `{}` props map 里内联的回调：Calcit 目前不给 map 字面量的值提供期望类型，所以不检查。需要检查时，把回调提成带 schema 的定义，或者用 `fn-type` 标注。
+- 有 `:schema` 的 handler 定义、通过 `(the (Fn ...) $ fn ...)` 标注过的回调、`DomProps` 等 struct 字段里的回调（以及 `create-element` 宏降级的静态 `{}` 字面量 `:on-*` 内联回调）：会通过双向推导或显式签名检查 dispatch 参数、变体名、载荷个数和可证明的载荷类型。例如 `:toggle String` 的载荷写成数字或漏掉载荷时会报错。
+- 动态构造的普通 `{}` props map 里内联的回调：无法从 map 字面量值获得期望类型时不会自动检查。需要检查时，把回调提成带 `:schema` 的顶层定义，或用 `(the respo.schema/EventHandler $ fn (e d!) ...)` / `(the (Fn ...) $ fn ...)` 标注。
 
-内联 `fn-type $ Fn …` 与持久化 `quote $ Fn …` 中都使用类型槽名 `*dispatch-op`：
+内联 `(the (Fn …) $ fn …)` 与持久化 `:schema`（`quote $ Fn …`）中都使用类型槽名 `*dispatch-op`（历史代码中的 `fn-type` 仍兼容保留，新代码优先使用双向推导、`:schema` 或 `the`）：
 
 ```cirru.no-check
-:on-click $ fn (e d!)
-  fn-type $ Fn respo.schema/RespoEvent (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state)
-  d! $ :: :toggle task-id
+:on-click $ the (Fn respo.schema/RespoEvent (Fn *dispatch-op (-> Unit) (:features :io :state)) (-> Unit) (:features :io :state))
+  fn (e d!)
+    d! $ :: :toggle task-id
 ```
 
-回调放进带类型的字段时（比如 respo-ui 组件的 `:on-click`、`:on-change` 选项），可以用
-`respo.core/dispatch-fn` 或 `respo.core/event-fn` 省掉这段标注：
+回调放进带类型的字段时（比如 respo-ui 组件的 `:on-click`、`:on-change` 选项），调用点双向推导会自动传入期望类型；若在普通 map 边界需要简写，也可以用
+`respo.core/dispatch-fn` 或 `respo.core/event-fn`：
 
-- `respo.core/dispatch-fn` 展开成 `fn` 与现代 `fn-type`：最后一个参数是 `d!`，类型为
+- `respo.core/dispatch-fn` 展开成带类型标注的回调：最后一个参数是 `d!`，类型为
   `Fn *dispatch-op (-> Unit) (:features :io :state)`；前面的参数都是 `Dynamic`；回调自身返回 `Unit` 且带
   `(:features :io :state)`，与 `respo.schema/EventHandler` 以及其他带效果的选项回调兼容，body 的结果被丢弃。
 - `respo.core/event-fn` 专用于 `respo.schema/EventHandler`（固定两参 `(e d!)`），把 `e` 精确标注为
@@ -111,7 +111,7 @@ div $ DomProps :on-click $ Option :some $ event-fn (e d!)
 ```
 
 `d!` 仍然按 Op 检查：传错类型的值、不存在的变体都会报错。`dispatch-fn` 支持 1 到 4 个参数，最后一个参数总被当作 `d!`，
-即使 body 不发 op 也要写上；更长参数列表请手写 `fn-type`。这两个宏都依赖 entry 绑定了 `:dispatch-op`；没绑定时，
+即使 body 不发 op 也要写上；更长参数列表请使用 `(the (Fn ...) $ fn ...)` 或带 `:schema` 的顶层定义。这两个宏都依赖 entry 绑定了 `:dispatch-op`；没绑定时，
 带类型的字段会拒绝这个回调。
 
 `test/typed-dispatch.test.mjs` 在 demo 的 entry 上验证正例与反例，可以用
