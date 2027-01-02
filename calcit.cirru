@@ -6091,13 +6091,13 @@
             if
               and (list? ast)
                 not $ empty? ast
-                &= '{} $ &list:nth ast 0
+                &= (quote {}) (&list:nth ast 0)
               loop
                   idx 1
-                  acc $ assert-type ({}) (Map Dynamic Dynamic)
+                  acc $ assert-type ({}) (Map respo.schema/CssEntryKey respo.schema/CssEntryValue)
                 if
                   >= idx $ count ast
-                  Some $ assert-type acc Dynamic
+                  Some acc
                   let
                       pair $ &list:nth ast idx
                     if
@@ -6106,29 +6106,42 @@
                       let
                           k $ &list:nth pair 0
                           v $ &list:nth pair 1
-                        if
-                          or (tag? k) (string? k)
-                          let
-                              eval-v $ cond
-                                  or (string? v) (number? v) (tag? v)
-                                  Some $ assert-type v Dynamic
-                                (and (list? v) (not (empty? v)) (&= 'str (&list:nth v 0)))
-                                  match (try-eval-static-str-expr v)
-                                    (:some s)
-                                      Some $ assert-type s Dynamic
-                                    (:none) None
-                                (and (list? v) (not (empty? v)) (&= '{} (&list:nth v 0)))
-                                  try-eval-static-style-rules v
-                                true None
-                            match eval-v
-                              (:some resolved)
-                                recur (inc idx) (&map:assoc acc k resolved)
-                              (:none) None
-                          , None
+                          key-opt $ cond
+                              tag? k
+                              Some $ the respo.schema/CssEntryKey $ assert-type k Tag
+                            (string? k)
+                              Some $ the respo.schema/CssEntryKey $ assert-type k String
+                            true None
+                        match key-opt
+                          (:some resolved-k)
+                            let
+                                eval-v $ cond
+                                    string? v
+                                    Some $ the respo.schema/CssEntryValue $ assert-type v String
+                                  (number? v)
+                                    Some $ the respo.schema/CssEntryValue $ assert-type v Number
+                                  (tag? v)
+                                    Some $ the respo.schema/CssEntryValue $ assert-type v Tag
+                                  (and (list? v) (not (empty? v)) (&= (quote str) (&list:nth v 0)))
+                                    match (try-eval-static-str-expr v)
+                                      (:some s)
+                                        Some $ the respo.schema/CssEntryValue s
+                                      (:none) None
+                                  (and (list? v) (not (empty? v)) (&= (quote {}) (&list:nth v 0)))
+                                    match (try-eval-static-style-rules v)
+                                      (:some sub)
+                                        Some $ the respo.schema/CssEntryValue sub
+                                      (:none) None
+                                  true None
+                              match eval-v
+                                (:some resolved)
+                                  recur (inc idx) (&map:assoc acc resolved-k resolved)
+                                (:none) None
+                          (:none) None
                       , None
               , None
           :schema $ quote $ Fn Dynamic
-            -> $ Option Dynamic
+            -> $ Option $ Map respo.schema/CssEntryKey respo.schema/CssEntryValue
             :open :reflect
           :tests $ [] $ %{} 'TestEntry
             :name |evaluates-static-nested-rules-and-rejects-dynamic-exprs
