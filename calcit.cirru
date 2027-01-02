@@ -9564,7 +9564,8 @@
               respo.core/div
                 DomProps :data-name (Some |respo-presence) :style $ Some $ {} (:display :contents)
                 .ui p
-                if (:mounted? p) (render-child p) nil
+                if (:mounted? p) (render-child p)
+                  assert-type nil $ JsNullish schema/ChildNode
           :schema $ quote $ Fn StateInput Bool Number
             Fn PresenceState
               -> $ JsNullish schema/ChildNode
