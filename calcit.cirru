@@ -4020,7 +4020,7 @@
                 struct-match props
                   schema/DomProps dp $ dom-props->normalized-map dp
                   schema/Element el $ raise $ str "|[Respo] expected props map or DomProps, got Element (" (:name el) "|) — pass props directly (e.g. keyed-> ({} ...)) instead of wrapping in an element call"
-                  schema/Component comp $ raise $ str "|[Respo] expected props map or DomProps, got Component (" (:name comp) "|) — pass props directly (e.g. keyed-> ({} ...)) instead of wrapping in an element call"
+                  schema/Component comp $ raise $ str "|[Respo] expected props map or DomProps, got Component (" (:name comp) "|) — pass props directly (e.g. keyed-> ({} ...)) instead of wrapping in a component call"
                   _ _ $ match (try-struct->map props)
                     (:some m)
                       &map:fold-kv m
@@ -15680,7 +15680,11 @@
                     value $ fetch-resource
                   shared/promise-settled! value
                     fn (ready-value)
-                      emit-action! $ resource-ready request-id $ js-value:from ready-value
+                      match
+                        try-js $ emit-action! $ resource-ready request-id (js-value:from ready-value)
+                        (:ok _) &unit
+                        (:err error)
+                          emit-action! $ resource-failed request-id $ js-value:from error
                     fn (error)
                       emit-action! $ resource-failed request-id $ js-value:from error
                 (:ok _) &unit
