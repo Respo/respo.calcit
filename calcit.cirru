@@ -2484,21 +2484,27 @@
           :examples $ []
             quote $ defcomp comp-demo () $ div ({}) (<> |Hello)
             quote $ let
-                comp-button $ defcomp comp-button (text)
-                  button ({}) (<> text)
+                comp-button $ the
+                  Fn String (-> schema/Component) (:features :io :state)
+                  defcomp comp-button (text)
+                    button ({}) (<> text)
               comp-button |Save
             quote $ let
-                comp-link $ defcomp comp-link (href text)
-                  a
-                    {} $ :href href
-                    <> text
+                comp-link $ the
+                  Fn String String (-> schema/Component) (:features :io :state)
+                  defcomp comp-link (href text)
+                    a
+                      {} $ :href href
+                      <> text
               comp-link |https://respo-mvc.org |Respo
             quote $ let
-                comp-with-effect $ defcomp comp-with-effect (value)
-                  []
-                    effect-on-update ([] value)
-                      fn (_target) &unit
-                    div ({}) (<> value)
+                comp-with-effect $ the
+                  Fn String (-> schema/Component) (:features :io :state)
+                  defcomp comp-with-effect (value)
+                    []
+                      effect-on-update ([] value)
+                        fn (_target) &unit
+                      div ({}) (<> value)
               comp-with-effect |ready
           :schema $ quote $ Macro SyntaxSymbol SyntaxList (& Syntax)
             -> $ Definition Fn
@@ -3920,7 +3926,9 @@
             quasiquote $ respo.memo/memo-comp-by ~key ~f ~@args
           :examples $ [] $ quote
             let
-                comp-label $ defcomp comp-label (label) (<> label)
+                comp-label $ the
+                  Fn String (-> schema/Component) (:features :io :state)
+                  defcomp comp-label (label) (<> label)
                 _preview $ comp-label |demo
               memo-comp-by :demo comp-label |demo
           :schema $ quote $ Macro Syntax Syntax (& Syntax)
