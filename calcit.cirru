@@ -1297,24 +1297,28 @@
           :doc "|Read one field from a RespoEvent (or a plain event map); raises when the field is missing or nil. Internal helper for event-value, event-checked? and keyboard-info."
           :code $ quote $ defn &event-field (e field)
             let
-                lookup-field $ fn (k)
-                  match (try-struct->map e)
-                    (:some m) (&map:get m k)
-                    (:none)
-                      match
-                        try-decode-map-as e $ Map Dynamic Dynamic
-                        (:ok m) (&map:get m k)
-                        (:err _) None
-                missing! $ fn () $ raise
-                  str "|[Respo] event has no " field "|, got type: " $ match (lookup-field :type)
-                    (:some t)
-                      match (try-decode-map-as t String)
-                        (:ok s) s
-                        (:err _)
-                          match (try-decode-map-as t Tag)
-                            (:ok tg) (to-string tg)
-                            (:err _) (to-lispy-string t)
-                    (:none) |unknown
+                lookup-field $ the
+                  Fn Tag $ -> $ Option Dynamic
+                  fn (k)
+                    match (try-struct->map e)
+                      (:some m) (&map:get m k)
+                      (:none)
+                        match
+                          try-decode-map-as e $ Map Dynamic Dynamic
+                          (:ok m) (&map:get m k)
+                          (:err _) None
+                missing! $ the
+                  Fn $ -> schema/StateValue
+                  fn () $ raise $ str "|[Respo] event has no " field "|, got type: "
+                    match (lookup-field :type)
+                      (:some t)
+                        match (try-decode-map-as t String)
+                          (:ok s) s
+                          (:err _)
+                            match (try-decode-map-as t Tag)
+                              (:ok tg) (to-string tg)
+                              (:err _) (to-lispy-string t)
+                      (:none) |unknown
               match (lookup-field field)
                 (:some value)
                   if (nil? value) (missing!) (respo.schema/state-value value)
